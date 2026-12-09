@@ -1,0 +1,184 @@
+import { buildEncryptedRequest, decryptMiResponse } from './crypto.js';
+import { MiCredentials, miHealthHost, RawFitnessEntry } from './types.js';
+
+const AUTH_KEY = 'rwelJuWBFJxmbMKD';
+const DEFAULT_DATA_UA =
+  'APP/com.xiaomi.miwatch.pro APPV/3.49.1 iosPassportSDK/4.2.64 iOS/18.7.8 ' +
+  'MK/aVBob25lMTQsMw== DEVT/aVBob25l DEVS/aU9T BRA/QXBwbGU= L/en_US miHSTS';
+
+export class MiAuthExpiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MiAuthExpiredError';
+  }
+}
+
+export class MiDataClient {
+  readonly healthHost: string;
+
+  constructor(private readonly credentials: MiCredentials) {
+    this.healthHost = miHealthHost(credentials.region);
+  }
+
+  private buildCookieHeader(): string {
+    const identity = this.credentials.cUserId
+      ? `cUserId=${this.credentials.cUserId}`
+      : `userId=${this.credentials.userId}`;
+    return [
+      `serviceToken=${this.credentials.serviceToken}`,
+      identity,
+      `PassportDeviceId=${this.credentials.deviceId}`,
+      'locale=en',
+      `auth_key=${AUTH_KEY}`,
+    ].join('; ');
+  }
+
+  async encryptedPost<T = Record<string, unknown>>(
+    path: string,
+    payload: Record<string, unknown>,
+    signPath = path,
+  ): Promise<T> {
+    const plaintext = JSON.stringify(payload);
+    const encrypted = buildEncryptedRequest(signPath, this.credentials.ssecurity, plaintext);
+
+    const form = new URLSearchParams({
+      _nonce: encrypted.nonce,
+      data: encrypted.data,
+      rc4_hash__: encrypted.rc4Hash,
+      signature: encrypted.signature,
+    });
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    let res: Response;
+    try {
+      res = await fetch(`https://${this.healthHost}${path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': DEFAULT_DATA_UA,
+          Cookie: this.buildCookieHeader(),
+        },
+        body: form.toString(),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    const bodyText = (await res.text()).trim();
+    if (res.status === 401 || res.status === 403) {
+      throw new MiAuthExpiredError(`Mi cloud rejected session (HTTP ${res.status})`);
+    }
+    if (!res.ok) {
+      throw new Error(`Mi cloud HTTP ${res.status}: ${bodyText.slice(0, 160)}`);
+    }
+
+    let decrypted: string;
+    try {
+      decrypted = decryptMiResponse(encrypted.signedNonce, bodyText).toString('utf8');
+    } catch (err) {
+      if (bodyText.startsWith('<') || bodyText.toLowerCase().includes('login')) {
+        throw new MiAuthExpiredError('Mi cloud returned login/HTML body; session expired.');
+      }
+      throw new Error(`Failed to decrypt Mi response: ${(err as Error).message}`);
+    }
+
+    const parsed = JSON.parse(decrypted) as Record<string, unknown>;
+    const code = typeof parsed.code === 'number' ? parsed.code : Number(parsed.code ?? 0);
+    if (code !== 0) {
+      const msg = String(parsed.message ?? parsed.msg ?? `Mi error ${code}`);
+      if (code === 401 || code === 403 || code === -1 || /auth|token|login|expired/i.test(msg)) {
+        throw new MiAuthExpiredError(msg);
+      }
+      throw new Error(`Mi API error (${code}): ${msg}`);
+    }
+
+    return parsed as T;
+  }
+
+  async fetchAllByTime(
+    key: string,
+    startSec: number,
+    endSec: number,
+    maxPages = 80,
+  ): Promise<RawFitnessEntry[]> {
+    const all: RawFitnessEntry[] = [];
+    let nextKey: string | undefined;
+
+    for (let page = 0; page < maxPages; page++) {
+      const payload: Record<string, unknown> = {
+        key,
+        start_time: Math.floor(startSec),
+        end_time: Math.floor(endSec),
+        reverse: true,
+      };
+      if (nextKey) payload.next_key = nextKey;
+
+      const res = await this.encryptedPost<{
+        result?: {
+          data_list?: Array<{ key?: string; time?: number; value?: string; sid?: string }>;
+          has_more?: boolean;
+          next_key?: string;
+        };
+      }>('/app/v1/data/get_fitness_data_by_time', payload);
+
+      const list = res.result?.data_list ?? [];
+      for (const item of list) {
+        if (item.value != null) {
+          all.push({
+            key: item.key ?? key,
+            time: Number(item.time ?? 0),
+            value: typeof item.value === 'string' ? item.value : JSON.stringify(item.value),
+            sid: item.sid,
+          });
+        }
+      }
+
+      if (!res.result?.has_more || !res.result?.next_key || res.result.next_key === nextKey) {
+        break;
+      }
+      nextKey = res.result.next_key;
+    }
+
+    return all;
+  }
+
+  async fetchLatest(keys: string[], limit = 60): Promise<RawFitnessEntry[]> {
+    const params = keys.map((k) => ({ key: k, limit }));
+    const res = await this.encryptedPost<{
+      result?: Array<{
+        key?: string;
+        time?: number;
+        value?: string;
+        sid?: string;
+        data_list?: Array<{ key?: string; time?: number; value?: string; sid?: string }>;
+      }>;
+    }>('/app/v1/data/get_latest_fitness_data', { params });
+
+    const out: RawFitnessEntry[] = [];
+    const results = Array.isArray(res.result) ? res.result : [];
+    for (const item of results) {
+      if (Array.isArray(item.data_list)) {
+        for (const sub of item.data_list) {
+          if (sub.value != null) {
+            out.push({
+              key: sub.key ?? item.key,
+              time: Number(sub.time ?? 0),
+              value: typeof sub.value === 'string' ? sub.value : JSON.stringify(sub.value),
+              sid: sub.sid ?? item.sid,
+            });
+          }
+        }
+      } else if (item.value != null) {
+        out.push({
+          key: item.key,
+          time: Number(item.time ?? 0),
+          value: typeof item.value === 'string' ? item.value : JSON.stringify(item.value),
+          sid: item.sid,
+        });
+      }
+    }
+    return out;
+  }
+}

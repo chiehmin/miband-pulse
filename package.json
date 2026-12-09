@@ -1,0 +1,26 @@
+{
+  "name": "miband-pulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted Mi Band Recovery, Strain & Sleep analytics dashboard (PWA + Node.js/Docker)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/server",
+    "packages/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w @miband-pulse/server\" \"npm run dev -w @miband-pulse/web\"",
+    "build": "npm run build -w @miband-pulse/web && npm run build -w @miband-pulse/server",
+    "start": "npm run start -w @miband-pulse/server",
+    "typecheck": "npm run typecheck -w @miband-pulse/server && npm run typecheck -w @miband-pulse/web",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

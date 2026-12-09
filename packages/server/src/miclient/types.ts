@@ -1,0 +1,120 @@
+export interface MiCredentials {
+  userId: string;
+  ssecurity: string;
+  serviceToken: string;
+  passToken: string;
+  deviceId: string;
+  region: string;
+  cUserId?: string;
+}
+
+export interface RawFitnessEntry {
+  key?: string;
+  time: number;
+  value: string;
+  sid?: string;
+}
+
+export interface HeartRateSample {
+  timestamp: number;
+  bpm: number;
+  source?: string;
+}
+
+export interface RestingHrSample {
+  timestamp: number;
+  date: string;
+  bpm: number;
+}
+
+export interface SleepStage {
+  startTime: number;
+  endTime: number;
+  /** 2 = light, 3 = deep, 4 = REM, 5 = awake */
+  stage: number;
+}
+
+export interface SleepSession {
+  startTime: number;
+  endTime: number;
+  inBedStart: number;
+  inBedEnd: number;
+  durationMin: number;
+  deepMin: number;
+  lightMin: number;
+  remMin: number;
+  awakeMin: number;
+  efficiency: number;
+  stages: SleepStage[];
+  avgHrvMs: number | null;
+  minHrvMs: number | null;
+  maxHrvMs: number | null;
+  hrvAnalysisTimeSec: number | null;
+  avgHr: number | null;
+  tzIn15Min: number | null;
+}
+
+export interface SpO2Sample {
+  timestamp: number;
+  value: number;
+}
+
+export interface StepsRecord {
+  timestamp: number;
+  steps: number;
+}
+
+export type MiRegionCode = 'cn' | 'sg' | 'us' | 'de' | 'ru' | 'i2';
+
+export const ALL_MI_REGIONS: readonly MiRegionCode[] = [
+  'cn',
+  'sg',
+  'us',
+  'de',
+  'ru',
+  'i2',
+];
+
+export function normalizeMiRegion(code?: string | null): MiRegionCode {
+  const c = (code ?? '').trim().toLowerCase();
+  if ((ALL_MI_REGIONS as readonly string[]).includes(c)) {
+    return c as MiRegionCode;
+  }
+  const countryMap: Record<string, MiRegionCode> = {
+    cn: 'cn',
+    tw: 'sg',
+    hk: 'sg',
+    mo: 'sg',
+    sg: 'sg',
+    my: 'sg',
+    id: 'sg',
+    th: 'sg',
+    vn: 'sg',
+    ph: 'sg',
+    jp: 'sg',
+    kr: 'sg',
+    au: 'sg',
+    nz: 'sg',
+    us: 'us',
+    ca: 'us',
+    mx: 'us',
+    br: 'us',
+    de: 'de',
+    gb: 'de',
+    uk: 'de',
+    fr: 'de',
+    es: 'de',
+    it: 'de',
+    nl: 'de',
+    pl: 'de',
+    ru: 'ru',
+    in: 'i2',
+    i2: 'i2',
+  };
+  return countryMap[c] ?? 'sg';
+}
+
+export function miHealthHost(region: string): string {
+  const r = normalizeMiRegion(region);
+  return r === 'cn' ? 'hlth.io.mi.com' : `${r}.hlth.io.mi.com`;
+}

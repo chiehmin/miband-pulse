@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/charts.tsx","./src/components/connectscreen.tsx","./src/components/gaugering.tsx","./src/components/settingsview.tsx","./src/components/todayview.tsx","./src/components/trendsview.tsx","./src/lib/api.ts","./src/lib/connection.ts","./src/lib/i18n.ts","./src/lib/types.ts"],"version":"5.9.3"}

@@ -1,0 +1,38 @@
+# Stage 1: Build web PWA + server TypeScript
+FROM node:24-alpine AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+COPY packages/server/package.json packages/server/
+COPY packages/web/package.json packages/web/
+RUN npm ci || npm install
+
+COPY vitest.config.ts ./
+COPY packages/server packages/server
+COPY packages/web packages/web
+
+RUN npm run build
+
+# Stage 2: Minimal production runtime (no native C++ compiler needed thanks to node:sqlite)
+FROM node:24-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOST=0.0.0.0
+ENV DATA_DIR=/app/data
+
+COPY package.json package-lock.json* ./
+COPY packages/server/package.json packages/server/
+COPY packages/web/package.json packages/web/
+RUN npm ci --omit=dev --workspace=@miband-pulse/server || npm install --omit=dev --workspace=@miband-pulse/server
+
+COPY --from=builder /app/packages/server/dist ./packages/server/dist
+COPY --from=builder /app/packages/web/dist ./packages/web/dist
+
+VOLUME ["/app/data"]
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
+
+CMD ["node", "packages/server/dist/index.js"]

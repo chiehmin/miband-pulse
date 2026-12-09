@@ -1,0 +1,22 @@
+services:
+  miband-pulse:
+    # Use pre-built multi-arch image (amd64 + arm64) from GHCR, or comment out and use `build: .`
+    image: ghcr.io/chiehmin/miband-pulse:latest
+    build: .
+    container_name: miband-pulse
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=Asia/Taipei
+      - PORT=3000
+      - DATA_DIR=/app/data
+      # Set a strong password before exposing your backend over HTTPS
+      - API_AUTH_PASSWORD=${API_AUTH_PASSWORD:-}
+      # Optional static Bearer token (for iOS Shortcuts or direct PWA login)
+      - API_ACCESS_TOKEN=${API_ACCESS_TOKEN:-}
+      # Allowed CORS origins for hosted PWA frontends (e.g. https://chiehmin.github.io)
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
+      - SYNC_INTERVAL_MINUTES=${SYNC_INTERVAL_MINUTES:-60}
+    volumes:
+      - ./data:/app/data

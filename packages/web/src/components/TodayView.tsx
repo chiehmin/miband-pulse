@@ -1,0 +1,374 @@
+import {
+  Activity,
+  ChevronLeft,
+  ChevronRight,
+  Footprints,
+  Heart,
+  Moon,
+  RefreshCw,
+  Wind,
+} from 'lucide-react';
+import { copy, formatMinutes, Lang } from '../lib/i18n';
+import { DailyOverview } from '../lib/types';
+import { HeartRateLineChart } from './Charts';
+import { GaugeRing } from './GaugeRing';
+
+interface TodayViewProps {
+  lang: Lang;
+  data: DailyOverview | null;
+  loading: boolean;
+  syncing: boolean;
+  isToday: boolean;
+  onShiftDate: (delta: number) => void;
+  onSyncNow: () => void;
+  onGoSettings: () => void;
+}
+
+export function TodayView({
+  lang,
+  data,
+  loading,
+  syncing,
+  isToday,
+  onShiftDate,
+  onSyncNow,
+  onGoSettings,
+}: TodayViewProps) {
+  const t = copy[lang];
+
+  const recoveryColor =
+    data?.recovery.zone === 'green'
+      ? '#34d399'
+      : data?.recovery.zone === 'yellow'
+        ? '#fbbf24'
+        : data?.recovery.zone === 'red'
+          ? '#fb7185'
+          : '#71717a';
+
+  const zoneText =
+    data?.recovery.zone === 'green'
+      ? t.zoneGreen
+      : data?.recovery.zone === 'yellow'
+        ? t.zoneYellow
+        : data?.recovery.zone === 'red'
+          ? t.zoneRed
+          : t.zoneCalibrating;
+
+  const totalZoneMin = data
+    ? data.strain.zones.zone1 +
+      data.strain.zones.zone2 +
+      data.strain.zones.zone3 +
+      data.strain.zones.zone4 +
+      data.strain.zones.zone5
+    : 0;
+
+  return (
+    <div className="space-y-4 pb-24">
+      {/* Date header & sync button */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onShiftDate(-1)}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="min-w-[104px] text-center text-sm font-semibold text-zinc-100">
+            {isToday ? `${t.today} · ${data?.date.slice(5) ?? ''}` : data?.date ?? '—'}
+          </span>
+          <button
+            type="button"
+            disabled={isToday}
+            onClick={() => onShiftDate(1)}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onSyncNow}
+          disabled={syncing}
+          className="flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-emerald-400' : ''}`} />
+          {syncing ? t.syncing : t.syncNow}
+        </button>
+      </div>
+
+      {data && data.miConnected === false && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-amber-500/10 p-4">
+          <p className="text-xs leading-relaxed text-amber-200">{t.notConnectedBanner}</p>
+          <button
+            type="button"
+            onClick={onGoSettings}
+            className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-zinc-950"
+          >
+            {t.goToSettings}
+          </button>
+        </div>
+      )}
+
+      {/* Three signature Bevel-style gauges */}
+      <div className="rounded-3xl border border-white/10 bg-zinc-900/75 p-5 shadow-lg">
+        <div className="grid grid-cols-3 gap-2">
+          <GaugeRing
+            value={data?.recovery.score ?? null}
+            label={t.recovery}
+            sublabel={data?.recovery.calibrating ? 'CAL' : undefined}
+            color={recoveryColor}
+          />
+          <GaugeRing
+            value={data ? data.strain.strainPct : null}
+            label={t.strain}
+            sublabel={data ? `${data.strain.strainWhoop.toFixed(1)} / 21` : undefined}
+            color="#22d3ee"
+          />
+          <GaugeRing
+            value={data?.sleep.score ?? null}
+            label={t.sleep}
+            sublabel={data && data.sleep.durationMin > 0 ? formatMinutes(data.sleep.durationMin) : undefined}
+            color="#818cf8"
+          />
+        </div>
+        <div className="mt-4 flex items-center justify-center">
+          <span
+            className="rounded-full px-3 py-1 text-xs font-medium"
+            style={{
+              backgroundColor: `${recoveryColor}1a`,
+              color: recoveryColor,
+            }}
+          >
+            {loading && !data ? '...' : zoneText}
+          </span>
+        </div>
+      </div>
+
+      {/* Vitals 2x2 Grid */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span>{t.hrv}</span>
+            <Activity className="h-4 w-4 text-emerald-400" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-zinc-50">
+              {data?.hrvMs != null ? data.hrvMs : '—'}
+            </span>
+            <span className="text-xs text-zinc-400">ms</span>
+          </div>
+          <div className="mt-1 text-[11px] text-zinc-400">
+            {data?.recovery.hrvDeltaPct != null ? (
+              <span
+                className={
+                  data.recovery.hrvDeltaPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }
+              >
+                {data.recovery.hrvDeltaPct >= 0 ? '+' : ''}
+                {data.recovery.hrvDeltaPct}% vs {t.baseline}{' '}
+                {data.recovery.hrvBaseline?.mean} ms
+              </span>
+            ) : (
+              <span>—</span>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span>{t.rhr}</span>
+            <Heart className="h-4 w-4 text-rose-400" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-zinc-50">
+              {data?.restingHrBpm != null ? data.restingHrBpm : '—'}
+            </span>
+            <span className="text-xs text-zinc-400">bpm</span>
+          </div>
+          <div className="mt-1 text-[11px] text-zinc-400">
+            {data?.recovery.rhrDeltaBpm != null ? (
+              <span
+                className={
+                  data.recovery.rhrDeltaBpm <= 0 ? 'text-emerald-400' : 'text-amber-400'
+                }
+              >
+                {data.recovery.rhrDeltaBpm > 0 ? '+' : ''}
+                {data.recovery.rhrDeltaBpm} bpm vs {t.baseline}{' '}
+                {data.recovery.rhrBaseline?.mean}
+              </span>
+            ) : (
+              <span>—</span>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span>{t.spo2}</span>
+            <Wind className="h-4 w-4 text-sky-400" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-zinc-50">
+              {data?.spo2Avg != null ? data.spo2Avg : '—'}
+            </span>
+            <span className="text-xs text-zinc-400">%</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span>{t.steps}</span>
+            <Footprints className="h-4 w-4 text-amber-400" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-zinc-50">
+              {data ? data.steps.toLocaleString() : '—'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Recovery breakdown */}
+      {data && (
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            {t.recoveryBreakdown}
+          </h3>
+          <div className="mt-3 space-y-2.5">
+            {[
+              { label: t.hrvContrib, value: data.recovery.hrvComponent, color: 'bg-emerald-400' },
+              { label: t.rhrContrib, value: data.recovery.rhrComponent, color: 'bg-rose-400' },
+              { label: t.sleepContrib, value: data.recovery.sleepComponent, color: 'bg-indigo-400' },
+            ].map((row) => (
+              <div key={row.label} className="space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-zinc-300">{row.label}</span>
+                  <span className="font-semibold text-zinc-100">
+                    {row.value != null ? `${row.value}%` : '—'}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className={`h-full rounded-full ${row.color}`}
+                    style={{ width: `${row.value ?? 0}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          {data.recovery.notes.includes('no_hrv') && (
+            <p className="mt-3 text-[11px] text-zinc-400">{t.noHrvNote}</p>
+          )}
+        </div>
+      )}
+
+      {/* Sleep architecture */}
+      {data && (
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <Moon className="h-3.5 w-3.5 text-indigo-400" />
+              {t.sleepStages}
+            </h3>
+            <span className="text-xs text-zinc-400">
+              {t.sleepNeed}: {formatMinutes(data.sleep.sleepNeedMin)}
+            </span>
+          </div>
+
+          {data.sleep.durationMin > 0 ? (
+            <>
+              <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-zinc-800">
+                {[
+                  { min: data.sleep.deepMin, cls: 'bg-indigo-500' },
+                  { min: data.sleep.remMin, cls: 'bg-purple-400' },
+                  { min: data.sleep.lightMin, cls: 'bg-sky-400/80' },
+                  { min: data.sleep.awakeMin, cls: 'bg-amber-400/80' },
+                ].map((seg, i) => {
+                  const total =
+                    data.sleep.deepMin +
+                    data.sleep.remMin +
+                    data.sleep.lightMin +
+                    data.sleep.awakeMin;
+                  const pct = total > 0 ? (seg.min / total) * 100 : 0;
+                  return pct > 0 ? (
+                    <div key={i} className={seg.cls} style={{ width: `${pct}%` }} />
+                  ) : null;
+                })}
+              </div>
+              <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                {[
+                  { label: t.deep, min: data.sleep.deepMin, dot: 'bg-indigo-500' },
+                  { label: t.rem, min: data.sleep.remMin, dot: 'bg-purple-400' },
+                  { label: t.light, min: data.sleep.lightMin, dot: 'bg-sky-400' },
+                  { label: t.awake, min: data.sleep.awakeMin, dot: 'bg-amber-400' },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-xl bg-zinc-950/70 py-2">
+                    <div className="flex items-center justify-center gap-1 text-[11px] text-zinc-400">
+                      <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} />
+                      {item.label}
+                    </div>
+                    <div className="mt-0.5 text-xs font-semibold text-zinc-100">
+                      {formatMinutes(item.min)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2.5 flex justify-between text-[11px] text-zinc-400">
+                <span>
+                  {t.efficiency}: {data.sleep.efficiency}%
+                </span>
+                <span>
+                  Deep + REM: {data.sleep.restorativePct}%
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className="mt-3 text-xs text-zinc-500">{t.noDataDay}</p>
+          )}
+        </div>
+      )}
+
+      {/* Heart rate curve + Banister TRIMP zones */}
+      {data && (
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              {t.hrCurve}
+            </h3>
+            <span className="text-[11px] text-zinc-400">
+              {t.rawTrimp}: {data.strain.rawTrimp}
+            </span>
+          </div>
+          <div className="mt-2">
+            <HeartRateLineChart series={data.heartRateSeries} />
+          </div>
+          <div className="mt-2 flex gap-4 text-[11px] text-zinc-400">
+            <span>
+              {t.peakHr}: <strong className="text-zinc-200">{data.strain.peakBpm ?? '—'}</strong> bpm
+            </span>
+            <span>
+              {t.avgHr}: <strong className="text-zinc-200">{data.strain.avgBpm ?? '—'}</strong> bpm
+            </span>
+          </div>
+          {totalZoneMin > 0 && (
+            <div className="mt-3 grid grid-cols-5 gap-1.5 text-center">
+              {[
+                { z: 'Z1', m: data.strain.zones.zone1, c: 'text-zinc-300' },
+                { z: 'Z2', m: data.strain.zones.zone2, c: 'text-sky-400' },
+                { z: 'Z3', m: data.strain.zones.zone3, c: 'text-emerald-400' },
+                { z: 'Z4', m: data.strain.zones.zone4, c: 'text-amber-400' },
+                { z: 'Z5', m: data.strain.zones.zone5, c: 'text-rose-400' },
+              ].map((item) => (
+                <div key={item.z} className="rounded-lg bg-zinc-950/70 py-1.5">
+                  <div className={`text-[10px] font-bold ${item.c}`}>{item.z}</div>
+                  <div className="text-xs font-medium text-zinc-200">{item.m}m</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
