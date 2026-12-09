@@ -159,13 +159,21 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
           stages.filter((s) => s.stage === 5).reduce((a, s) => a + (s.endTime - s.startTime) / 60, 0),
       );
 
+      // Note: `sleep_duration` in Mi Band 11 payloads is the user's target duration (e.g. 480m),
+      // while `duration` is the actual sleep duration.
       const totalAsleepMin =
-        Math.round(numField(obj, 'duration', 'sleep_duration') ?? 0) ||
+        Math.round(numField(obj, 'duration') ?? 0) ||
         deepMin + lightMin + remMin ||
         Math.max(0, Math.round((endTime - startTime) / 60) - awakeMin);
 
       const inBedMin = Math.max(totalAsleepMin, Math.round((inBedEnd - inBedStart) / 60));
-      const efficiency = inBedMin > 0 ? Math.min(100, Math.round((totalAsleepMin / inBedMin) * 100)) : 0;
+      const reportedEff = numField(obj, 'sleep_efficiency');
+      const efficiency =
+        reportedEff != null && reportedEff >= 1 && reportedEff <= 100
+          ? Math.round(reportedEff)
+          : inBedMin > 0
+            ? Math.min(100, Math.round((totalAsleepMin / inBedMin) * 100))
+            : 0;
 
       const rawAvgHrv = numField(obj, 'avg_hrv', 'avgHrv');
       const avgHrvMs =
@@ -247,23 +255,29 @@ export function parseSpO2Samples(entries: RawFitnessEntry[]): SpO2Sample[] {
 }
 
 export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
-  const map = new Map<number, StepsRecord>();
+  // Mi Fitness emits per-interval step deltas (e.g. 19, 12 per minute/window).
+  // First deduplicate by exact timestamp, then sum unique intervals per hour.
+  const byTs = new Map<number, number>();
   for (const entry of entries) {
     try {
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const steps = numField(obj, 'steps', 'step');
       const ts = numField(obj, 'time') ?? entry.time;
       if (steps == null || steps < 0 || !ts) continue;
-      // Bucket to hour start
-      const hourTs = Math.floor(ts / 3600) * 3600;
-      const existing = map.get(hourTs);
-      map.set(hourTs, {
-        timestamp: hourTs,
-        steps: Math.max(existing?.steps ?? 0, Math.round(steps)),
-      });
+      const t = Math.floor(ts);
+      byTs.set(t, Math.max(byTs.get(t) ?? 0, Math.round(steps)));
     } catch {
       // skip malformed row
     }
   }
-  return [...map.values()].sort((a, b) => a.timestamp - b.timestamp);
+
+  const hourly = new Map<number, number>();
+  for (const [ts, steps] of byTs.entries()) {
+    const hourTs = Math.floor(ts / 3600) * 3600;
+    hourly.set(hourTs, (hourly.get(hourTs) ?? 0) + steps);
+  }
+
+  return [...hourly.entries()]
+    .map(([timestamp, steps]) => ({ timestamp, steps }))
+    .sort((a, b) => a.timestamp - b.timestamp);
 }

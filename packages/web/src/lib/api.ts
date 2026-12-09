@@ -123,6 +123,7 @@ export class PulseApiClient {
       type: 'otp' | 'captcha';
       challengeId: string;
       message: string;
+      maskedTarget?: string;
       notificationUrl?: string;
       captchaImageBase64?: string;
     };
@@ -130,6 +131,23 @@ export class PulseApiClient {
     return this.request('/api/mi/login/password', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  }
+
+  verifyMiOtp(
+    challengeId: string,
+    code: string,
+  ): Promise<{ ok: boolean; userId: string; region: string }> {
+    return this.request('/api/mi/login/otp', {
+      method: 'POST',
+      body: JSON.stringify({ challengeId, code }),
+    });
+  }
+
+  resendMiOtp(challengeId: string): Promise<{ ok: boolean; maskedTarget: string }> {
+    return this.request('/api/mi/login/otp/resend', {
+      method: 'POST',
+      body: JSON.stringify({ challengeId }),
     });
   }
 

@@ -146,18 +146,23 @@ export class MiDataClient {
 
   async fetchLatest(keys: string[], limit = 60): Promise<RawFitnessEntry[]> {
     const params = keys.map((k) => ({ key: k, limit }));
+    type LatestEntry = {
+      key?: string;
+      time?: number;
+      value?: string;
+      sid?: string;
+      data_list?: Array<{ key?: string; time?: number; value?: string; sid?: string }>;
+    };
     const res = await this.encryptedPost<{
-      result?: Array<{
-        key?: string;
-        time?: number;
-        value?: string;
-        sid?: string;
-        data_list?: Array<{ key?: string; time?: number; value?: string; sid?: string }>;
-      }>;
+      result?: { data_list?: LatestEntry[] } | LatestEntry[];
     }>('/app/v1/data/get_latest_fitness_data', { params });
 
     const out: RawFitnessEntry[] = [];
-    const results = Array.isArray(res.result) ? res.result : [];
+    const results: LatestEntry[] = Array.isArray(res.result)
+      ? res.result
+      : Array.isArray(res.result?.data_list)
+        ? res.result.data_list
+        : [];
     for (const item of results) {
       if (Array.isArray(item.data_list)) {
         for (const sub of item.data_list) {

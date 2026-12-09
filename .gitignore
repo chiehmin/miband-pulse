@@ -14,3 +14,4 @@ data/
 .secret
 .DS_Store
 *.log
+*.tsbuildinfo

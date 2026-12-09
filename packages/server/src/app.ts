@@ -10,6 +10,8 @@ import {
   completeFromCallbackUrl,
   discoverRegion,
   loginWithPassword,
+  sendEmailOtp,
+  verifyEmailOtp,
 } from './miclient/auth.js';
 import { formatDateInTz } from './miclient/parsers.js';
 import { miHealthHost } from './miclient/types.js';
@@ -201,6 +203,46 @@ export function createApp(ctx: CreateAppContext): Hono {
         region: saved.region,
         healthHost: miHealthHost(saved.region),
       });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/api/mi/login/otp', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      challengeId?: string;
+      code?: string;
+    };
+    if (!body.challengeId?.trim() || !body.code?.trim()) {
+      return c.json({ error: 'challengeId and code are required.' }, 400);
+    }
+    try {
+      const creds = await verifyEmailOtp(body.challengeId.trim(), body.code.trim());
+      const region = await discoverRegion(creds);
+      const saved = { ...creds, region };
+      db.saveMiCredentials(saved);
+      void scheduler.syncNow(60).catch((err) => {
+        console.error('[MiBand Pulse] Initial sync failed:', (err as Error).message);
+      });
+      return c.json({
+        ok: true,
+        userId: saved.userId,
+        region: saved.region,
+        healthHost: miHealthHost(saved.region),
+      });
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+  });
+
+  app.post('/api/mi/login/otp/resend', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { challengeId?: string };
+    if (!body.challengeId?.trim()) {
+      return c.json({ error: 'challengeId is required.' }, 400);
+    }
+    try {
+      const result = await sendEmailOtp(body.challengeId.trim());
+      return c.json({ ok: true, maskedTarget: result.maskedTarget });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }

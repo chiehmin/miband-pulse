@@ -26,6 +26,10 @@ export function stripXiaomiJsonPrefix(text: string): string {
     : trimmed;
 }
 
+export function extractRawNonce(rawJsonText: string): string {
+  return rawJsonText.match(/"nonce"\s*:\s*"?(-?\d+)"?/)?.[1] ?? '';
+}
+
 export function absAccountUrl(url: string): string {
   return url.startsWith('http://') || url.startsWith('https://')
     ? url
@@ -46,14 +50,35 @@ export function buildBrowserLoginUrl(deviceId?: string): { url: string; deviceId
   };
 }
 
-/**
- * Simple in-memory cookie jar for a single Xiaomi Passport auth flow.
- */
 class SimpleCookieJar {
   private readonly cookies = new Map<string, { value: string; domain: string }>();
 
   set(name: string, value: string, domain = '.xiaomi.com'): void {
-    this.cookies.set(`${domain}|${name}`, { value, domain });
+    const clean = value.replace(/^"(.*)"$/, '$1').trim();
+    if (!clean || clean.toUpperCase() === 'EXPIRED') {
+      this.delete(name, domain);
+      return;
+    }
+    this.cookies.set(`${domain}|${name}`, { value: clean, domain });
+  }
+
+  delete(name: string, domain?: string): void {
+    if (domain) {
+      const target = domain.startsWith('.') ? domain.slice(1) : domain;
+      for (const [key, entry] of this.cookies.entries()) {
+        const n = key.slice(key.indexOf('|') + 1);
+        const d = entry.domain.startsWith('.') ? entry.domain.slice(1) : entry.domain;
+        if (n === name && (d === target || target.endsWith(`.${d}`) || d.endsWith(`.${target}`))) {
+          this.cookies.delete(key);
+        }
+      }
+      return;
+    }
+    for (const key of this.cookies.keys()) {
+      if (key.slice(key.indexOf('|') + 1) === name) {
+        this.cookies.delete(key);
+      }
+    }
   }
 
   ingestSetCookies(setCookieHeaders: string[], requestHost: string): void {
@@ -63,15 +88,30 @@ class SimpleCookieJar {
       const eq = parts[0].indexOf('=');
       if (eq <= 0) continue;
       const name = parts[0].slice(0, eq).trim();
-      const value = parts[0].slice(eq + 1).trim();
+      const rawValue = parts[0].slice(eq + 1).trim();
+      const cleanValue = rawValue.replace(/^"(.*)"$/, '$1').trim();
+
       let domain = requestHost.toLowerCase();
+      let expired = cleanValue === '' || cleanValue.toUpperCase() === 'EXPIRED';
+
       for (const attr of parts.slice(1)) {
         const lower = attr.toLowerCase();
         if (lower.startsWith('domain=')) {
           domain = attr.slice(7).trim().toLowerCase();
+        } else if (lower.startsWith('max-age=')) {
+          const maxAge = Number(attr.slice(8).trim());
+          if (Number.isFinite(maxAge) && maxAge <= 0) expired = true;
+        } else if (lower.startsWith('expires=')) {
+          const expMs = Date.parse(attr.slice(8).trim());
+          if (Number.isFinite(expMs) && expMs <= Date.now()) expired = true;
         }
       }
-      this.set(name, value, domain);
+
+      if (expired) {
+        this.delete(name, domain);
+      } else {
+        this.cookies.set(`${domain}|${name}`, { value: cleanValue, domain });
+      }
     }
   }
 
@@ -91,7 +131,7 @@ class SimpleCookieJar {
   find(name: string): string | undefined {
     for (const [key, entry] of this.cookies.entries()) {
       const n = key.slice(key.indexOf('|') + 1);
-      if (n === name && entry.value) {
+      if (n === name && entry.value && entry.value.toUpperCase() !== 'EXPIRED') {
         return entry.value;
       }
     }
@@ -110,6 +150,10 @@ function getSetCookies(res: Response): string[] {
   }
   const single = res.headers.get('set-cookie');
   return single ? [single] : [];
+}
+
+function extractHeaderOrCookie(res: Response, jar: SimpleCookieJar, name: string): string {
+  return res.headers.get(name)?.trim() || jar.find(name) || '';
 }
 
 async function fetchWithJar(
@@ -140,6 +184,16 @@ function extractRegionFromUrl(url: string): string | null {
     const u = new URL(url);
     const pUr = u.searchParams.get('p_ur');
     if (pUr) return pUr;
+    const pIdc = u.searchParams.get('p_idc');
+    if (pIdc) {
+      const lower = pIdc.toLowerCase();
+      if (lower.includes('china')) return 'cn';
+      if (lower.includes('singapore')) return 'sg';
+      if (lower.includes('germany') || lower.includes('europe')) return 'de';
+      if (lower.includes('russia')) return 'ru';
+      if (lower.includes('india')) return 'i2';
+      if (lower.includes('us') || lower.includes('america')) return 'us';
+    }
     const host = u.hostname.toLowerCase();
     const match = host.match(/^([a-z0-9]+)\.hlth\.io\.mi\.com$/);
     if (match) return match[1];
@@ -152,15 +206,31 @@ function extractRegionFromUrl(url: string): string | null {
 async function followStsRedirects(
   jar: SimpleCookieJar,
   startUrl: string,
-  maxHops = 10,
-): Promise<{ serviceToken: string; region: string; cUserId: string }> {
+  maxHops = 12,
+): Promise<{ serviceToken: string; region: string; cUserId: string; userId: string; passToken: string }> {
   let currentUrl = startUrl;
   let region = extractRegionFromUrl(startUrl) ?? '';
+  let serviceToken = '';
+  let cUserId = '';
+  let userId = '';
+  let passToken = '';
 
   for (let hop = 0; hop < maxHops; hop++) {
     const res = await fetchWithJar(jar, currentUrl, { method: 'GET' });
     const detected = extractRegionFromUrl(currentUrl);
     if (detected && !region) region = detected;
+
+    const headerServiceToken =
+      res.headers.get(`${DEFAULT_SID}_serviceToken`) || res.headers.get('serviceToken');
+    if (headerServiceToken) serviceToken = headerServiceToken.trim();
+    const jarToken = jar.findServiceToken(DEFAULT_SID);
+    if (jarToken) serviceToken = jarToken;
+
+    cUserId = extractHeaderOrCookie(res, jar, 'cUserId') || cUserId;
+    userId = extractHeaderOrCookie(res, jar, 'userId') || userId;
+    passToken = extractHeaderOrCookie(res, jar, 'passToken') || passToken;
+
+    if (serviceToken) break;
 
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
@@ -172,17 +242,14 @@ async function followStsRedirects(
     break;
   }
 
-  return {
-    serviceToken: jar.findServiceToken(DEFAULT_SID) ?? '',
-    region,
-    cUserId: jar.find('cUserId') ?? '',
-  };
+  return { serviceToken, region, cUserId, userId, passToken };
 }
 
 export interface PendingLoginChallenge {
   type: 'otp' | 'captcha';
   message: string;
   challengeId: string;
+  maskedTarget?: string;
   notificationUrl?: string;
   captchaImageBase64?: string;
 }
@@ -198,15 +265,17 @@ interface PendingSession {
   deviceId: string;
   meta: { sign: string; qs: string; callback: string };
   userId?: string;
-  step1Token?: string;
   notificationUrl?: string;
+  verifyPageUrl?: string;
+  sessionWarmed?: boolean;
+  captchaIck?: string;
   createdAt: number;
 }
 
 const pendingSessions = new Map<string, PendingSession>();
 
 function prunePendingSessions(): void {
-  const cutoff = Date.now() - 10 * 60 * 1000;
+  const cutoff = Date.now() - 15 * 60 * 1000;
   for (const [id, session] of pendingSessions.entries()) {
     if (session.createdAt < cutoff) pendingSessions.delete(id);
   }
@@ -229,22 +298,24 @@ async function fetchMetaLoginData(
 
 async function exchangeAuthObject(
   jar: SimpleCookieJar,
+  res: Response,
   obj: Record<string, unknown>,
   deviceId: string,
   oldPassToken = '',
-  rePassTokenHeader: string | null = null,
+  rawText = '',
 ): Promise<MiCredentials> {
-  const userId = String(obj.userId ?? jar.find('userId') ?? '');
+  const userId = String(obj.userId ?? extractHeaderOrCookie(res, jar, 'userId') ?? '');
   const ssecurity = String(obj.ssecurity ?? '');
-  const nonce = obj.nonce != null ? String(obj.nonce) : '';
+  const nonce = extractRawNonce(rawText) || (obj.nonce != null ? String(obj.nonce) : '');
   const location = String(obj.location ?? '');
+  const headerPass = res.headers.get('passToken')?.trim() ?? '';
   const bodyPassToken = String(obj.passToken ?? '');
   const cookiePassToken = jar.find('passToken') ?? '';
-  let passToken = bodyPassToken || cookiePassToken || oldPassToken;
+  let passToken = headerPass || bodyPassToken || cookiePassToken || oldPassToken;
 
-  if (oldPassToken && bodyPassToken && bodyPassToken !== oldPassToken) {
-    const re = (rePassTokenHeader ?? '').trim().toUpperCase();
-    if (re && re !== md5HexUpper(oldPassToken)) {
+  const rePassTokenHeader = res.headers.get('re-pass-token');
+  if (oldPassToken && bodyPassToken && bodyPassToken !== oldPassToken && rePassTokenHeader) {
+    if (rePassTokenHeader.trim().toUpperCase() !== md5HexUpper(oldPassToken)) {
       passToken = oldPassToken;
     }
   }
@@ -260,26 +331,295 @@ async function exchangeAuthObject(
     stsUrl = `${stsUrl}${sep}clientSign=${sign}&_userIdNeedEncrypt=true`;
   }
 
-  const { serviceToken, region, cUserId } = await followStsRedirects(jar, stsUrl);
-  if (!serviceToken) {
+  // Use a dedicated fresh cookie jar for the STS exchange so account.xiaomi.com
+  // cookies never masquerade as a miothealth serviceToken.
+  const stsJar = new SimpleCookieJar();
+  stsJar.set('deviceId', deviceId, '.xiaomi.com');
+  const sts = await followStsRedirects(stsJar, stsUrl);
+  if (!sts.serviceToken) {
     throw new Error('Failed to obtain serviceToken from Xiaomi STS redirect.');
   }
 
-  const credentials: MiCredentials = {
-    userId,
+  return {
+    userId: userId || sts.userId,
     ssecurity,
-    serviceToken,
-    passToken,
+    serviceToken: sts.serviceToken,
+    passToken: passToken || sts.passToken,
     deviceId,
-    region: normalizeMiRegion(region),
-    cUserId: String(obj.cUserId ?? cUserId ?? ''),
+    region: normalizeMiRegion(sts.region),
+    cUserId: String(obj.cUserId ?? obj.encryptedUserId ?? sts.cUserId ?? ''),
   };
+}
 
-  return credentials;
+async function warmOtpSession(session: PendingSession): Promise<string> {
+  if (!session.notificationUrl) return '';
+  if (session.sessionWarmed) return '';
+  session.sessionWarmed = true;
+
+  let maskedTarget = '';
+  try {
+    await fetchWithJar(session.jar, session.notificationUrl, { method: 'GET' });
+  } catch {
+    // continue
+  }
+
+  try {
+    const u = new URL(session.notificationUrl);
+    const context = u.searchParams.get('context') ?? '';
+    if (context) {
+      await fetchWithJar(
+        session.jar,
+        `${ACCOUNT_DOMAIN}/identity/list?sid=${DEFAULT_SID}&supportedMask=0&_locale=en_US&context=${encodeURIComponent(context)}`,
+        { method: 'GET', headers: { Referer: session.notificationUrl } },
+      );
+    }
+  } catch {
+    // continue
+  }
+
+  try {
+    const maskRes = await fetchWithJar(
+      session.jar,
+      `${ACCOUNT_DOMAIN}/identity/auth/verifyEmail?_flag=8&_json=true`,
+      { method: 'GET', headers: { Referer: session.notificationUrl } },
+    );
+    const maskObj = JSON.parse(stripXiaomiJsonPrefix(await maskRes.text())) as Record<string, unknown>;
+    if (maskObj.email) maskedTarget = String(maskObj.email);
+  } catch {
+    // continue
+  }
+
+  session.verifyPageUrl = session.notificationUrl
+    .replace('/identity/authStart', '/identity/verifyEmail')
+    .replace('/fe/service/identity/authStart', '/fe/service/identity/verifyEmail');
+
+  return maskedTarget;
+}
+
+export async function sendEmailOtp(challengeId: string): Promise<{ maskedTarget: string }> {
+  const session = pendingSessions.get(challengeId);
+  if (!session || !session.notificationUrl) {
+    throw new Error('Verification session expired. Please sign in again.');
+  }
+
+  const maskedTarget = await warmOtpSession(session);
+  const endpoint = `${ACCOUNT_DOMAIN}/identity/auth/sendEmailTicket?_dc=${Date.now()}`;
+  const form = new URLSearchParams({ retry: '0', icode: '', _json: 'true' });
+  const res = await fetchWithJar(session.jar, endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Referer: session.verifyPageUrl || session.notificationUrl,
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: form.toString(),
+  });
+  const obj = JSON.parse(stripXiaomiJsonPrefix(await res.text())) as Record<string, unknown>;
+  const code = Number(obj.code ?? -1);
+  if (code !== 0) {
+    const desc = String(obj.desc ?? obj.description ?? `Failed to send OTP (code ${code})`);
+    throw new Error(desc);
+  }
+  return { maskedTarget };
+}
+
+async function postLoginStep2(
+  jar: SimpleCookieJar,
+  userId: string,
+  code: string,
+  step1Token: string,
+  meta: { sign: string; qs: string; callback: string },
+  deviceId: string,
+): Promise<{ res: Response; obj: Record<string, unknown>; rawText: string }> {
+  jar.set('deviceId', deviceId, '.xiaomi.com');
+  jar.set('step1Token', step1Token, '.xiaomi.com');
+  const form = new URLSearchParams({
+    user: userId,
+    code,
+    _sign: meta.sign,
+    qs: meta.qs,
+    callback: meta.callback,
+    trust: 'true',
+    sid: DEFAULT_SID,
+    _json: 'true',
+    _locale: 'en',
+  });
+  const res = await fetchWithJar(jar, `${ACCOUNT_DOMAIN}/pass/loginStep2`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  const rawText = stripXiaomiJsonPrefix(await res.text());
+  const obj = JSON.parse(rawText) as Record<string, unknown>;
+  return { res, obj, rawText };
+}
+
+export async function verifyEmailOtp(challengeId: string, otpCode: string): Promise<MiCredentials> {
+  const session = pendingSessions.get(challengeId);
+  if (!session || !session.notificationUrl) {
+    throw new Error('Verification session expired. Please sign in again.');
+  }
+
+  await warmOtpSession(session);
+  const endpoint = `${ACCOUNT_DOMAIN}/identity/auth/verifyEmail?_dc=${Date.now()}`;
+  const trimmedCode = otpCode.trim();
+  const form = new URLSearchParams({
+    _flag: '8',
+    ticket: trimmedCode,
+    trust: 'true',
+    _json: 'true',
+  });
+  const res = await fetchWithJar(session.jar, endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Referer: session.verifyPageUrl || session.notificationUrl,
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: form.toString(),
+  });
+  const obj = JSON.parse(stripXiaomiJsonPrefix(await res.text())) as Record<string, unknown>;
+  const code = Number(obj.code ?? -1);
+  if (code !== 0) {
+    const desc = String(obj.desc ?? obj.description ?? `OTP verification failed (code ${code})`);
+    throw new Error(desc);
+  }
+
+  if (obj.location) {
+    try {
+      await followStsRedirects(session.jar, absAccountUrl(String(obj.location)));
+    } catch {
+      // continue
+    }
+  } else {
+    try {
+      const context = new URL(session.notificationUrl).searchParams.get('context') ?? '';
+      if (context) {
+        await fetchWithJar(
+          session.jar,
+          `${ACCOUNT_DOMAIN}/identity/list?sid=${DEFAULT_SID}&supportedMask=0&_locale=en_US&context=${encodeURIComponent(context)}`,
+          { method: 'GET', headers: { Referer: session.notificationUrl } },
+        );
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  const inlineUserId = obj.userId ? String(obj.userId) : '';
+  const inlinePass = obj.passToken ? String(obj.passToken) : '';
+  if (inlineUserId && inlinePass && inlinePass.toUpperCase() !== 'EXPIRED') {
+    session.jar.set('userId', inlineUserId, '.xiaomi.com');
+    session.jar.set('passToken', inlinePass, '.xiaomi.com');
+  }
+
+  const step1Token = extractHeaderOrCookie(res, session.jar, 'step1Token');
+  const step2Meta =
+    obj._sign && obj.qs && obj.callback
+      ? { sign: String(obj._sign), qs: String(obj.qs), callback: String(obj.callback) }
+      : null;
+
+  // Attempt 1: Passport loginStep2 trust binding
+  if (step1Token && step2Meta) {
+    try {
+      const { res: step2Res, obj: step2Obj, rawText: step2Raw } = await postLoginStep2(
+        session.jar,
+        inlineUserId || session.userId || session.email,
+        trimmedCode,
+        step1Token,
+        step2Meta,
+        session.deviceId,
+      );
+      if (Number(step2Obj.code ?? -1) === 0 && step2Obj.location && step2Obj.ssecurity) {
+        pendingSessions.delete(challengeId);
+        return exchangeAuthObject(session.jar, step2Res, step2Obj, session.deviceId, '', step2Raw);
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // Attempt 2: Check /pass/serviceLogin on the trusted cookie jar directly
+  session.jar.set('deviceId', session.deviceId, '.xiaomi.com');
+  const slUrl =
+    `${ACCOUNT_DOMAIN}/pass/serviceLogin?sid=${encodeURIComponent(DEFAULT_SID)}` +
+    `&_json=true&callback=${encodeURIComponent(DEFAULT_STS_CALLBACK)}` +
+    `&d=${encodeURIComponent(session.deviceId)}`;
+  const slRes = await fetchWithJar(session.jar, slUrl, { method: 'GET' });
+  const slRaw = stripXiaomiJsonPrefix(await slRes.text());
+  const slObj = JSON.parse(slRaw) as Record<string, unknown>;
+  console.log('[MiAuth] post-OTP serviceLogin', {
+    code: slObj.code,
+    hasLoc: Boolean(slObj.location),
+    hasSsec: Boolean(slObj.ssecurity),
+    hasPass: Boolean(session.jar.find('passToken')),
+  });
+
+  if (Number(slObj.code ?? -1) === 0 && slObj.location && slObj.ssecurity) {
+    pendingSessions.delete(challengeId);
+    return exchangeAuthObject(session.jar, slRes, slObj, session.deviceId, '', slRaw);
+  }
+
+  // Attempt 3: Re-authenticate via /pass/serviceLoginAuth2 using fresh triplet from slObj
+  const freshMeta = {
+    sign: String(slObj._sign ?? ''),
+    qs: String(slObj.qs ?? `?sid=${DEFAULT_SID}&_json=true`),
+    callback: String(slObj.callback ?? DEFAULT_STS_CALLBACK),
+  };
+  const authForm = new URLSearchParams({
+    sid: DEFAULT_SID,
+    hash: md5HexUpper(session.password),
+    callback: freshMeta.callback,
+    qs: freshMeta.qs,
+    user: session.email,
+    _json: 'true',
+    _locale: 'en',
+  });
+  if (freshMeta.sign) authForm.set('_sign', freshMeta.sign);
+
+  const authRes = await fetchWithJar(session.jar, `${ACCOUNT_DOMAIN}/pass/serviceLoginAuth2`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: authForm.toString(),
+  });
+  const authRaw = stripXiaomiJsonPrefix(await authRes.text());
+  const authObj = JSON.parse(authRaw) as Record<string, unknown>;
+  const authCode = Number(authObj.code ?? -1);
+  console.log('[MiAuth] post-OTP auth2', {
+    code: authCode,
+    hasLoc: Boolean(authObj.location),
+    hasSsec: Boolean(authObj.ssecurity),
+    hasNotif: Boolean(authObj.notificationUrl),
+  });
+
+  if (authCode === 0 && authObj.location && authObj.ssecurity) {
+    pendingSessions.delete(challengeId);
+    return exchangeAuthObject(session.jar, authRes, authObj, session.deviceId, '', authRaw);
+  }
+
+  // Attempt 4: If a valid passToken cookie is present, refresh directly
+  const passToken = session.jar.find('passToken');
+  const userId = inlineUserId || session.jar.find('userId') || session.userId || '';
+  if (passToken && userId) {
+    pendingSessions.delete(challengeId);
+    return refreshSession({
+      userId,
+      ssecurity: '',
+      serviceToken: '',
+      passToken,
+      deviceId: session.deviceId,
+      region: 'sg',
+    });
+  }
+
+  pendingSessions.delete(challengeId);
+  throw new Error(
+    `OTP verified, but final login returned code ${authCode} (${String(authObj.desc ?? authObj.description ?? '')}). Please try signing in again.`,
+  );
 }
 
 /**
- * Completes login from a pasted Xiaomi STS redirect URL obtained via Safari/Chrome.
+ * Completes login from a Xiaomi STS redirect URL.
  */
 export async function completeFromCallbackUrl(stsCallbackUrl: string): Promise<MiCredentials> {
   const cleaned = stsCallbackUrl
@@ -306,54 +646,53 @@ export async function completeFromCallbackUrl(stsCallbackUrl: string): Promise<M
     parsed.searchParams.get('d') ||
     parsed.searchParams.get('deviceId') ||
     generateDeviceId();
-  const regionFromUrl = parsed.searchParams.get('p_ur') ?? '';
+  const regionFromUrl = extractRegionFromUrl(cleaned) ?? '';
 
   const jar = new SimpleCookieJar();
   jar.set('deviceId', deviceId, '.xiaomi.com');
 
-  const { serviceToken, region, cUserId } = await followStsRedirects(jar, cleaned);
-  if (!serviceToken) {
+  const sts = await followStsRedirects(jar, cleaned);
+  if (!sts.serviceToken) {
     throw new Error(
-      'Could not extract serviceToken from the callback URL. The URL may have already expired — please sign in again and copy the fresh redirect URL immediately.',
+      'Xiaomi already consumed or expired this one-time STS redirect URL in your browser. Please use "Email & Password" login (supports in-app Email OTP verification).',
     );
   }
 
-  const userId = jar.find('userId') ?? parsed.searchParams.get('u') ?? '';
-  const passToken = jar.find('passToken') ?? '';
+  const userId = sts.userId || parsed.searchParams.get('u') || '';
+  const passToken = sts.passToken;
   const ssecurity = parsed.searchParams.get('ssecurity') ?? jar.find('ssecurity') ?? '';
 
   if (!ssecurity && passToken && userId) {
-    const refreshed = await refreshSession({
+    return refreshSession({
       userId,
       ssecurity: '',
-      serviceToken,
+      serviceToken: sts.serviceToken,
       passToken,
       deviceId,
-      region: normalizeMiRegion(region || regionFromUrl),
-      cUserId,
+      region: normalizeMiRegion(sts.region || regionFromUrl),
+      cUserId: sts.cUserId,
     });
-    return refreshed;
   }
 
   if (!ssecurity) {
     throw new Error(
-      'Callback URL succeeded in getting serviceToken, but Xiaomi did not include ssecurity/passToken. Please use email/password login or ensure you copied the complete redirect URL right after signing in.',
+      'Browser callback did not include passToken/ssecurity (Xiaomi binds those cookies to account.xiaomi.com inside the browser). Please use "Email & Password" login instead.',
     );
   }
 
   return {
     userId,
     ssecurity,
-    serviceToken,
+    serviceToken: sts.serviceToken,
     passToken,
     deviceId,
-    region: normalizeMiRegion(region || regionFromUrl),
-    cUserId,
+    region: normalizeMiRegion(sts.region || regionFromUrl),
+    cUserId: sts.cUserId,
   };
 }
 
 /**
- * Email/phone + password login directly to Xiaomi Passport.
+ * Email/phone + password login directly to Xiaomi Passport (with Captcha & Email OTP support).
  */
 export async function loginWithPassword(
   email: string,
@@ -379,6 +718,9 @@ export async function loginWithPassword(
     meta = prev.meta;
     effectiveEmail = prev.email;
     effectivePassword = prev.password;
+    if (prev.captchaIck) {
+      jar.set('ick', prev.captchaIck, '.xiaomi.com');
+    }
     pendingSessions.delete(captcha.challengeId);
   } else {
     jar = new SimpleCookieJar();
@@ -403,17 +745,12 @@ export async function loginWithPassword(
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
   });
-  const obj = JSON.parse(stripXiaomiJsonPrefix(await res.text())) as Record<string, unknown>;
+  const rawAuthText = stripXiaomiJsonPrefix(await res.text());
+  const obj = JSON.parse(rawAuthText) as Record<string, unknown>;
   const code = Number(obj.code ?? -1);
 
   if (code === 0 && obj.location && obj.ssecurity) {
-    const credentials = await exchangeAuthObject(
-      jar,
-      obj,
-      deviceId,
-      '',
-      res.headers.get('re-pass-token'),
-    );
+    const credentials = await exchangeAuthObject(jar, res, obj, deviceId, '', rawAuthText);
     return { status: 'success', credentials };
   }
 
@@ -422,6 +759,7 @@ export async function loginWithPassword(
     const capUrl = absAccountUrl(String(obj.captchaUrl));
     const imgRes = await fetchWithJar(jar, capUrl, { method: 'GET' });
     const imgBuf = Buffer.from(await imgRes.arrayBuffer());
+    const captchaIck = imgRes.headers.get('ick') ?? jar.find('ick');
     const challengeId = generateDeviceId();
     pendingSessions.set(challengeId, {
       jar,
@@ -429,6 +767,7 @@ export async function loginWithPassword(
       password: effectivePassword,
       deviceId,
       meta,
+      captchaIck,
       createdAt: Date.now(),
     });
     return {
@@ -442,28 +781,41 @@ export async function loginWithPassword(
     };
   }
 
-  // 2FA / Identity verification required
+  // 2FA / Email OTP verification required
   if (obj.notificationUrl) {
     const challengeId = generateDeviceId();
-    pendingSessions.set(challengeId, {
+    const pending: PendingSession = {
       jar,
       email: effectiveEmail,
       password: effectivePassword,
       deviceId,
       meta,
       userId: obj.userId ? String(obj.userId) : undefined,
-      step1Token: jar.find('step1Token'),
       notificationUrl: absAccountUrl(String(obj.notificationUrl)),
       createdAt: Date.now(),
-    });
+    };
+    pendingSessions.set(challengeId, pending);
+
+    let maskedTarget = '';
+    let otpSentNote = '';
+    try {
+      const sent = await sendEmailOtp(challengeId);
+      maskedTarget = sent.maskedTarget;
+      otpSentNote = maskedTarget
+        ? `Verification code sent to ${maskedTarget}. Enter the 6-digit code below.`
+        : 'Verification code sent to your Mi account email. Enter the 6-digit code below.';
+    } catch (err) {
+      otpSentNote = `Could not auto-send email code (${(err as Error).message}). You can click Resend or open the Xiaomi verification link.`;
+    }
+
     return {
       status: 'challenge',
       challenge: {
         type: 'otp',
         challengeId,
-        notificationUrl: absAccountUrl(String(obj.notificationUrl)),
-        message:
-          'Xiaomi requested extra account verification. Complete verification via the notification URL or use Browser Callback login.',
+        maskedTarget,
+        notificationUrl: pending.notificationUrl,
+        message: otpSentNote,
       },
     };
   }
@@ -488,26 +840,23 @@ export async function refreshSession(current: MiCredentials): Promise<MiCredenti
   const params = new URLSearchParams({
     sid: DEFAULT_SID,
     _json: 'true',
+    callback: DEFAULT_STS_CALLBACK,
+    d: current.deviceId || generateDeviceId(),
   });
   const res = await fetchWithJar(
     jar,
     `${ACCOUNT_DOMAIN}/pass/serviceLogin?${params.toString()}`,
     { method: 'GET' },
   );
-  const obj = JSON.parse(stripXiaomiJsonPrefix(await res.text())) as Record<string, unknown>;
+  const rawText = stripXiaomiJsonPrefix(await res.text());
+  const obj = JSON.parse(rawText) as Record<string, unknown>;
   const code = Number(obj.code ?? -1);
 
   if (code !== 0 || !obj.location || !obj.ssecurity) {
     throw new Error(`Mi session refresh rejected (code ${code}). Please sign in again.`);
   }
 
-  const refreshed = await exchangeAuthObject(
-    jar,
-    obj,
-    current.deviceId,
-    current.passToken,
-    res.headers.get('re-pass-token'),
-  );
+  const refreshed = await exchangeAuthObject(jar, res, obj, current.deviceId, current.passToken, rawText);
   return {
     ...refreshed,
     region: current.region || refreshed.region,

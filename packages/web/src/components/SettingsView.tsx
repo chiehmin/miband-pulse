@@ -34,15 +34,17 @@ export function SettingsView({
   const t = copy[lang];
   const [miStatus, setMiStatus] = useState<MiStatusResponse | null>(null);
   const [profile, setProfile] = useState<UserProfileSettings | null>(null);
-  const [miTab, setMiTab] = useState<'browser' | 'password'>('browser');
+  const [miTab, setMiTab] = useState<'browser' | 'password'>('password');
   const [callbackUrl, setCallbackUrl] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [captchaCode, setCaptchaCode] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [challenge, setChallenge] = useState<{
     type: 'otp' | 'captcha';
     challengeId: string;
     message: string;
+    maskedTarget?: string;
     notificationUrl?: string;
     captchaImageBase64?: string;
   } | null>(null);
@@ -90,6 +92,17 @@ export function SettingsView({
     setMessage(null);
     setBusy(true);
     try {
+      if (challenge?.type === 'otp') {
+        await api.verifyMiOtp(challenge.challengeId, otpCode);
+        setPassword('');
+        setOtpCode('');
+        setChallenge(null);
+        setMessage('Connected! Running 60-day initial sync in background.');
+        await refresh();
+        onDataChanged();
+        return;
+      }
+
       const res = await api.loginMiPassword(
         challenge?.type === 'captcha'
           ? { challengeId: challenge.challengeId, captchaCode }
@@ -98,13 +111,33 @@ export function SettingsView({
       if (res.challenge) {
         setChallenge(res.challenge);
         setCaptchaCode('');
+        setOtpCode('');
         return;
       }
       setPassword('');
+      setOtpCode('');
       setChallenge(null);
       setMessage('Connected! Running 60-day initial sync in background.');
       await refresh();
       onDataChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    if (!challenge || challenge.type !== 'otp') return;
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await api.resendMiOtp(challenge.challengeId);
+      setMessage(
+        res.maskedTarget
+          ? `Verification code re-sent to ${res.maskedTarget}.`
+          : 'Verification code re-sent to your Mi email.',
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -358,27 +391,59 @@ export function SettingsView({
                 )}
 
                 {challenge?.type === 'otp' && (
-                  <div className="space-y-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                  <div className="space-y-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
                     <p>{challenge.message}</p>
-                    {challenge.notificationUrl && (
-                      <a
-                        href={challenge.notificationUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold underline"
-                      >
-                        Verify on Xiaomi <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                      placeholder="Enter 6-digit Email OTP code"
+                      className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleResendOtp}
+                          className="rounded-lg border border-amber-300/30 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-400/10 disabled:opacity-50"
+                        >
+                          Resend OTP
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setChallenge(null);
+                            setOtpCode('');
+                            setError(null);
+                          }}
+                          className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/5 disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {challenge.notificationUrl && (
+                        <a
+                          href={challenge.notificationUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold underline"
+                        >
+                          Verify on Xiaomi <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
 
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
                   className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
                 >
-                  {t.signInMi}
+                  {challenge?.type === 'otp' ? 'Verify OTP & Sign In' : t.signInMi}
                 </button>
               </form>
             )}

@@ -21,13 +21,15 @@ describe('MiFitnessParsers', () => {
         wake_up_time: wake,
         bed_timestamp: bedtime - 600,
         out_bed_timestamp: wake + 300,
-        duration: 440,
-        sleep_deep_duration: 105,
-        sleep_light_duration: 235,
-        sleep_rem_duration: 100,
-        sleep_awake_duration: 10,
-        avg_hr: 54,
-        avg_hrv: 68,
+        duration: 417,
+        sleep_duration: 480,
+        sleep_efficiency: 98,
+        sleep_deep_duration: 82,
+        sleep_light_duration: 220,
+        sleep_rem_duration: 115,
+        sleep_awake_duration: 0,
+        avg_hr: 58,
+        avg_hrv: 36,
         min_hrv: 42,
         max_hrv: 95,
         hrv_analysis_timestamp: wake,
@@ -52,13 +54,14 @@ describe('MiFitnessParsers', () => {
 
     const sessions = parseSleepSessions([phoneMirror, wearableEntry]);
     expect(sessions).toHaveLength(1);
-    expect(sessions[0].avgHrvMs).toBe(68);
+    expect(sessions[0].durationMin).toBe(417);
+    expect(sessions[0].efficiency).toBe(98);
+    expect(sessions[0].avgHrvMs).toBe(36);
     expect(sessions[0].minHrvMs).toBe(42);
     expect(sessions[0].maxHrvMs).toBe(95);
-    expect(sessions[0].avgHr).toBe(54);
-    expect(sessions[0].deepMin).toBe(105);
-    expect(sessions[0].remMin).toBe(100);
-    expect(sessions[0].efficiency).toBeGreaterThan(90);
+    expect(sessions[0].avgHr).toBe(58);
+    expect(sessions[0].deepMin).toBe(82);
+    expect(sessions[0].remMin).toBe(115);
   });
 
   it('parses heart rate, resting HR, SpO2, and steps', () => {
@@ -84,9 +87,10 @@ describe('MiFitnessParsers', () => {
 
     const steps = parseStepsRecords([
       { time: 3600, value: JSON.stringify({ time: 3600, steps: 450 }) },
+      { time: 3600, value: JSON.stringify({ time: 3600, steps: 450 }) }, // duplicate ts
       { time: 3660, value: JSON.stringify({ time: 3660, steps: 900 }) },
     ]);
     expect(steps).toHaveLength(1);
-    expect(steps[0].steps).toBe(900);
+    expect(steps[0].steps).toBe(1350);
   });
 });

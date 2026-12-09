@@ -1,4 +1,4 @@
-import { refreshSession } from '../miclient/auth.js';
+import { discoverRegion, refreshSession } from '../miclient/auth.js';
 import { MiAuthExpiredError, MiDataClient } from '../miclient/client.js';
 import {
   parseHeartRateSamples,
@@ -111,17 +111,42 @@ export class SyncScheduler {
     }
   }
 
-  private async pullWithAutoRefresh(creds: MiCredentials, days: number): Promise<SyncResult> {
+  private async catchNonAuth<T>(promise: Promise<T>, fallback: T): Promise<T> {
     try {
-      return await this.pullFromClient(creds, days);
+      return await promise;
     } catch (err) {
-      if (err instanceof MiAuthExpiredError && creds.passToken) {
-        const refreshed = await refreshSession(creds);
-        this.db.saveMiCredentials(refreshed);
-        return await this.pullFromClient(refreshed, days);
-      }
-      throw err;
+      if (err instanceof MiAuthExpiredError) throw err;
+      return fallback;
     }
+  }
+
+  private async pullWithAutoRefresh(creds: MiCredentials, days: number): Promise<SyncResult> {
+    let activeCreds = creds;
+    let result: SyncResult;
+    try {
+      result = await this.pullFromClient(activeCreds, days);
+    } catch (err) {
+      if (err instanceof MiAuthExpiredError && activeCreds.passToken) {
+        const refreshed = await refreshSession(activeCreds);
+        const region = await discoverRegion(refreshed);
+        activeCreds = { ...refreshed, region };
+        this.db.saveMiCredentials(activeCreds);
+        result = await this.pullFromClient(activeCreds, days);
+      } else {
+        throw err;
+      }
+    }
+
+    const total = result.heartRate + result.sleep + result.restingHr + result.spo2 + result.steps;
+    if (total === 0) {
+      const detected = await discoverRegion(activeCreds);
+      if (detected !== activeCreds.region) {
+        activeCreds = { ...activeCreds, region: detected };
+        this.db.saveMiCredentials(activeCreds);
+        result = await this.pullFromClient(activeCreds, days);
+      }
+    }
+    return result;
   }
 
   private async pullFromClient(creds: MiCredentials, days: number): Promise<SyncResult> {
@@ -129,20 +154,24 @@ export class SyncScheduler {
     const nowSec = Math.floor(Date.now() / 1000);
     const startSec = nowSec - days * 24 * 3600;
 
-    // Fetch metrics concurrently while keeping Mi Cloud load polite
-    const [hrMain, hrSingle, sleepMain, sleepWatch, restingRaw, spo2Raw, stepsRaw] =
+    // Fetch metrics concurrently; rethrow MiAuthExpiredError so auto-refresh triggers
+    const [hrMain, hrSingle, sleepMain, sleepWatch, restingByTime, restingLatest, spo2Raw, stepsRaw] =
       await Promise.all([
-        client.fetchAllByTime('heart_rate', startSec, nowSec).catch(() => []),
-        client.fetchAllByTime('single_heart_rate', startSec, nowSec).catch(() => []),
-        client.fetchAllByTime('sleep', startSec, nowSec).catch(() => []),
-        client.fetchAllByTime('watch_night_sleep', startSec, nowSec).catch(() => []),
-        client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)).catch(() => []),
-        client.fetchAllByTime('spo2', startSec, nowSec).catch(() => []),
-        client.fetchAllByTime('steps', startSec, nowSec).catch(() => []),
+        this.catchNonAuth(client.fetchAllByTime('heart_rate', startSec, nowSec), []),
+        this.catchNonAuth(client.fetchAllByTime('single_heart_rate', startSec, nowSec), []),
+        this.catchNonAuth(client.fetchAllByTime('sleep', startSec, nowSec), []),
+        this.catchNonAuth(client.fetchAllByTime('watch_night_sleep', startSec, nowSec), []),
+        this.catchNonAuth(client.fetchAllByTime('resting_heart_rate', startSec, nowSec), []),
+        this.catchNonAuth(client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)), []),
+        this.catchNonAuth(client.fetchAllByTime('spo2', startSec, nowSec), []),
+        this.catchNonAuth(client.fetchAllByTime('steps', startSec, nowSec), []),
       ]);
 
     const hrSamples = parseHeartRateSamples([...hrMain, ...hrSingle]);
-    const restingSamples = parseRestingHeartRateSamples(restingRaw, this.timeZone);
+    const restingSamples = parseRestingHeartRateSamples(
+      [...restingByTime, ...restingLatest],
+      this.timeZone,
+    );
     const sleepSessions = parseSleepSessions([...sleepMain, ...sleepWatch]);
     const spo2Samples = parseSpO2Samples(spo2Raw);
     const stepsRecords = parseStepsRecords(stepsRaw);

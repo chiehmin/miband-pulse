@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { extractRawNonce } from '../miclient/auth.js';
 import {
   buildEncryptedRequest,
   computeClientSign,
@@ -50,10 +51,11 @@ describe('MiCloud crypto & SkippedRC4', () => {
     expect(decryptMiResponse(req.signedNonce, serverEnc).toString('utf8')).toBe(serverPlain);
   });
 
-  it('computes uppercase MD5 password hash and STS clientSign', () => {
+  it('computes uppercase MD5 password hash, STS clientSign, and preserves 64-bit nonce precision', () => {
     expect(md5HexUpper('hello')).toBe('5D41402ABC4B2A76B9719D911017C592');
     const sign = computeClientSign('123456789', 'ssecBase64==');
     expect(sign).toMatch(/^[A-Za-z0-9+/]+=*$/);
+    expect(extractRawNonce('{"nonce":1077953830783154176,"code":0}')).toBe('1077953830783154176');
   });
 
   it('encrypts and decrypts secrets with AES-256-GCM', () => {
