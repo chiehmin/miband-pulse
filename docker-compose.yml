@@ -1,8 +1,9 @@
 services:
   miband-pulse:
-    # Use pre-built multi-arch image (amd64 + arm64) from GHCR, or comment out and use `build: .`
+    # Use pre-built multi-arch image (amd64 + arm64) from GHCR, or comment out image/pull_policy and uncomment `build: .`
     image: ghcr.io/chiehmin/miband-pulse:latest
-    build: .
+    pull_policy: always
+    # build: .
     container_name: miband-pulse
     restart: unless-stopped
     ports:

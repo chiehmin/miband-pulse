@@ -178,6 +178,7 @@ Works out of the box on Linux, macOS, Synology NAS, QNAP, and Raspberry Pi (`lin
 services:
   miband-pulse:
     image: ghcr.io/chiehmin/miband-pulse:latest
+    pull_policy: always
     container_name: miband-pulse
     restart: unless-stopped
     ports:

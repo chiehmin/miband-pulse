@@ -178,6 +178,7 @@ flowchart LR
 services:
   miband-pulse:
     image: ghcr.io/chiehmin/miband-pulse:latest
+    pull_policy: always
     container_name: miband-pulse
     restart: unless-stopped
     ports:
