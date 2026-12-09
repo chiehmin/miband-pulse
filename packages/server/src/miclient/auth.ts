@@ -36,20 +36,6 @@ export function absAccountUrl(url: string): string {
     : `${ACCOUNT_DOMAIN}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
-export function buildBrowserLoginUrl(deviceId?: string): { url: string; deviceId: string } {
-  const effectiveDeviceId = deviceId?.trim() || generateDeviceId();
-  const params = new URLSearchParams({
-    sid: DEFAULT_SID,
-    callback: DEFAULT_STS_CALLBACK,
-    _locale: 'en',
-    d: effectiveDeviceId,
-  });
-  return {
-    url: `${ACCOUNT_DOMAIN}/pass/serviceLogin?${params.toString()}`,
-    deviceId: effectiveDeviceId,
-  };
-}
-
 class SimpleCookieJar {
   private readonly cookies = new Map<string, { value: string; domain: string }>();
 
@@ -616,79 +602,6 @@ export async function verifyEmailOtp(challengeId: string, otpCode: string): Prom
   throw new Error(
     `OTP verified, but final login returned code ${authCode} (${String(authObj.desc ?? authObj.description ?? '')}). Please try signing in again.`,
   );
-}
-
-/**
- * Completes login from a Xiaomi STS redirect URL.
- */
-export async function completeFromCallbackUrl(stsCallbackUrl: string): Promise<MiCredentials> {
-  const cleaned = stsCallbackUrl
-    .trim()
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find((l) => l.length > 0);
-  if (!cleaned) {
-    throw new Error('Empty redirect URL.');
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(cleaned);
-  } catch {
-    throw new Error('Invalid URL format. Please paste the full https://sts-hlth.io.mi.com/... URL.');
-  }
-
-  if (parsed.hostname.toLowerCase() !== 'sts-hlth.io.mi.com') {
-    throw new Error('Redirect URL must start with https://sts-hlth.io.mi.com/.');
-  }
-
-  const deviceId =
-    parsed.searchParams.get('d') ||
-    parsed.searchParams.get('deviceId') ||
-    generateDeviceId();
-  const regionFromUrl = extractRegionFromUrl(cleaned) ?? '';
-
-  const jar = new SimpleCookieJar();
-  jar.set('deviceId', deviceId, '.xiaomi.com');
-
-  const sts = await followStsRedirects(jar, cleaned);
-  if (!sts.serviceToken) {
-    throw new Error(
-      'Xiaomi already consumed or expired this one-time STS redirect URL in your browser. Please use "Email & Password" login (supports in-app Email OTP verification).',
-    );
-  }
-
-  const userId = sts.userId || parsed.searchParams.get('u') || '';
-  const passToken = sts.passToken;
-  const ssecurity = parsed.searchParams.get('ssecurity') ?? jar.find('ssecurity') ?? '';
-
-  if (!ssecurity && passToken && userId) {
-    return refreshSession({
-      userId,
-      ssecurity: '',
-      serviceToken: sts.serviceToken,
-      passToken,
-      deviceId,
-      region: normalizeMiRegion(sts.region || regionFromUrl),
-      cUserId: sts.cUserId,
-    });
-  }
-
-  if (!ssecurity) {
-    throw new Error(
-      'Browser callback did not include passToken/ssecurity (Xiaomi binds those cookies to account.xiaomi.com inside the browser). Please use "Email & Password" login instead.',
-    );
-  }
-
-  return {
-    userId,
-    ssecurity,
-    serviceToken: sts.serviceToken,
-    passToken,
-    deviceId,
-    region: normalizeMiRegion(sts.region || regionFromUrl),
-    cUserId: sts.cUserId,
-  };
 }
 
 /**

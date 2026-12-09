@@ -103,10 +103,10 @@ export class PulseApiClient {
     return this.request('/api/mi/status');
   }
 
-  loginMiCallback(callbackUrl: string): Promise<{ ok: boolean; userId: string; region: string }> {
-    return this.request('/api/mi/login/callback', {
-      method: 'POST',
-      body: JSON.stringify({ callbackUrl }),
+  updateMiRegion(region: string): Promise<{ ok: boolean; region: string; healthHost: string }> {
+    return this.request('/api/mi/region', {
+      method: 'PUT',
+      body: JSON.stringify({ region }),
     });
   }
 

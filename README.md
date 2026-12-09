@@ -2,7 +2,7 @@
 
 Self-hosted, open-source **Recovery, Strain & Sleep** analytics dashboard (PWA) for **Xiaomi Mi Band** & Mi Fitness users — inspired by Bevel & WHOOP, backed by transparent exercise physiology models, and completely free of Apple HealthKit signing fees or cloud subscriptions.
 
-> **Live Hosted PWA:** `https://chiehmin.github.io/miband-pulse/`  
+> **Live Hosted PWA:** `https://cmwang.dev/miband-pulse/`  
 > Anyone can open the hosted PWA and connect it to their **own** self-hosted backend (`Server URL + Password / Bearer Token`). Your Xiaomi credentials and health data never leave your own server.
 
 ---
@@ -13,7 +13,7 @@ Self-hosted, open-source **Recovery, Strain & Sleep** analytics dashboard (PWA) 
   - **Recovery (0–100%, Green / Yellow / Red):** Rolling 30–60 day personal baseline Z-score combining overnight $\ln(\text{HRV})$ (45%), Resting Heart Rate (30%, inverted), and Sleep Performance (25%), with automatic weight renormalization if a night lacks HRV.
   - **Strain (0–100% & WHOOP-equivalent 0–21):** Banister exponential TRIMP model using Heart Rate Reserve ($\%HRR$) + Heart Rate Zone 1–5 breakdown.
   - **Sleep & Dynamic Sleep Need:** Stage breakdown (Deep / REM / Light / Awake), efficiency, and sleep need adjusted by prior sleep debt & cardiovascular strain.
-- **Direct Mi Fitness Cloud Sync:** Implements Xiaomi Passport auth (both **Browser Redirect URL** so you never type your password into the app, and **Email/Password** login), automatic regional shard discovery, SkippedRC4 encrypted API requests, and background `passToken` session refresh.
+- **Direct Mi Fitness Cloud Sync:** Implements Xiaomi Passport Email/Password login (with built-in Email OTP 2FA & Captcha support), automatic 6-region shard discovery (`cn / sg / us / de / ru / i2`), SkippedRC4 encrypted API requests, and background `passToken` session refresh.
 - **Decoupled Remote PWA Architecture:** Works both **all-in-one** (backend serves the PWA on the same origin) and **decoupled** (GitHub Pages PWA connecting to any remote HTTPS backend using iOS Safari-friendly `Authorization: Bearer` tokens — immune to ITP third-party cookie blocking).
 - **Zero Native Compilation Pain:** Built on Node.js 24+ built-in `node:sqlite` + `AES-256-GCM` credential encryption at rest.
 - **Optional iOS Shortcuts Export:** Includes `GET /api/export/hrv` so iPhone users can also log Mi Band HRV into Apple Health via Apple's built-in Shortcuts app.
@@ -50,7 +50,7 @@ All data (SQLite database + auto-generated encryption key) is persisted in `./da
 ### Option 3: Use the Hosted PWA on iPhone with Your Remote Backend
 
 1. Deploy your backend on any machine (VPS, home NAS, Raspberry Pi, or Mac) behind HTTPS (e.g., Caddy, Nginx, Cloudflare Tunnel, Tailscale, or Synology Reverse Proxy) with `API_AUTH_PASSWORD` set in `.env`.
-2. Open `https://chiehmin.github.io/miband-pulse/` in iPhone Safari → tap **Share → Add to Home Screen**.
+2. Open `https://cmwang.dev/miband-pulse/` in iPhone Safari → tap **Share → Add to Home Screen**.
 3. Enter your **Backend Server URL** and **Password** (or `API_ACCESS_TOKEN`). Credentials are saved locally on your device only.
 
 ---

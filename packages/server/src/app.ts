@@ -6,15 +6,13 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { AppConfig } from './config.js';
 import { BearerAuthManager, extractBearerFromHeader } from './auth/bearer.js';
 import {
-  buildBrowserLoginUrl,
-  completeFromCallbackUrl,
   discoverRegion,
   loginWithPassword,
   sendEmailOtp,
   verifyEmailOtp,
 } from './miclient/auth.js';
 import { formatDateInTz } from './miclient/parsers.js';
-import { miHealthHost } from './miclient/types.js';
+import { ALL_MI_REGIONS, miHealthHost } from './miclient/types.js';
 import { PulseDatabase } from './storage/db.js';
 import { SyncScheduler } from './sync/scheduler.js';
 import { buildDailyOverview, buildTrends } from './analytics/dashboard.js';
@@ -128,41 +126,41 @@ export function createApp(ctx: CreateAppContext): Hono {
   app.get('/api/mi/status', (c) => {
     const creds = db.loadMiCredentials();
     const syncStatus = db.getSyncStatus();
-    const { url: browserLoginUrl } = buildBrowserLoginUrl(db.getStableDeviceId() ?? undefined);
     return c.json({
       connected: creds !== null,
       userId: creds?.userId ?? null,
       region: creds?.region ?? null,
       healthHost: creds ? miHealthHost(creds.region) : null,
-      browserLoginUrl,
       syncing: scheduler.isSyncing(),
       syncStatus,
     });
   });
 
-  app.post('/api/mi/login/callback', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { callbackUrl?: string };
-    if (!body.callbackUrl?.trim()) {
-      return c.json({ error: 'callbackUrl is required.' }, 400);
-    }
-    try {
-      const creds = await completeFromCallbackUrl(body.callbackUrl);
-      const region = await discoverRegion(creds);
-      const saved = { ...creds, region };
-      db.saveMiCredentials(saved);
-      // Kick off an initial 60-day backfill in the background
-      void scheduler.syncNow(60).catch((err) => {
-        console.error('[MiBand Pulse] Initial sync failed:', (err as Error).message);
+  app.put('/api/mi/region', (c) => {
+    return c.req
+      .json()
+      .catch(() => ({}))
+      .then((raw) => {
+        const body = raw as { region?: string };
+        const creds = db.loadMiCredentials();
+        if (!creds) {
+          return c.json({ error: 'Mi Fitness account is not connected.' }, 400);
+        }
+        const region = (body.region ?? '').trim().toLowerCase();
+        if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
+          return c.json(
+            { error: `Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}` },
+            400,
+          );
+        }
+        const updated = { ...creds, region };
+        db.saveMiCredentials(updated);
+        return c.json({
+          ok: true,
+          region: updated.region,
+          healthHost: miHealthHost(updated.region),
+        });
       });
-      return c.json({
-        ok: true,
-        userId: saved.userId,
-        region: saved.region,
-        healthHost: miHealthHost(saved.region),
-      });
-    } catch (err) {
-      return c.json({ error: (err as Error).message }, 400);
-    }
   });
 
   app.post('/api/mi/login/password', async (c) => {

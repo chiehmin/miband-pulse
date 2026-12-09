@@ -23,6 +23,15 @@ interface SettingsViewProps {
   onChangeLang: (lang: Lang) => void;
 }
 
+const MI_REGIONS = [
+  { code: 'sg', label: 'Singapore / Taiwan / Asia (sg.hlth.io.mi.com)' },
+  { code: 'cn', label: 'China (hlth.io.mi.com)' },
+  { code: 'us', label: 'United States (us.hlth.io.mi.com)' },
+  { code: 'de', label: 'Europe (de.hlth.io.mi.com)' },
+  { code: 'ru', label: 'Russia (ru.hlth.io.mi.com)' },
+  { code: 'i2', label: 'India (i2.hlth.io.mi.com)' },
+];
+
 export function SettingsView({
   lang,
   connection,
@@ -34,8 +43,6 @@ export function SettingsView({
   const t = copy[lang];
   const [miStatus, setMiStatus] = useState<MiStatusResponse | null>(null);
   const [profile, setProfile] = useState<UserProfileSettings | null>(null);
-  const [miTab, setMiTab] = useState<'browser' | 'password'>('password');
-  const [callbackUrl, setCallbackUrl] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [captchaCode, setCaptchaCode] = useState('');
@@ -68,17 +75,14 @@ export function SettingsView({
     void refresh();
   }, [api]);
 
-  async function handleCallbackLogin(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleRegionChange(newRegion: string) {
     setError(null);
     setMessage(null);
     setBusy(true);
     try {
-      await api.loginMiCallback(callbackUrl);
-      setCallbackUrl('');
-      setMessage('Connected! Running 60-day initial sync in background.');
+      const res = await api.updateMiRegion(newRegion);
+      setMessage(`Region updated to ${res.healthHost}`);
       await refresh();
-      onDataChanged();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -257,8 +261,20 @@ export function SettingsView({
               <div>
                 User ID: <span className="font-mono text-zinc-100">{miStatus.userId}</span>
               </div>
-              <div className="mt-1">
-                Region: <span className="font-mono text-zinc-100">{miStatus.healthHost}</span>
+              <div className="mt-2">
+                <label className="mb-1 block text-[11px] text-zinc-400">{t.regionOverride}</label>
+                <select
+                  value={miStatus.region ?? 'sg'}
+                  disabled={busy}
+                  onChange={(e) => void handleRegionChange(e.target.value)}
+                  className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                >
+                  {MI_REGIONS.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
               </div>
               {miStatus.syncStatus.lastSyncAt && (
                 <div className="mt-1 text-zinc-400">
@@ -300,154 +316,100 @@ export function SettingsView({
             </button>
           </div>
         ) : (
-          <div className="mt-3 space-y-3">
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-zinc-950 p-1 ring-1 ring-white/8">
-              <button
-                type="button"
-                onClick={() => setMiTab('browser')}
-                className={`rounded-lg py-1.5 text-xs font-medium ${
-                  miTab === 'browser' ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-400'
-                }`}
-              >
-                {t.miMethodBrowser}
-              </button>
-              <button
-                type="button"
-                onClick={() => setMiTab('password')}
-                className={`rounded-lg py-1.5 text-xs font-medium ${
-                  miTab === 'password' ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-400'
-                }`}
-              >
-                {t.miMethodPassword}
-              </button>
+          <form onSubmit={handlePasswordLogin} className="mt-3 space-y-3">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">{t.emailLabel}</label>
+              <input
+                type="text"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoCapitalize="none"
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">{t.miPasswordLabel}</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+              />
             </div>
 
-            {miTab === 'browser' ? (
-              <form onSubmit={handleCallbackLogin} className="space-y-3">
-                <p className="text-xs leading-relaxed text-zinc-400">{t.miBrowserHint}</p>
-                {miStatus?.browserLoginUrl && (
-                  <a
-                    href={miStatus.browserLoginUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 py-2.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    {t.openMiLogin}
-                  </a>
-                )}
-                <textarea
-                  rows={3}
-                  value={callbackUrl}
-                  onChange={(e) => setCallbackUrl(e.target.value)}
-                  placeholder={t.callbackPlaceholder}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 p-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400/60 focus:outline-none"
+            {challenge?.type === 'captcha' && challenge.captchaImageBase64 && (
+              <div className="space-y-2 rounded-xl border border-amber-400/30 bg-zinc-950 p-3">
+                <img
+                  src={challenge.captchaImageBase64}
+                  alt="Captcha"
+                  className="h-12 rounded bg-white p-1"
                 />
-                <button
-                  type="submit"
-                  disabled={busy || !callbackUrl.trim()}
-                  className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-                >
-                  {t.submitCallback}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handlePasswordLogin} className="space-y-3">
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">{t.emailLabel}</label>
-                  <input
-                    type="text"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoCapitalize="none"
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-zinc-400">{t.miPasswordLabel}</label>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-                  />
-                </div>
-
-                {challenge?.type === 'captcha' && challenge.captchaImageBase64 && (
-                  <div className="space-y-2 rounded-xl border border-amber-400/30 bg-zinc-950 p-3">
-                    <img
-                      src={challenge.captchaImageBase64}
-                      alt="Captcha"
-                      className="h-12 rounded bg-white p-1"
-                    />
-                    <input
-                      type="text"
-                      value={captchaCode}
-                      onChange={(e) => setCaptchaCode(e.target.value)}
-                      placeholder={t.captchaLabel}
-                      className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100"
-                    />
-                  </div>
-                )}
-
-                {challenge?.type === 'otp' && (
-                  <div className="space-y-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                    <p>{challenge.message}</p>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value)}
-                      placeholder="Enter 6-digit Email OTP code"
-                      className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={handleResendOtp}
-                          className="rounded-lg border border-amber-300/30 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-400/10 disabled:opacity-50"
-                        >
-                          Resend OTP
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => {
-                            setChallenge(null);
-                            setOtpCode('');
-                            setError(null);
-                          }}
-                          className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/5 disabled:opacity-50"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                      {challenge.notificationUrl && (
-                        <a
-                          href={challenge.notificationUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold underline"
-                        >
-                          Verify on Xiaomi <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
-                  className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-                >
-                  {challenge?.type === 'otp' ? 'Verify OTP & Sign In' : t.signInMi}
-                </button>
-              </form>
+                <input
+                  type="text"
+                  value={captchaCode}
+                  onChange={(e) => setCaptchaCode(e.target.value)}
+                  placeholder={t.captchaLabel}
+                  className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100"
+                />
+              </div>
             )}
-          </div>
+
+            {challenge?.type === 'otp' && (
+              <div className="space-y-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <p>{challenge.message}</p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder={t.otpPlaceholder}
+                  className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleResendOtp}
+                      className="rounded-lg border border-amber-300/30 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-400/10 disabled:opacity-50"
+                    >
+                      {t.resendOtp}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setChallenge(null);
+                        setOtpCode('');
+                        setError(null);
+                      }}
+                      className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/5 disabled:opacity-50"
+                    >
+                      {t.cancel}
+                    </button>
+                  </div>
+                  {challenge.notificationUrl && (
+                    <a
+                      href={challenge.notificationUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold underline"
+                    >
+                      Verify on Xiaomi <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
+              className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {challenge?.type === 'otp' ? t.verifyOtpBtn : t.signInMi}
+            </button>
+          </form>
         )}
       </div>
 
