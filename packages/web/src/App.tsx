@@ -12,6 +12,7 @@ import {
 import { copy, Lang } from './lib/i18n';
 import { DailyOverview, TrendsResponse } from './lib/types';
 import { SettingsView } from './components/SettingsView';
+import { AppFooter } from './components/AppFooter';
 import { InstallBanner } from './components/InstallBanner';
 import { TodayView } from './components/TodayView';
 import { TrendsView } from './components/TrendsView';
@@ -258,6 +259,8 @@ export function App() {
           />
         )}
       </main>
+
+      <AppFooter className="mt-6 pb-24" />
 
       {/* Bottom Tab Bar */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-zinc-950/90 backdrop-blur-lg">

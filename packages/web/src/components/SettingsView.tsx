@@ -202,7 +202,7 @@ export function SettingsView({
   const exportUrl = `${window.location.origin}/api/export/hrv?days=7`;
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4">
       {/* Mi Fitness Account Card */}
       <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
         <div className="flex items-center justify-between">

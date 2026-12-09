@@ -13,7 +13,7 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
   const t = copy[lang];
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-zinc-100">{t.trendsTitle}</h2>
         <div className="flex gap-1 rounded-xl bg-zinc-900 p-1 ring-1 ring-white/8">

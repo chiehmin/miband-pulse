@@ -63,7 +63,7 @@ export function TodayView({
     : 0;
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4">
       {/* Date header & sync button */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

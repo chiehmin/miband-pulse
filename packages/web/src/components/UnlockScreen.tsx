@@ -3,6 +3,7 @@ import { Activity, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { loginToServer, pingServer } from '../lib/api';
 import { SavedSession } from '../lib/connection';
 import { copy, Lang } from '../lib/i18n';
+import { AppFooter } from './AppFooter';
 
 interface UnlockScreenProps {
   lang: Lang;
@@ -163,6 +164,8 @@ export function UnlockScreen({
           </button>
         </form>
       </div>
+
+      <AppFooter className="mt-8" />
     </div>
   );
 }
