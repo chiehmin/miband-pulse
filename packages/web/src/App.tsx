@@ -12,6 +12,7 @@ import {
 import { copy, Lang } from './lib/i18n';
 import { DailyOverview, TrendsResponse } from './lib/types';
 import { SettingsView } from './components/SettingsView';
+import { InstallBanner } from './components/InstallBanner';
 import { TodayView } from './components/TodayView';
 import { TrendsView } from './components/TrendsView';
 import { UnlockScreen } from './components/UnlockScreen';
@@ -215,6 +216,8 @@ export function App() {
           {lang === 'zh-TW' ? 'EN' : '繁中'}
         </button>
       </header>
+
+      <InstallBanner lang={lang} />
 
       {/* Main Content */}
       <main>

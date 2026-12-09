@@ -86,6 +86,13 @@ export const copy = {
     saved: '已儲存',
     shortcutsSection: '選配：iOS 捷徑寫入 Apple Health',
     shortcutsHint: '可透過 iPhone 內建「捷徑」呼叫此端點取得近期 HRV JSON，再用「記錄健康樣本」寫進 Apple Health。',
+    installBannerTitle: '安裝到手機主畫面',
+    installBannerIos: '點 Safari 底部「分享」圖示 →「加入主畫面」，即可全螢幕像原生 App 使用。',
+    installBannerIosOtherBrowser: '請改用 iPhone Safari 開啟此網址，點「分享」→「加入主畫面」即可安裝。',
+    installBannerPrompt: '直接安裝到主畫面，享有全螢幕與快速啟動體驗。',
+    installBannerGeneric: '用手機 Safari（分享 → 加入主畫面）或 Chrome（安裝應用程式）開啟此網址，即可安裝為桌面 App。',
+    installBannerBtn: '立即安裝',
+    dismiss: '關閉提示',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -175,6 +182,17 @@ export const copy = {
     shortcutsSection: 'Optional: iOS Shortcuts → Apple Health',
     shortcutsHint:
       'Fetch recent HRV JSON from this endpoint inside iOS Shortcuts and pipe it into "Log Health Sample".',
+    installBannerTitle: 'Install on Your Phone',
+    installBannerIos:
+      'Tap Safari’s Share button → "Add to Home Screen" for a full-screen app experience.',
+    installBannerIosOtherBrowser:
+      'Open this URL in iPhone Safari, then tap Share → "Add to Home Screen" to install.',
+    installBannerPrompt:
+      'Add MiBand Pulse to your Home Screen for full-screen, one-tap access.',
+    installBannerGeneric:
+      'Open this URL on your phone in Safari (Share → Add to Home Screen) or Chrome (Install App) to add it to your Home Screen.',
+    installBannerBtn: 'Install App',
+    dismiss: 'Dismiss',
   },
 } as const;
 
