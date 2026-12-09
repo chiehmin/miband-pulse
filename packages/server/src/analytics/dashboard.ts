@@ -4,12 +4,21 @@ import { PulseDatabase, StoredSleepRow } from '../storage/db.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
 import { calculateSleepAnalysis, SleepAnalysisResult } from './sleep.js';
 import { calculateDailyStrain, StrainResult } from './strain.js';
+import {
+  calculateTargetStrain,
+  calculateTrainingLoad,
+  DailyLoadEntry,
+  TargetStrainGuidance,
+  TrainingLoadSummary,
+} from './trainingLoad.js';
 
 export interface DailyOverview {
   date: string;
   recovery: RecoveryResult;
   strain: StrainResult;
   sleep: SleepAnalysisResult;
+  targetStrain: TargetStrainGuidance;
+  trainingLoad: TrainingLoadSummary;
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;
@@ -26,6 +35,8 @@ export interface TrendPoint {
   recoveryZone: RecoveryResult['zone'];
   strainPct: number;
   strainWhoop: number;
+  rawTrimp: number;
+  aerobicMin: number;
   sleepScore: number | null;
   sleepDurationMin: number;
   hrvMs: number | null;
@@ -39,6 +50,7 @@ export interface TrendsResponse {
   hrvBaselineStd: number | null;
   rhrBaselineMean: number | null;
   rhrBaselineStd: number | null;
+  trainingLoad: TrainingLoadSummary;
   points: TrendPoint[];
 }
 
@@ -118,11 +130,12 @@ export function buildDailyOverview(
   const profile = db.getUserProfile();
 
   const baselineStart = shiftDate(effectiveDate, -60);
+  const loadStart = shiftDate(effectiveDate, -27);
   const yesterday = shiftDate(effectiveDate, -1);
 
   const sleepRows = db.getSleepSessionsByDateRange(baselineStart, effectiveDate);
   const rhrMap = db.getRestingHrRange(baselineStart, effectiveDate);
-  const hrByDate = db.getHeartRateByDateRange(yesterday, effectiveDate);
+  const hrByDate = db.getHeartRateByDateRange(loadStart, effectiveDate);
   const spo2Map = db.getSpO2ByDateRange(effectiveDate, effectiveDate);
   const stepsMap = db.getStepsByDateRange(effectiveDate, effectiveDate);
 
@@ -197,6 +210,45 @@ export function buildDailyOverview(
     baselineRhrValues,
   });
 
+  // 28-day acute/chronic Training Load Balance & Recovery-guided Target Strain
+  const loadDates = buildDateList(effectiveDate, 28);
+  const loadEntries: DailyLoadEntry[] = loadDates.map((d) => {
+    if (d === effectiveDate) {
+      return {
+        date: d,
+        rawTrimp: todayStrain.rawTrimp,
+        strainPct: todayStrain.strainPct,
+        aerobicMin: todayStrain.zones.zone2 + todayStrain.zones.zone3,
+        hasHrData: todayHr.length > 0,
+      };
+    }
+    const dayHr = hrByDate.get(d) ?? [];
+    if (dayHr.length === 0) {
+      return { date: d, rawTrimp: 0, strainPct: 0, aerobicMin: 0, hasHrData: false };
+    }
+    const dayRhr = resolveRestingHr(d, rhrMap, sleepByDate.get(d) ?? [], dayHr);
+    const dayStrain = calculateDailyStrain(dayHr, {
+      age: profile.age,
+      sex: profile.sex,
+      customMaxHr: profile.customMaxHr,
+      restingHr: dayRhr,
+    });
+    return {
+      date: d,
+      rawTrimp: dayStrain.rawTrimp,
+      strainPct: dayStrain.strainPct,
+      aerobicMin: dayStrain.zones.zone2 + dayStrain.zones.zone3,
+      hasHrData: true,
+    };
+  });
+  const trainingLoad = calculateTrainingLoad(loadEntries);
+  const targetStrain = calculateTargetStrain({
+    recoveryScore: todayRecovery.score,
+    recoveryZone: todayRecovery.zone,
+    currentStrainPct: todayStrain.strainPct,
+    trainingLoad,
+  });
+
   const primarySleep = [...todaySessions].sort((a, b) => b.durationMin - a.durationMin)[0] ?? null;
 
   return {
@@ -204,6 +256,8 @@ export function buildDailyOverview(
     recovery: todayRecovery,
     strain: todayStrain,
     sleep: todaySleep,
+    targetStrain,
+    trainingLoad,
     hrvMs: todayHrv.avg,
     hrvRange: todayHrv.range,
     restingHrBpm: todayRhr,
@@ -226,10 +280,12 @@ export function buildTrends(
   const profile = db.getUserProfile();
   const dates = buildDateList(endDate, clampedDays);
   const fetchStart = shiftDate(dates[0], -30);
+  const loadStart = shiftDate(endDate, -27);
+  const hrFetchStart = loadStart < dates[0] ? loadStart : dates[0];
 
   const sleepRows = db.getSleepSessionsByDateRange(fetchStart, endDate);
   const rhrMap = db.getRestingHrRange(fetchStart, endDate);
-  const hrByDate = db.getHeartRateByDateRange(dates[0], endDate);
+  const hrByDate = db.getHeartRateByDateRange(hrFetchStart, endDate);
   const stepsMap = db.getStepsByDateRange(dates[0], endDate);
 
   const sleepByDate = new Map<string, StoredSleepRow[]>();
@@ -289,6 +345,8 @@ export function buildTrends(
       recoveryZone: recovery.zone,
       strainPct: strain.strainPct,
       strainWhoop: strain.strainWhoop,
+      rawTrimp: strain.rawTrimp,
+      aerobicMin: strain.zones.zone2 + strain.zones.zone3,
       sleepScore: sleep.score,
       sleepDurationMin: sleep.durationMin,
       hrvMs,
@@ -296,6 +354,40 @@ export function buildTrends(
       steps: stepsMap.get(d) ?? 0,
     };
   });
+
+  // Compute 28-day Training Load Balance ending at endDate
+  const pointMap = new Map(points.map((p) => [p.date, p]));
+  const loadEntries: DailyLoadEntry[] = buildDateList(endDate, 28).map((d) => {
+    const hr = hrByDate.get(d) ?? [];
+    const existing = pointMap.get(d);
+    if (existing) {
+      return {
+        date: d,
+        rawTrimp: existing.rawTrimp,
+        strainPct: existing.strainPct,
+        aerobicMin: existing.aerobicMin,
+        hasHrData: hr.length > 0,
+      };
+    }
+    if (hr.length === 0) {
+      return { date: d, rawTrimp: 0, strainPct: 0, aerobicMin: 0, hasHrData: false };
+    }
+    const rhr = dailyRhr.get(d) ?? resolveRestingHr(d, rhrMap, sleepByDate.get(d) ?? [], hr);
+    const s = calculateDailyStrain(hr, {
+      age: profile.age,
+      sex: profile.sex,
+      customMaxHr: profile.customMaxHr,
+      restingHr: rhr,
+    });
+    return {
+      date: d,
+      rawTrimp: s.rawTrimp,
+      strainPct: s.strainPct,
+      aerobicMin: s.zones.zone2 + s.zones.zone3,
+      hasHrData: true,
+    };
+  });
+  const trainingLoad = calculateTrainingLoad(loadEntries);
 
   const hrvList = points.map((p) => p.hrvMs).filter((v): v is number => v != null);
   const rhrList = points.map((p) => p.restingHrBpm).filter((v): v is number => v != null);
@@ -316,6 +408,7 @@ export function buildTrends(
     hrvBaselineStd: stdOf(hrvList, hrvBaselineMean),
     rhrBaselineMean,
     rhrBaselineStd: stdOf(rhrList, rhrBaselineMean),
+    trainingLoad,
     points,
   };
 }

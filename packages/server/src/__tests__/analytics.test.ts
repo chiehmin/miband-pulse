@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { calculateRecovery } from '../analytics/recovery.js';
 import { calculateSleepAnalysis } from '../analytics/sleep.js';
 import { calculateDailyStrain } from '../analytics/strain.js';
+import {
+  calculateTargetStrain,
+  calculateTrainingLoad,
+  DailyLoadEntry,
+} from '../analytics/trainingLoad.js';
 
 describe('Physiology Analytics Engine', () => {
   it('computes Banister TRIMP strain accurately and ignores >15m off-wrist gaps', () => {
@@ -91,5 +96,92 @@ describe('Physiology Analytics Engine', () => {
     expect(analysis.sleepNeedMin).toBeGreaterThan(450);
     expect(analysis.score).toBeGreaterThanOrEqual(85);
     expect(analysis.restorativePct).toBeGreaterThanOrEqual(40);
+  });
+
+  it('computes 7d vs 28d training load (ACWR) and protects short histories', () => {
+    const mk = (days: number, trimp: number, aerobicMin = 30, hasHrData = true): DailyLoadEntry[] =>
+      Array.from({ length: days }, (_, i) => ({
+        date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+        rawTrimp: trimp,
+        strainPct: Math.min(100, Math.round(trimp)),
+        aerobicMin,
+        hasHrData,
+      }));
+
+    // 5 days of leading unsynced history + 7 days of steady fat-burn jogs
+    const shortHistory = [...mk(5, 0, 0, false), ...mk(7, 45, 35, true)];
+    const shortRes = calculateTrainingLoad(shortHistory);
+    expect(shortRes.activeSpanDays).toBe(7);
+    expect(shortRes.acuteTrimp7d).toBe(45);
+    expect(shortRes.chronicTrimp28d).toBe(45);
+    expect(shortRes.acwr).toBe(1);
+    expect(shortRes.status).toBe('productive');
+    expect(shortRes.weeklyAerobicMin).toBe(245);
+
+    // 21 days at 50 TRIMP -> 7 days dropped to 15 TRIMP (undertraining)
+    const under = [...mk(21, 50, 30), ...mk(7, 15, 10)];
+    const underRes = calculateTrainingLoad(under);
+    expect(underRes.status).toBe('undertraining');
+    expect(underRes.acwr).toBeLessThan(0.8);
+
+    // 21 days at 25 TRIMP -> 7 days spiked to 75 TRIMP (overreaching)
+    const over = [...mk(21, 25, 15), ...mk(7, 75, 45)];
+    const overRes = calculateTrainingLoad(over);
+    expect(overRes.status).toBe('overreaching');
+    expect(overRes.acwr).toBeGreaterThan(1.35);
+  });
+
+  it('computes Recovery-guided Target Strain and reacts to overreaching / progress', () => {
+    const prodLoad = calculateTrainingLoad(
+      Array.from({ length: 14 }, (_, i) => ({
+        date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+        rawTrimp: 45,
+        strainPct: 42,
+        aerobicMin: 30,
+        hasHrData: true,
+      })),
+    );
+    const underLoad = { ...prodLoad, status: 'undertraining' as const };
+    const overLoad = { ...prodLoad, status: 'overreaching' as const };
+
+    const greenUnder = calculateTargetStrain({
+      recoveryScore: 80,
+      recoveryZone: 'green',
+      currentStrainPct: 15,
+      trainingLoad: underLoad,
+    });
+    expect(greenUnder.minPct).toBe(50);
+    expect(greenUnder.maxPct).toBe(70);
+    expect(greenUnder.loadAdjustment).toBe('boost');
+    expect(greenUnder.adviceCode).toBe('green_boost');
+    expect(greenUnder.progressStatus).toBe('below');
+
+    const redDay = calculateTargetStrain({
+      recoveryScore: 22,
+      recoveryZone: 'red',
+      currentStrainPct: 12,
+      trainingLoad: prodLoad,
+    });
+    expect(redDay.maxPct).toBe(25);
+    expect(redDay.adviceCode).toBe('red_recover');
+
+    const capped = calculateTargetStrain({
+      recoveryScore: 76,
+      recoveryZone: 'green',
+      currentStrainPct: 20,
+      trainingLoad: overLoad,
+    });
+    expect(capped.loadAdjustment).toBe('capped');
+    expect(capped.maxPct).toBe(60);
+    expect(capped.adviceCode).toBe('capped_overreach');
+
+    const done = calculateTargetStrain({
+      recoveryScore: 78,
+      recoveryZone: 'green',
+      currentStrainPct: 62,
+      trainingLoad: prodLoad,
+    });
+    expect(done.progressStatus).toBe('in_zone');
+    expect(done.adviceCode).toBe('in_zone_done');
   });
 });

@@ -52,6 +52,46 @@ export interface SleepAnalysisResult {
   debtMin: number;
 }
 
+export type TrainingLoadStatus =
+  | 'calibrating'
+  | 'undertraining'
+  | 'maintaining'
+  | 'productive'
+  | 'overreaching';
+
+export interface TrainingLoadSummary {
+  acuteTrimp7d: number;
+  chronicTrimp28d: number;
+  acwr: number | null;
+  status: TrainingLoadStatus;
+  activeSpanDays: number;
+  calibrating: boolean;
+  weeklyTrimpTotal: number;
+  weeklyAerobicMin: number;
+  weeklyAerobicGoalMin: number;
+}
+
+export type TargetAdviceCode =
+  | 'green_push'
+  | 'green_boost'
+  | 'yellow_steady'
+  | 'red_recover'
+  | 'capped_overreach'
+  | 'in_zone_done'
+  | 'above_target'
+  | 'calibrating_moderate';
+
+export interface TargetStrainGuidance {
+  minPct: number;
+  maxPct: number;
+  minWhoop: number;
+  maxWhoop: number;
+  currentPct: number;
+  progressStatus: 'below' | 'in_zone' | 'above';
+  loadAdjustment: 'none' | 'boost' | 'capped';
+  adviceCode: TargetAdviceCode;
+}
+
 export interface SleepStage {
   startTime: number;
   endTime: number;
@@ -76,6 +116,8 @@ export interface DailyOverview {
   recovery: RecoveryResult;
   strain: StrainResult;
   sleep: SleepAnalysisResult;
+  targetStrain?: TargetStrainGuidance;
+  trainingLoad?: TrainingLoadSummary;
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;
@@ -95,6 +137,8 @@ export interface TrendPoint {
   recoveryZone: RecoveryResult['zone'];
   strainPct: number;
   strainWhoop: number;
+  rawTrimp?: number;
+  aerobicMin?: number;
   sleepScore: number | null;
   sleepDurationMin: number;
   hrvMs: number | null;
@@ -108,6 +152,7 @@ export interface TrendsResponse {
   hrvBaselineStd: number | null;
   rhrBaselineMean: number | null;
   rhrBaselineStd: number | null;
+  trainingLoad?: TrainingLoadSummary;
   points: TrendPoint[];
 }
 
