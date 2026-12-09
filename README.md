@@ -261,9 +261,20 @@ Open **`http://localhost:3000`** in your browser.
 ### Optional: Sync HRV to Apple Health via iOS Shortcuts
 
 If you still want Mi Band overnight HRV inside Apple Health without paying \$99/year for HealthKit app signing:
-1. Set `API_ACCESS_TOKEN` in your `.env` / Docker environment.
-2. In Apple's built-in **Shortcuts** app, create an automation that calls `GET https://your-server/api/export/hrv?days=3` with header `Authorization: Bearer <API_ACCESS_TOKEN>`.
+1. Open **Settings → iOS Shortcuts → Apple Health** to copy your **Personal Shortcuts Bearer Token** (or set `API_ACCESS_TOKEN` in `.env` for the default admin).
+2. In Apple's built-in **Shortcuts** app, create an automation that calls `GET https://your-server/api/export/hrv?days=3` with header `Authorization: Bearer <YOUR_TOKEN>`.
 3. Loop over `samples` and pass each `hrvMs` (`ms`) + `isoTime` into Apple's native **Log Health Sample → Heart Rate Variability** action.
+
+---
+
+## Multi-User / Family Support
+
+Share a single container with family members — everyone keeps completely isolated Mi Fitness credentials, physiology baselines, sync schedules, and Shortcuts export tokens:
+
+1. Open **Settings → Family Members** (visible to admin accounts) and click **Add Member** (`Display Name`, `Username`, `Password`, `Role`).
+2. Family members open the same server URL on their phone, enter their `username` and `password` (leaving username blank defaults to `admin`), and link their own Xiaomi account & Mi Band.
+3. On passwordless local/Tailscale setups, an active-member dropdown appears right in the header so household members can switch profiles directly.
+4. Existing single-user SQLite databases are **migrated automatically** on startup into the default `admin` account with zero data loss.
 
 ---
 

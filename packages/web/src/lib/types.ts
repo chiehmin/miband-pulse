@@ -173,3 +173,25 @@ export interface UserProfileSettings {
   syncIntervalMinutes: number;
   language: 'zh-TW' | 'en';
 }
+
+export type UserRole = 'admin' | 'member';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  createdAt: number;
+  hasPassword: boolean;
+}
+
+export interface FamilyMemberSummary extends AuthUser {
+  miConnected: boolean;
+  lastSyncAt: number | null;
+}
+
+export interface AccountInfoResponse {
+  user: AuthUser;
+  personalApiToken: string;
+  authRequired: boolean;
+}

@@ -29,6 +29,7 @@ function main(): void {
     password: config.apiAuthPassword,
     staticAccessToken: config.apiAccessToken,
     signingKey: masterKey,
+    db,
   });
   const scheduler = new SyncScheduler(db, config.timeZone, config.syncIntervalMinutes);
   scheduler.start();

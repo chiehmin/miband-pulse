@@ -1,3 +1,5 @@
+import { AuthUser } from './types';
+
 const STORAGE_KEY = 'miband_pulse_session_v1';
 const LEGACY_STORAGE_KEY = 'miband_pulse_connection_v1';
 const LANG_KEY = 'miband_pulse_lang_v1';
@@ -5,6 +7,7 @@ const LANG_KEY = 'miband_pulse_lang_v1';
 export interface SavedSession {
   token: string;
   authRequired: boolean;
+  user?: AuthUser | null;
 }
 
 export function loadSession(): SavedSession | null {
@@ -18,6 +21,7 @@ export function loadSession(): SavedSession | null {
     return {
       token: parsed.token,
       authRequired: Boolean(parsed.authRequired),
+      user: parsed.user ?? null,
     };
   } catch {
     return null;

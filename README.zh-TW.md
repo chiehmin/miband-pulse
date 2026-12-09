@@ -261,9 +261,20 @@ npm start
 ### 選配：用 iOS 內建「捷徑」將 HRV 寫入 Apple Health
 
 如果你還是想在 Apple Health（或 Bevel）裡看到小米手環的 HRV，可以不用付 \$99 開發者帳號：
-1. 在 `.env` / Docker 環境變數設定一組 `API_ACCESS_TOKEN`。
-2. 在 iPhone 內建「**捷徑**」建立自動化：每天早上呼叫 `GET https://你的伺服器/api/export/hrv?days=3`（Header 帶 `Authorization: Bearer <API_ACCESS_TOKEN>`）。
+1. 到 **「設定 → iOS Shortcuts → Apple Health」** 複製你的 **個人 Shortcuts Bearer Token**（或於 `.env` 設定預設管理員用的 `API_ACCESS_TOKEN`）。
+2. 在 iPhone 內建「**捷徑**」建立自動化：每天早上呼叫 `GET https://你的伺服器/api/export/hrv?days=3`（Header 帶 `Authorization: Bearer <你的 TOKEN>`）。
 3. 用迴圈把回傳的 `hrvMs`（單位 `ms`）與 `isoTime` 接進蘋果原生的「**記錄健康樣本 → 心率變異性**」即可。
+
+---
+
+## 多使用者／家庭成員支援
+
+只需要跑一台伺服器或一個 Docker 容器，全家人都能在同一個網址使用，每個人的小米帳號、生理基準線、運動紀錄、同步排程與捷徑匯出 Token 都完全獨立隔離：
+
+1. 用管理員帳號進入 **「設定 → 家庭成員與多帳號」**，點擊 **「新增成員」** 填入顯示名稱、登入帳號（英文/數字）、密碼與角色。
+2. 家人只需在手機瀏覽器打開同一個網址、輸入各自的帳號與密碼登入（帳號欄留白預設登入 `admin`），即可連結自己的小米運動健康帳號與手環。
+3. 若伺服器未啟用密碼鎖，頂部右上角會出現成員切換選單，可直接在介面切換不同家人檢視。
+4. 既有的單人版 SQLite 資料庫會在啟動時**自動無痛升級**，所有歷史數據與小米登入憑證完整保留在預設 `admin` 帳號底下。
 
 ---
 

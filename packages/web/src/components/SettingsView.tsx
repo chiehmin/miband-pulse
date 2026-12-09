@@ -2,24 +2,42 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   LogOut,
+  Plus,
   RefreshCw,
   Sliders,
   Smartphone,
+  Trash2,
+  User,
+  UserCog,
+  Users,
 } from 'lucide-react';
 import { PulseApiClient } from '../lib/api';
 import { copy, Lang } from '../lib/i18n';
-import { MiStatusResponse, UserProfileSettings } from '../lib/types';
+import {
+  AuthUser,
+  FamilyMemberSummary,
+  MiStatusResponse,
+  UserProfileSettings,
+  UserRole,
+} from '../lib/types';
 import { AppFooter } from './AppFooter';
 
 interface SettingsViewProps {
   lang: Lang;
   authRequired: boolean;
   api: PulseApiClient;
+  currentUser: AuthUser | null;
   onLock: () => void;
   onDataChanged: () => void;
   onChangeLang: (lang: Lang) => void;
+  onUserUpdated: (user: AuthUser) => void;
+  onSessionTokenChanged: (newToken: string, updatedUser?: AuthUser) => void;
+  onUsersChanged: () => void;
 }
 
 const MI_REGIONS = [
@@ -35,9 +53,13 @@ export function SettingsView({
   lang,
   authRequired,
   api,
+  currentUser,
   onLock,
   onDataChanged,
   onChangeLang,
+  onUserUpdated,
+  onSessionTokenChanged,
+  onUsersChanged,
 }: SettingsViewProps) {
   const t = copy[lang];
   const [miStatus, setMiStatus] = useState<MiStatusResponse | null>(null);
@@ -60,11 +82,53 @@ export function SettingsView({
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
+  // Account & Personal Shortcuts Token state
+  const [accountUser, setAccountUser] = useState<AuthUser | null>(currentUser);
+  const [personalToken, setPersonalToken] = useState<string>('');
+  const [showPersonalToken, setShowPersonalToken] = useState(false);
+  const [copiedToken, setCopiedToken] = useState(false);
+  const [editingAccount, setEditingAccount] = useState(false);
+  const [accDisplayName, setAccDisplayName] = useState(currentUser?.displayName ?? '');
+  const [accUsername, setAccUsername] = useState(currentUser?.username ?? '');
+  const [accCurrentPass, setAccCurrentPass] = useState('');
+  const [accNewPass, setAccNewPass] = useState('');
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [accountMessage, setAccountMessage] = useState<string | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+
+  // Family Members state (Admin)
+  const [members, setMembers] = useState<FamilyMemberSummary[]>([]);
+  const [familyError, setFamilyError] = useState<string | null>(null);
+  const [familyMessage, setFamilyMessage] = useState<string | null>(null);
+  const [familyBusy, setFamilyBusy] = useState(false);
+  const [addingMember, setAddingMember] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('member');
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('member');
+
   async function refresh() {
     try {
-      const [status, settings] = await Promise.all([api.getMiStatus(), api.getSettings()]);
+      const [status, settings, account] = await Promise.all([
+        api.getMiStatus(),
+        api.getSettings(),
+        api.getAccount(),
+      ]);
       setMiStatus(status);
       setProfile({ ...settings.profile, language: lang });
+      setAccountUser(account.user);
+      setAccDisplayName(account.user.displayName);
+      setAccUsername(account.user.username);
+      setPersonalToken(account.personalApiToken);
+      if (account.user.role === 'admin') {
+        const usersRes = await api.listUsers();
+        setMembers(usersRes.users);
+      }
     } catch (err) {
       setError((err as Error).message);
     }
@@ -200,11 +264,261 @@ export function SettingsView({
     }
   }
 
+  async function handleSaveAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setAccountError(null);
+    setAccountMessage(null);
+    setAccountBusy(true);
+    try {
+      const res = await api.updateAccount({
+        displayName: accDisplayName,
+        username: accUsername,
+        ...(accNewPass
+          ? { currentPassword: accCurrentPass, newPassword: accNewPass }
+          : {}),
+      });
+      setAccountUser(res.user);
+      setAccCurrentPass('');
+      setAccNewPass('');
+      setEditingAccount(false);
+      setAccountMessage(t.saved);
+      onUserUpdated(res.user);
+      if (res.token) {
+        onSessionTokenChanged(res.token, res.user);
+      }
+      if (res.user.role === 'admin') {
+        const usersRes = await api.listUsers();
+        setMembers(usersRes.users);
+      }
+      onUsersChanged();
+    } catch (err) {
+      setAccountError((err as Error).message);
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  async function handleRotatePersonalToken() {
+    try {
+      const res = await api.rotatePersonalToken();
+      setPersonalToken(res.personalApiToken);
+      setShowPersonalToken(true);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function handleCopyPersonalToken() {
+    if (!personalToken) return;
+    try {
+      await navigator.clipboard.writeText(personalToken);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 1800);
+    } catch {
+      // fallback: reveal token for manual copy
+      setShowPersonalToken(true);
+    }
+  }
+
+  async function handleCreateMember(e: React.FormEvent) {
+    e.preventDefault();
+    setFamilyError(null);
+    setFamilyMessage(null);
+    setFamilyBusy(true);
+    try {
+      await api.createUser({
+        displayName: newName,
+        username: newUsername,
+        password: newPassword || undefined,
+        role: newRole,
+      });
+      setNewName('');
+      setNewUsername('');
+      setNewPassword('');
+      setNewRole('member');
+      setAddingMember(false);
+      setFamilyMessage(t.memberAddedMsg);
+      const usersRes = await api.listUsers();
+      setMembers(usersRes.users);
+      onUsersChanged();
+    } catch (err) {
+      setFamilyError((err as Error).message);
+    } finally {
+      setFamilyBusy(false);
+    }
+  }
+
+  async function handleSaveMemberEdit(e: React.FormEvent, memberId: string) {
+    e.preventDefault();
+    setFamilyError(null);
+    setFamilyMessage(null);
+    setFamilyBusy(true);
+    try {
+      await api.updateUser(memberId, {
+        displayName: editName,
+        username: editUsername,
+        role: editRole,
+        ...(editPassword ? { password: editPassword } : {}),
+      });
+      setEditingMemberId(null);
+      setEditPassword('');
+      setFamilyMessage(t.memberUpdatedMsg);
+      const usersRes = await api.listUsers();
+      setMembers(usersRes.users);
+      onUsersChanged();
+    } catch (err) {
+      setFamilyError((err as Error).message);
+    } finally {
+      setFamilyBusy(false);
+    }
+  }
+
+  async function handleDeleteMember(member: FamilyMemberSummary) {
+    if (!window.confirm(t.deleteMemberConfirm)) return;
+    setFamilyError(null);
+    setFamilyMessage(null);
+    setFamilyBusy(true);
+    try {
+      await api.deleteUser(member.id);
+      const usersRes = await api.listUsers();
+      setMembers(usersRes.users);
+      onUsersChanged();
+    } catch (err) {
+      setFamilyError((err as Error).message);
+    } finally {
+      setFamilyBusy(false);
+    }
+  }
+
   const exportUrl = `${window.location.origin}/api/export/hrv?days=7`;
+  const activeUser = accountUser ?? currentUser;
+  const isAdmin = activeUser?.role === 'admin';
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
       <div className="space-y-4">
+        {/* Account Card */}
+        {activeUser && (
+          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+                <User className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                {t.accountSection}
+              </h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  activeUser.role === 'admin'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                }`}
+              >
+                {activeUser.role === 'admin' ? t.roleAdmin : t.roleMember}
+              </span>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3.5 py-2.5 dark:border-transparent dark:bg-zinc-950/80">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                  {activeUser.displayName.slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    {activeUser.displayName}
+                  </div>
+                  <div className="truncate font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                    @{activeUser.username}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingAccount((v) => !v);
+                  setAccountError(null);
+                  setAccountMessage(null);
+                }}
+                className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <UserCog className="h-3.5 w-3.5" />
+                {editingAccount ? t.cancel : t.editAccountBtn}
+              </button>
+            </div>
+
+            {accountError && (
+              <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {accountError}
+              </div>
+            )}
+            {accountMessage && (
+              <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                {accountMessage}
+              </div>
+            )}
+
+            {editingAccount && (
+              <form onSubmit={handleSaveAccount} className="mt-3 space-y-2.5 border-t border-zinc-200/80 pt-3 dark:border-white/8">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                      {t.displayNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={accDisplayName}
+                      onChange={(e) => setAccDisplayName(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                      Username
+                    </label>
+                    <input
+                      type="text"
+                      value={accUsername}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      onChange={(e) => setAccUsername(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
+                    />
+                  </div>
+                </div>
+                {authRequired && (
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                      {t.currentPasswordLabel}
+                    </label>
+                    <input
+                      type="password"
+                      value={accCurrentPass}
+                      onChange={(e) => setAccCurrentPass(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                    {t.newPasswordLabel}
+                  </label>
+                  <input
+                    type="password"
+                    value={accNewPass}
+                    onChange={(e) => setAccNewPass(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={accountBusy}
+                  className="w-full rounded-xl bg-zinc-900 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                >
+                  {t.saveAccountBtn}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+
         {/* Mi Fitness Account Card */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
           <div className="flex items-center justify-between">
@@ -417,6 +731,51 @@ export function SettingsView({
           <div className="mt-2 overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-emerald-700 dark:border-transparent dark:bg-zinc-950 dark:text-emerald-300">
             GET {exportUrl}
           </div>
+
+          {personalToken && (
+            <div className="mt-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                <span>{t.personalTokenLabel}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPersonalToken((v) => !v)}
+                    className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    {showPersonalToken ? (
+                      <>
+                        <EyeOff className="h-3 w-3" /> {t.hideTokenBtn}
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3 w-3" /> {t.showTokenBtn}
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPersonalToken()}
+                    className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    <Copy className="h-3 w-3" />
+                    {copiedToken ? t.copiedBtn : t.copyTokenBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRotatePersonalToken()}
+                    className="inline-flex items-center gap-1 text-amber-600 hover:text-amber-500 dark:text-amber-400"
+                  >
+                    <RefreshCw className="h-3 w-3" /> {t.rotateTokenBtn}
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-zinc-700 dark:border-transparent dark:bg-zinc-950 dark:text-zinc-300">
+                {showPersonalToken
+                  ? personalToken
+                  : `${personalToken.slice(0, 8)}••••••••••••••••${personalToken.slice(-4)}`}
+              </div>
+            </div>
+          )}
         </div>
 
         {authRequired && (
@@ -431,8 +790,234 @@ export function SettingsView({
         )}
       </div>
 
-      {/* Physiology Profile */}
+      {/* Right Column: Family Members (Admin) + Physiology Profile */}
       <div className="space-y-4">
+        {isAdmin && (
+          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+                <Users className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                {t.familySection}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingMember((v) => !v);
+                  setFamilyError(null);
+                  setFamilyMessage(null);
+                }}
+                className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {addingMember ? t.cancel : t.addMemberBtn}
+              </button>
+            </div>
+
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t.familyHint}
+            </p>
+
+            {familyError && (
+              <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {familyError}
+              </div>
+            )}
+            {familyMessage && (
+              <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                {familyMessage}
+              </div>
+            )}
+
+            {addingMember && (
+              <form
+                onSubmit={handleCreateMember}
+                className="mt-3 space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/10 dark:bg-zinc-950/75"
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder={t.newMemberNamePlaceholder}
+                    className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    required
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    placeholder={t.newMemberUserPlaceholder}
+                    className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="password"
+                    required={authRequired}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder={
+                      authRequired ? t.newMemberPassPlaceholder : t.newMemberPassOptional
+                    }
+                    className="col-span-2 h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                  <div className="relative">
+                    <select
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value as UserRole)}
+                      className="h-9 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2.5 pr-7 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                    >
+                      <option value="member">{t.roleMember}</option>
+                      <option value="admin">{t.roleAdmin}</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={familyBusy}
+                  className="w-full rounded-lg bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:text-zinc-950"
+                >
+                  {t.createMemberBtn}
+                </button>
+              </form>
+            )}
+
+            <div className="mt-3 space-y-2">
+              {members.map((member) => {
+                const isSelf = activeUser?.id === member.id;
+                const isEditingThis = editingMemberId === member.id;
+                return (
+                  <div
+                    key={member.id}
+                    className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/6 dark:bg-zinc-950/70"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-200 text-xs font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                          {member.displayName.slice(0, 1).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                              {member.displayName}
+                            </span>
+                            <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                              {member.role === 'admin' ? t.roleAdmin : t.roleMember}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <span className="font-mono">@{member.username}</span>
+                            <span>·</span>
+                            <span
+                              className={
+                                member.miConnected
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-zinc-400 dark:text-zinc-500'
+                              }
+                            >
+                              {member.miConnected ? t.miConnected : t.miDisconnected}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditingThis) {
+                              setEditingMemberId(null);
+                            } else {
+                              setEditingMemberId(member.id);
+                              setEditName(member.displayName);
+                              setEditUsername(member.username);
+                              setEditRole(member.role);
+                              setEditPassword('');
+                            }
+                          }}
+                          className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        >
+                          {isEditingThis ? t.cancel : t.resetPasswordBtn}
+                        </button>
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            disabled={familyBusy}
+                            onClick={() => void handleDeleteMember(member)}
+                            aria-label={t.deleteMemberBtn}
+                            className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-600 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isEditingThis && (
+                      <form
+                        onSubmit={(e) => void handleSaveMemberEdit(e, member.id)}
+                        className="mt-2.5 space-y-2 border-t border-zinc-200/70 pt-2.5 dark:border-white/8"
+                      >
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            required
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            placeholder={t.displayNameLabel}
+                            className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                          />
+                          <input
+                            type="text"
+                            required
+                            autoCapitalize="none"
+                            value={editUsername}
+                            onChange={(e) => setEditUsername(e.target.value)}
+                            placeholder="username"
+                            className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 font-mono text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                          />
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <input
+                            type="password"
+                            value={editPassword}
+                            onChange={(e) => setEditPassword(e.target.value)}
+                            placeholder={t.newPasswordLabel}
+                            className="col-span-2 h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                          />
+                          <div className="relative">
+                            <select
+                              value={editRole}
+                              onChange={(e) => setEditRole(e.target.value as UserRole)}
+                              className="h-8 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2 pr-6 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                            >
+                              <option value="member">{t.roleMember}</option>
+                              <option value="admin">{t.roleAdmin}</option>
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                          </div>
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={familyBusy}
+                          className="w-full rounded-lg bg-zinc-900 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950"
+                        >
+                          {t.saveProfile}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Physiology Profile */}
         {profile && (
           <form
             onSubmit={handleSaveProfile}
