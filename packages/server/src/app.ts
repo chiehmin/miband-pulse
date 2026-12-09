@@ -29,7 +29,7 @@ export function createApp(ctx: CreateAppContext): Hono {
   const { config, db, auth, scheduler, staticWebDir } = ctx;
   const app = new Hono();
 
-  // CORS configuration for decoupled PWA frontends (e.g. GitHub Pages -> user backend)
+  // Optional CORS headers for cross-origin API access (same-origin PWA requires none)
   const allowedOrigins = config.corsOrigin
     .split(',')
     .map((o) => o.trim())

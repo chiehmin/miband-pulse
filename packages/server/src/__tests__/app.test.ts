@@ -17,7 +17,7 @@ function createTestServer(password = 'super-secret-pass', staticToken = 'static-
     apiAuthPassword: password,
     apiAccessToken: staticToken,
     appSecret: '',
-    corsOrigin: 'https://chiehmin.github.io',
+    corsOrigin: 'https://example.com',
     syncIntervalMinutes: 0,
   };
   const auth = new BearerAuthManager({
@@ -34,18 +34,18 @@ describe('Hono API, Bearer Auth & CORS', () => {
   it('enforces Bearer auth, issues session token on login, and sets CORS headers', async () => {
     const { app, db } = createTestServer();
 
-    // CORS preflight from GitHub Pages PWA
+    // CORS preflight for optional cross-origin API access
     const preflight = await app.request('/api/dashboard/today', {
       method: 'OPTIONS',
       headers: {
-        Origin: 'https://chiehmin.github.io',
+        Origin: 'https://example.com',
         'Access-Control-Request-Method': 'GET',
         'Access-Control-Request-Headers': 'Authorization',
       },
     });
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get('access-control-allow-origin')).toBe(
-      'https://chiehmin.github.io',
+      'https://example.com',
     );
 
     // Unauthenticated call returns 401

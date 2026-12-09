@@ -1,24 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   ExternalLink,
   LogOut,
   RefreshCw,
-  Server,
-  Shield,
   Sliders,
   Smartphone,
 } from 'lucide-react';
 import { PulseApiClient } from '../lib/api';
-import { SavedConnection } from '../lib/connection';
 import { copy, Lang } from '../lib/i18n';
 import { MiStatusResponse, UserProfileSettings } from '../lib/types';
 
 interface SettingsViewProps {
   lang: Lang;
-  connection: SavedConnection;
+  authRequired: boolean;
   api: PulseApiClient;
-  onDisconnectServer: () => void;
+  onLock: () => void;
   onDataChanged: () => void;
   onChangeLang: (lang: Lang) => void;
 }
@@ -34,9 +32,9 @@ const MI_REGIONS = [
 
 export function SettingsView({
   lang,
-  connection,
+  authRequired,
   api,
-  onDisconnectServer,
+  onLock,
   onDataChanged,
   onChangeLang,
 }: SettingsViewProps) {
@@ -65,7 +63,7 @@ export function SettingsView({
     try {
       const [status, settings] = await Promise.all([api.getMiStatus(), api.getSettings()]);
       setMiStatus(status);
-      setProfile(settings.profile);
+      setProfile({ ...settings.profile, language: lang });
     } catch (err) {
       setError((err as Error).message);
     }
@@ -74,6 +72,10 @@ export function SettingsView({
   useEffect(() => {
     void refresh();
   }, [api]);
+
+  useEffect(() => {
+    setProfile((prev) => (prev ? { ...prev, language: lang } : prev));
+  }, [lang]);
 
   async function handleRegionChange(newRegion: string) {
     setError(null);
@@ -187,9 +189,8 @@ export function SettingsView({
     if (!profile) return;
     setError(null);
     try {
-      const res = await api.updateSettings(profile);
-      setProfile(res.profile);
-      onChangeLang(res.profile.language);
+      const res = await api.updateSettings({ ...profile, language: lang });
+      setProfile({ ...res.profile, language: lang });
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2000);
       onDataChanged();
@@ -198,35 +199,10 @@ export function SettingsView({
     }
   }
 
-  const displayServer = connection.serverUrl || window.location.origin;
-  const exportUrl = `${displayServer.replace(/\/+$/, '')}/api/export/hrv?days=7`;
+  const exportUrl = `${window.location.origin}/api/export/hrv?days=7`;
 
   return (
     <div className="space-y-4 pb-24">
-      {/* Remote Server Card */}
-      <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
-        <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            <Server className="h-3.5 w-3.5 text-cyan-400" />
-            {t.serverSection}
-          </h3>
-          <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
-            <Shield className="h-3 w-3" />
-            {connection.authRequired ? t.authActive : t.authOpen}
-          </span>
-        </div>
-        <div className="mt-2.5 text-xs text-zinc-400">{t.connectedTo}</div>
-        <div className="mt-0.5 break-all font-mono text-xs text-zinc-100">{displayServer}</div>
-        <button
-          type="button"
-          onClick={onDisconnectServer}
-          className="mt-3 flex items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          {t.switchServer}
-        </button>
-      </div>
-
       {/* Mi Fitness Account Card */}
       <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
         <div className="flex items-center justify-between">
@@ -263,18 +239,21 @@ export function SettingsView({
               </div>
               <div className="mt-2">
                 <label className="mb-1 block text-[11px] text-zinc-400">{t.regionOverride}</label>
-                <select
-                  value={miStatus.region ?? 'sg'}
-                  disabled={busy}
-                  onChange={(e) => void handleRegionChange(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-                >
-                  {MI_REGIONS.map((r) => (
-                    <option key={r.code} value={r.code}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    value={miStatus.region ?? 'sg'}
+                    disabled={busy}
+                    onChange={(e) => void handleRegionChange(e.target.value)}
+                    className="h-9 w-full appearance-none rounded-lg border border-white/10 bg-zinc-900 pl-2.5 pr-10 font-mono text-xs text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                  >
+                    {MI_REGIONS.map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                </div>
               </div>
               {miStatus.syncStatus.lastSyncAt && (
                 <div className="mt-1 text-zinc-400">
@@ -424,34 +403,37 @@ export function SettingsView({
             {t.profileSection}
           </h3>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.age}</label>
+              <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.age}</label>
               <input
                 type="number"
                 min={10}
                 max={110}
                 value={profile.age}
                 onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) || 30 })}
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.sex}</label>
-              <select
-                value={profile.sex}
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    sex: e.target.value as UserProfileSettings['sex'],
-                  })
-                }
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-              >
-                <option value="male">{t.male}</option>
-                <option value="female">{t.female}</option>
-                <option value="other">{t.other}</option>
-              </select>
+              <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.sex}</label>
+              <div className="relative">
+                <select
+                  value={profile.sex}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      sex: e.target.value as UserProfileSettings['sex'],
+                    })
+                  }
+                  className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                >
+                  <option value="male">{t.male}</option>
+                  <option value="female">{t.female}</option>
+                  <option value="other">{t.other}</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              </div>
             </div>
           </div>
 
@@ -469,13 +451,15 @@ export function SettingsView({
                 })
               }
               placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
-              className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600"
+              className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400/60 focus:outline-none"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.baseSleepNeed}</label>
+              <label className="mb-1 block text-xs leading-snug text-zinc-400">
+                {t.baseSleepNeed}
+              </label>
               <input
                 type="number"
                 min={240}
@@ -485,11 +469,13 @@ export function SettingsView({
                 onChange={(e) =>
                   setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
                 }
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.syncInterval}</label>
+              <label className="mb-1 block text-xs leading-snug text-zinc-400">
+                {t.syncInterval}
+              </label>
               <input
                 type="number"
                 min={0}
@@ -498,23 +484,28 @@ export function SettingsView({
                 onChange={(e) =>
                   setProfile({ ...profile, syncIntervalMinutes: Number(e.target.value) || 0 })
                 }
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
               />
             </div>
           </div>
 
           <div>
             <label className="mb-1 block text-xs text-zinc-400">{t.language}</label>
-            <select
-              value={profile.language}
-              onChange={(e) =>
-                setProfile({ ...profile, language: e.target.value as Lang })
-              }
-              className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            >
-              <option value="zh-TW">繁體中文</option>
-              <option value="en">English</option>
-            </select>
+            <div className="relative">
+              <select
+                value={lang}
+                onChange={(e) => {
+                  const next = e.target.value as Lang;
+                  onChangeLang(next);
+                  setProfile((prev) => (prev ? { ...prev, language: next } : prev));
+                }}
+                className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+              >
+                <option value="zh-TW">繁體中文</option>
+                <option value="en">English</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            </div>
           </div>
 
           <button
@@ -544,6 +535,17 @@ export function SettingsView({
           GET {exportUrl}
         </div>
       </div>
+
+      {authRequired && (
+        <button
+          type="button"
+          onClick={onLock}
+          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-zinc-900/70 py-3 text-xs font-medium text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          {t.lockSession}
+        </button>
+      )}
     </div>
   );
 }

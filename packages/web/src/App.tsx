@@ -2,19 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, BarChart3, Settings } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
 import {
-  clearConnection,
-  loadConnection,
+  clearSession,
   loadSavedLang,
-  saveConnection,
-  SavedConnection,
+  loadSession,
+  SavedSession,
   saveLang,
+  saveSession,
 } from './lib/connection';
 import { copy, Lang } from './lib/i18n';
 import { DailyOverview, TrendsResponse } from './lib/types';
-import { ConnectScreen } from './components/ConnectScreen';
 import { SettingsView } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
 import { TrendsView } from './components/TrendsView';
+import { UnlockScreen } from './components/UnlockScreen';
 
 type Tab = 'today' | 'trends' | 'settings';
 
@@ -38,9 +38,9 @@ function resolveInitialLang(): Lang {
 export function App() {
   const [lang, setLang] = useState<Lang>(resolveInitialLang);
   const [booting, setBooting] = useState(true);
-  const [connection, setConnection] = useState<SavedConnection | null>(null);
-  const [connectError, setConnectError] = useState<string | null>(null);
-  const [suggestedUrl, setSuggestedUrl] = useState('');
+  const [session, setSession] = useState<SavedSession | null>(null);
+  const [hasPasswordAuth, setHasPasswordAuth] = useState(true);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   const [tab, setTab] = useState<Tab>(resolveInitialTab);
   const [todayDate, setTodayDate] = useState<string>('');
@@ -51,53 +51,35 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
-  const api = useMemo(() => (connection ? new PulseApiClient(connection) : null), [connection]);
+  const api = useMemo(() => (session ? new PulseApiClient(session.token) : null), [session]);
 
   const handleSetLang = useCallback((next: Lang) => {
     setLang(next);
     saveLang(next);
   }, []);
 
-  // Boot: check saved remote/local connection, else probe same-origin backend
+  // Boot: probe same-origin backend and verify saved token if auth is enabled
   useEffect(() => {
     let active = true;
     (async () => {
-      const saved = loadConnection();
-      if (saved) {
-        try {
-          const ping = await pingServer(saved.serverUrl, saved.token);
-          if (!active) return;
-          if (!ping.authRequired || ping.authenticated) {
-            setConnection(saved);
-            setBooting(false);
-            return;
-          }
-          setSuggestedUrl(saved.serverUrl);
-          setConnectError('Session expired. Please sign in again.');
-          setBooting(false);
-          return;
-        } catch {
-          if (!active) return;
-          setSuggestedUrl(saved.serverUrl);
-          setConnectError('Could not reach saved server. Check URL or network.');
-          setBooting(false);
-          return;
-        }
-      }
-
-      // Probe same-origin backend (All-in-One Docker / local Node mode)
+      const saved = loadSession();
       try {
-        const ping = await pingServer('', '');
+        const ping = await pingServer(saved?.token ?? '');
         if (!active) return;
+        setHasPasswordAuth(ping.hasPasswordAuth);
         if (!ping.authRequired) {
-          const conn: SavedConnection = { serverUrl: '', token: '', authRequired: false };
-          saveConnection(conn);
-          setConnection(conn);
-        } else {
-          setSuggestedUrl(window.location.origin);
+          const openSession: SavedSession = { token: '', authRequired: false };
+          saveSession(openSession);
+          setSession(openSession);
+        } else if (ping.authenticated && saved) {
+          setSession({ token: saved.token, authRequired: true });
+        } else if (saved?.token) {
+          clearSession();
+          setUnlockError('Session expired. Please sign in again.');
         }
       } catch {
-        // Hosted static PWA (e.g. GitHub Pages) — show ConnectScreen
+        if (!active) return;
+        setUnlockError('Could not reach backend server. Check that MiBand Pulse is running.');
       } finally {
         if (active) setBooting(false);
       }
@@ -120,15 +102,15 @@ export function App() {
         }
       } catch (err) {
         if (err instanceof ApiAuthError) {
-          setConnectError('Session expired. Please sign in again.');
-          setSuggestedUrl(connection?.serverUrl ?? '');
-          setConnection(null);
+          clearSession();
+          setUnlockError('Session expired. Please sign in again.');
+          setSession(null);
         }
       } finally {
         setLoading(false);
       }
     },
-    [api, connection?.serverUrl],
+    [api],
   );
 
   const loadTrends = useCallback(
@@ -139,7 +121,9 @@ export function App() {
         setTrends(data);
       } catch (err) {
         if (err instanceof ApiAuthError) {
-          setConnection(null);
+          clearSession();
+          setUnlockError('Session expired. Please sign in again.');
+          setSession(null);
         }
       }
     },
@@ -177,16 +161,15 @@ export function App() {
     void loadDashboard(next === todayDate ? undefined : next);
   }
 
-  function handleConnected(conn: SavedConnection) {
-    saveConnection(conn);
-    setConnectError(null);
-    setConnection(conn);
+  function handleUnlocked(nextSession: SavedSession) {
+    saveSession(nextSession);
+    setUnlockError(null);
+    setSession(nextSession);
   }
 
-  function handleDisconnectServer() {
-    clearConnection();
-    setSuggestedUrl(connection?.serverUrl ?? '');
-    setConnection(null);
+  function handleLock() {
+    clearSession();
+    setSession(null);
     setDayData(null);
     setTrends(null);
     setTab('today');
@@ -200,13 +183,13 @@ export function App() {
     );
   }
 
-  if (!connection || !api) {
+  if (!session || !api) {
     return (
-      <ConnectScreen
+      <UnlockScreen
         lang={lang}
-        initialUrl={suggestedUrl}
-        initialError={connectError}
-        onConnected={handleConnected}
+        hasPasswordAuth={hasPasswordAuth}
+        initialError={unlockError}
+        onUnlocked={handleUnlocked}
         onToggleLang={() => handleSetLang(lang === 'zh-TW' ? 'en' : 'zh-TW')}
       />
     );
@@ -261,9 +244,9 @@ export function App() {
         {tab === 'settings' && (
           <SettingsView
             lang={lang}
-            connection={connection}
+            authRequired={session.authRequired}
             api={api}
-            onDisconnectServer={handleDisconnectServer}
+            onLock={handleLock}
             onDataChanged={() => {
               void loadDashboard();
               void loadTrends(trendDays);

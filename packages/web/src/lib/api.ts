@@ -1,4 +1,3 @@
-import { SavedConnection } from './connection';
 import {
   DailyOverview,
   MiStatusResponse,
@@ -21,28 +20,26 @@ export interface PingResult {
   authenticated: boolean;
 }
 
-export async function pingServer(serverUrl: string, token = ''): Promise<PingResult> {
-  const base = serverUrl.replace(/\/+$/, '');
+export async function pingServer(token = ''): Promise<PingResult> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${base}/api/auth/ping`, { headers });
+  const res = await fetch('/api/auth/ping', { headers });
   if (!res.ok) {
     throw new Error(`Server responded with HTTP ${res.status}`);
   }
   const data = (await res.json()) as PingResult;
   if (data.service !== 'miband-pulse') {
-    throw new Error('Target URL is not a MiBand Pulse backend.');
+    throw new Error('Unexpected response from MiBand Pulse backend.');
   }
   return data;
 }
 
-export async function loginToServer(
-  serverUrl: string,
-  credentials: { password?: string; token?: string },
-): Promise<{ token: string; expiresAt: number | null }> {
-  const base = serverUrl.replace(/\/+$/, '');
-  const res = await fetch(`${base}/api/auth/login`, {
+export async function loginToServer(credentials: {
+  password?: string;
+  token?: string;
+}): Promise<{ token: string; expiresAt: number | null }> {
+  const res = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(credentials),
@@ -60,12 +57,10 @@ export async function loginToServer(
 }
 
 export class PulseApiClient {
-  private readonly base: string;
   private readonly token: string;
 
-  constructor(conn: SavedConnection) {
-    this.base = conn.serverUrl.replace(/\/+$/, '');
-    this.token = conn.token;
+  constructor(token = '') {
+    this.token = token;
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -76,7 +71,7 @@ export class PulseApiClient {
     if (this.token) {
       headers.set('Authorization', `Bearer ${this.token}`);
     }
-    const res = await fetch(`${this.base}${path}`, { ...init, headers });
+    const res = await fetch(path, { ...init, headers });
     if (res.status === 401) {
       throw new ApiAuthError('Session expired or unauthorized.');
     }

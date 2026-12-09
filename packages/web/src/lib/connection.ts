@@ -1,32 +1,21 @@
-const STORAGE_KEY = 'miband_pulse_connection_v1';
+const STORAGE_KEY = 'miband_pulse_session_v1';
+const LEGACY_STORAGE_KEY = 'miband_pulse_connection_v1';
 const LANG_KEY = 'miband_pulse_lang_v1';
 
-export interface SavedConnection {
-  /** Empty string means same-origin backend; otherwise normalized origin like https://health.example.com */
-  serverUrl: string;
+export interface SavedSession {
   token: string;
   authRequired: boolean;
 }
 
-export function normalizeServerUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  if (!/^https?:\/\//i.test(trimmed)) {
-    return `https://${trimmed}`;
-  }
-  return trimmed;
-}
-
-export function loadConnection(): SavedConnection | null {
+export function loadSession(): SavedSession | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedConnection>;
-    if (typeof parsed.serverUrl !== 'string' || typeof parsed.token !== 'string') {
+    const parsed = JSON.parse(raw) as Partial<SavedSession>;
+    if (typeof parsed.token !== 'string') {
       return null;
     }
     return {
-      serverUrl: parsed.serverUrl,
       token: parsed.token,
       authRequired: Boolean(parsed.authRequired),
     };
@@ -35,12 +24,13 @@ export function loadConnection(): SavedConnection | null {
   }
 }
 
-export function saveConnection(conn: SavedConnection): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(conn));
+export function saveSession(session: SavedSession): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
 }
 
-export function clearConnection(): void {
+export function clearSession(): void {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(LEGACY_STORAGE_KEY);
 }
 
 export function loadSavedLang(): 'zh-TW' | 'en' {

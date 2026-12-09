@@ -13,10 +13,8 @@ services:
       - DATA_DIR=/app/data
       # Set a strong password before exposing your backend over HTTPS
       - API_AUTH_PASSWORD=${API_AUTH_PASSWORD:-}
-      # Optional static Bearer token (for iOS Shortcuts or direct PWA login)
+      # Optional static Bearer token (for iOS Shortcuts or direct token unlock)
       - API_ACCESS_TOKEN=${API_ACCESS_TOKEN:-}
-      # Allowed CORS origins for hosted PWA frontends (e.g. https://chiehmin.github.io)
-      - CORS_ORIGIN=${CORS_ORIGIN:-*}
       - SYNC_INTERVAL_MINUTES=${SYNC_INTERVAL_MINUTES:-60}
     volumes:
       - ./data:/app/data
