@@ -168,7 +168,7 @@ export function TodayView({
 
         {/* Vitals Grid: 2x2 on phones & desktop sidebar, 4-across on foldable/tablet */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:col-span-5 lg:grid-cols-2">
-          <div className="flex flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
               <span className="flex items-center gap-1">
                 {t.hrv}
@@ -176,13 +176,13 @@ export function TodayView({
               </span>
               <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                 {data?.hrvMs != null ? data.hrvMs : '—'}
               </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400">ms</span>
             </div>
-            <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
               {data?.recovery.hrvDeltaPct != null ? (
                 <span
                   className={
@@ -201,7 +201,7 @@ export function TodayView({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
               <span className="flex items-center gap-1">
                 {t.rhr}
@@ -209,13 +209,13 @@ export function TodayView({
               </span>
               <Heart className="h-4 w-4 text-rose-500 dark:text-rose-400" />
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                 {data?.restingHrBpm != null ? data.restingHrBpm : '—'}
               </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400">bpm</span>
             </div>
-            <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
               {data?.recovery.rhrDeltaBpm != null ? (
                 <span
                   className={
@@ -234,26 +234,26 @@ export function TodayView({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t.spo2}</span>
               <Wind className="h-4 w-4 text-sky-500 dark:text-sky-400" />
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                 {data?.spo2Avg != null ? data.spo2Avg : '—'}
               </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400">%</span>
             </div>
           </div>
 
-          <div className="flex flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
             <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
               <span>{t.steps}</span>
               <Footprints className="h-4 w-4 text-amber-500 dark:text-amber-400" />
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                 {data ? data.steps.toLocaleString() : '—'}
               </span>
             </div>
@@ -266,7 +266,7 @@ export function TodayView({
         <div className="rounded-2xl border border-cyan-500/25 bg-white p-4 shadow-xs dark:border-cyan-400/15 dark:bg-zinc-900/75 dark:shadow-none md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <Flame className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
                 <span>{t.targetStrainTitle}</span>
                 <InfoTip text={t.tipTargetStrain} align="left" />
@@ -301,7 +301,7 @@ export function TodayView({
             </div>
           </div>
 
-          <div className="relative mt-3 h-2.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800">
+          <div className="relative mt-3.5 h-2.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800">
             <div
               className="absolute inset-y-0 rounded-full bg-emerald-500/25 ring-1 ring-emerald-500/45 dark:bg-emerald-400/25 dark:ring-emerald-400/40"
               style={{
@@ -325,7 +325,7 @@ export function TodayView({
             />
           </div>
 
-          <p className="mt-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+          <p className="mt-3 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
             {adviceMap[target.adviceCode]}
           </p>
         </div>
@@ -336,11 +336,11 @@ export function TodayView({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
             <div>
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <span>{t.recoveryBreakdown}</span>
                 <InfoTip text={t.tipRecoveryBreakdown} align="left" />
               </h3>
-              <div className="mt-3 space-y-2.5">
+              <div className="mt-3.5 space-y-3">
                 {[
                   {
                     label: t.hrvContrib,
@@ -382,7 +382,7 @@ export function TodayView({
 
           <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <Moon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
                 {t.sleepStages}
               </h3>
@@ -447,7 +447,7 @@ export function TodayView({
       {data && (
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               <span>{t.hrCurve}</span>
               <InfoTip text={t.tipHrCurve} align="left" />
             </h3>

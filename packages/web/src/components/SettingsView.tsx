@@ -208,7 +208,7 @@ export function SettingsView({
         {/* Mi Fitness Account Card */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h3 className="text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               {t.miAccountSection}
             </h3>
             <span
@@ -407,14 +407,14 @@ export function SettingsView({
 
         {/* Optional iOS Shortcuts export */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
             <Smartphone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             {t.shortcutsSection}
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
             {t.shortcutsHint}
           </p>
-          <div className="mt-2 break-all rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-emerald-700 dark:border-transparent dark:bg-zinc-950 dark:text-emerald-300">
+          <div className="mt-2 overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-emerald-700 dark:border-transparent dark:bg-zinc-950 dark:text-emerald-300">
             GET {exportUrl}
           </div>
         </div>
@@ -438,7 +438,7 @@ export function SettingsView({
             onSubmit={handleSaveProfile}
             className="space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5"
           >
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               <Sliders className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
               {t.profileSection}
             </h3>
