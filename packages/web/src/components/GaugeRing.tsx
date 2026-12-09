@@ -23,7 +23,7 @@ export function GaugeRing({ value, max = 100, label, sublabel, color }: GaugeRin
             cy={viewSize / 2}
             r={radius}
             fill="none"
-            stroke="rgba(255,255,255,0.08)"
+            stroke="var(--gauge-track)"
             strokeWidth={stroke}
           />
           <circle
@@ -40,13 +40,17 @@ export function GaugeRing({ value, max = 100, label, sublabel, color }: GaugeRin
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-xl font-bold tracking-tight text-zinc-50 sm:text-2xl md:text-[26px]">
+          <span className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl md:text-[26px]">
             {value == null ? '—' : `${Math.round(value)}%`}
           </span>
-          {sublabel && <span className="text-[11px] font-medium text-zinc-400">{sublabel}</span>}
+          {sublabel && (
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {sublabel}
+            </span>
+          )}
         </div>
       </div>
-      <span className="text-xs font-medium tracking-wide text-zinc-300 md:text-[13px]">
+      <span className="text-xs font-medium tracking-wide text-zinc-700 dark:text-zinc-300 md:text-[13px]">
         {label}
       </span>
     </div>

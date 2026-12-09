@@ -1,15 +1,40 @@
+import { PointerEvent as ReactPointerEvent, useState } from 'react';
 import { TrendPoint } from '../lib/types';
+
+function pointerToSvgX(e: ReactPointerEvent<SVGSVGElement>, viewBoxWidth: number): number {
+  const rect = e.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0) return viewBoxWidth / 2;
+  return ((e.clientX - rect.left) / rect.width) * viewBoxWidth;
+}
+
+function findNearestIndex(targetX: number, candidateIndices: number[], getX: (idx: number) => number): number | null {
+  if (candidateIndices.length === 0) return null;
+  let best = candidateIndices[0];
+  let bestDist = Math.abs(getX(best) - targetX);
+  for (let i = 1; i < candidateIndices.length; i++) {
+    const idx = candidateIndices[i];
+    const dist = Math.abs(getX(idx) - targetX);
+    if (dist < bestDist) {
+      best = idx;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+const TOOLTIP_PILL_CLS =
+  'pointer-events-none absolute top-0 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg border border-zinc-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-zinc-800 shadow-md backdrop-blur dark:border-white/15 dark:bg-zinc-900/95 dark:text-zinc-100';
 
 interface HrChartProps {
   series: Array<{ ts: number; bpm: number }>;
 }
 
 export function HeartRateLineChart({ series }: HrChartProps) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
   if (series.length < 2) {
     return (
-      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">
-        —
-      </div>
+      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
     );
   }
 
@@ -36,38 +61,79 @@ export function HeartRateLineChart({ series }: HrChartProps) {
   const formatTime = (ts: number) =>
     new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
+  const allIndices = series.map((_, i) => i);
+  const activePoint = activeIdx != null ? series[activeIdx] : null;
+  const ax = activePoint ? toX(activePoint.ts) : 0;
+  const ay = activePoint ? toY(activePoint.bpm) : 0;
+  const leftPct = Math.max(12, Math.min(88, (ax / W) * 100));
+
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+    const x = pointerToSvgX(e, W);
+    setActiveIdx(findNearestIndex(x, allIndices, (i) => toX(series[i].ts)));
+  }
+
   return (
-    <svg viewBox={`0 0 ${W} ${H + 14}`} className="max-h-56 w-full overflow-visible md:max-h-64">
-      <defs>
-        <linearGradient id="hrArea" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="#22d3ee" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {[minBpm, Math.round((minBpm + maxBpm) / 2), maxBpm].map((tick) => (
-        <g key={tick}>
-          <line
-            x1={padX}
-            y1={toY(tick)}
-            x2={W - padX}
-            y2={toY(tick)}
-            stroke="rgba(255,255,255,0.06)"
-            strokeDasharray="3 4"
-          />
-          <text x={2} y={toY(tick) + 3} fill="#71717a" fontSize="10">
-            {tick}
-          </text>
-        </g>
-      ))}
-      <path d={areaD} fill="url(#hrArea)" />
-      <path d={pathD} fill="none" stroke="#22d3ee" strokeWidth="2" strokeLinejoin="round" />
-      <text x={padX} y={H + 10} fill="#71717a" fontSize="10">
-        {formatTime(minTs)}
-      </text>
-      <text x={W - padX} y={H + 10} fill="#71717a" fontSize="10" textAnchor="end">
-        {formatTime(maxTs)}
-      </text>
-    </svg>
+    <div className="relative">
+      {activePoint && (
+        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+          <span className="text-zinc-500 dark:text-zinc-400">{formatTime(activePoint.ts)}</span>
+          <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+          <strong className="text-cyan-600 dark:text-cyan-400">{activePoint.bpm} bpm</strong>
+        </div>
+      )}
+      <svg
+        viewBox={`0 0 ${W} ${H + 14}`}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointer}
+        onPointerLeave={() => setActiveIdx(null)}
+        className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
+      >
+        <defs>
+          <linearGradient id="hrArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[minBpm, Math.round((minBpm + maxBpm) / 2), maxBpm].map((tick) => (
+          <g key={tick}>
+            <line
+              x1={padX}
+              y1={toY(tick)}
+              x2={W - padX}
+              y2={toY(tick)}
+              stroke="var(--chart-grid)"
+              strokeDasharray="3 4"
+            />
+            <text x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+              {tick}
+            </text>
+          </g>
+        ))}
+        <path d={areaD} fill="url(#hrArea)" />
+        <path d={pathD} fill="none" stroke="#06b6d4" strokeWidth="2.2" strokeLinejoin="round" />
+        {activePoint && (
+          <g className="pointer-events-none">
+            <line
+              x1={ax}
+              y1={padY}
+              x2={ax}
+              y2={H - padY}
+              stroke="#06b6d4"
+              strokeOpacity="0.45"
+              strokeDasharray="3 3"
+            />
+            <circle cx={ax} cy={ay} r="8" fill="#06b6d4" fillOpacity="0.22" />
+            <circle cx={ax} cy={ay} r="4" fill="#06b6d4" stroke="#ffffff" strokeWidth="1.5" />
+          </g>
+        )}
+        <text x={padX} y={H + 10} fill="var(--chart-axis)" fontSize="10">
+          {formatTime(minTs)}
+        </text>
+        <text x={W - padX} y={H + 10} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+          {formatTime(maxTs)}
+        </text>
+      </svg>
+    </div>
   );
 }
 
@@ -86,12 +152,15 @@ export function BaselineLineChart({
   color,
   unit,
 }: BaselineLineChartProps) {
-  const valid = points.filter((p) => p.value != null);
-  if (valid.length === 0) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const validIndices = points.reduce<number[]>((acc, p, i) => {
+    if (p.value != null) acc.push(i);
+    return acc;
+  }, []);
+
+  if (validIndices.length === 0) {
     return (
-      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">
-        —
-      </div>
+      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
     );
   }
 
@@ -100,7 +169,7 @@ export function BaselineLineChart({
   const padX = 32;
   const padY = 16;
 
-  const vals = valid.map((p) => p.value as number);
+  const vals = validIndices.map((i) => points[i].value as number);
   if (mean != null && std != null) {
     vals.push(mean - std, mean + std);
   }
@@ -119,56 +188,96 @@ export function BaselineLineChart({
     d += `${cmd} ${toX(idx).toFixed(1)} ${toY(p.value).toFixed(1)} `;
   });
 
+  const activePoint = activeIdx != null ? points[activeIdx] : null;
+  const ax = activeIdx != null ? toX(activeIdx) : 0;
+  const ay = activePoint?.value != null ? toY(activePoint.value) : 0;
+  const leftPct = Math.max(14, Math.min(86, (ax / W) * 100));
+
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+    const x = pointerToSvgX(e, W);
+    setActiveIdx(findNearestIndex(x, validIndices, toX));
+  }
+
   return (
-    <svg viewBox={`0 0 ${W} ${H + 16}`} className="max-h-56 w-full overflow-visible md:max-h-64">
-      {mean != null && std != null && (
-        <rect
-          x={padX}
-          y={toY(mean + std)}
-          width={W - padX * 2}
-          height={Math.max(2, toY(mean - std) - toY(mean + std))}
-          fill={color}
-          opacity="0.11"
-          rx="4"
-        />
+    <div className="relative">
+      {activePoint && activePoint.value != null && (
+        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+          <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
+          <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+          <strong style={{ color }}>
+            {activePoint.value} {unit}
+          </strong>
+        </div>
       )}
-      {mean != null && (
-        <line
-          x1={padX}
-          y1={toY(mean)}
-          x2={W - padX}
-          y2={toY(mean)}
-          stroke={color}
-          strokeOpacity="0.45"
-          strokeDasharray="4 4"
-        />
-      )}
-      {[minV, Math.round((minV + maxV) / 2), maxV].map((tick) => (
-        <text key={tick} x={2} y={toY(tick) + 3} fill="#71717a" fontSize="10">
-          {tick}
+      <svg
+        viewBox={`0 0 ${W} ${H + 16}`}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointer}
+        onPointerLeave={() => setActiveIdx(null)}
+        className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
+      >
+        {mean != null && std != null && (
+          <rect
+            x={padX}
+            y={toY(mean + std)}
+            width={W - padX * 2}
+            height={Math.max(2, toY(mean - std) - toY(mean + std))}
+            fill={color}
+            opacity="0.12"
+            rx="4"
+          />
+        )}
+        {mean != null && (
+          <line
+            x1={padX}
+            y1={toY(mean)}
+            x2={W - padX}
+            y2={toY(mean)}
+            stroke={color}
+            strokeOpacity="0.45"
+            strokeDasharray="4 4"
+          />
+        )}
+        {[minV, Math.round((minV + maxV) / 2), maxV].map((tick) => (
+          <text key={tick} x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+            {tick}
+          </text>
+        ))}
+        <path d={d} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
+        {points.map((p, idx) =>
+          p.value != null ? (
+            <circle key={p.date} cx={toX(idx)} cy={toY(p.value)} r="3" fill={color} />
+          ) : null,
+        )}
+        {activePoint?.value != null && (
+          <g className="pointer-events-none">
+            <line
+              x1={ax}
+              y1={padY}
+              x2={ax}
+              y2={H - padY}
+              stroke={color}
+              strokeOpacity="0.4"
+              strokeDasharray="3 3"
+            />
+            <circle cx={ax} cy={ay} r="8" fill={color} fillOpacity="0.22" />
+            <circle cx={ax} cy={ay} r="4.5" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+          </g>
+        )}
+        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="10">
+          {points[0]?.date.slice(5)}
         </text>
-      ))}
-      <path d={d} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
-      {points.map((p, idx) =>
-        p.value != null ? (
-          <circle key={p.date} cx={toX(idx)} cy={toY(p.value)} r="3" fill={color}>
-            <title>
-              {p.date}: {p.value} {unit}
-            </title>
-          </circle>
-        ) : null,
-      )}
-      <text x={padX} y={H + 12} fill="#71717a" fontSize="10">
-        {points[0]?.date.slice(5)}
-      </text>
-      <text x={W - padX} y={H + 12} fill="#71717a" fontSize="10" textAnchor="end">
-        {points[points.length - 1]?.date.slice(5)}
-      </text>
-    </svg>
+        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+          {points[points.length - 1]?.date.slice(5)}
+        </text>
+      </svg>
+    </div>
   );
 }
 
 export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
   if (points.length === 0) return null;
   const W = 720;
   const H = 165;
@@ -186,57 +295,99 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
 
   const zoneFill = (zone: TrendPoint['recoveryZone']) =>
     zone === 'green'
-      ? '#34d399'
+      ? '#10b981'
       : zone === 'yellow'
-        ? '#fbbf24'
+        ? '#f59e0b'
         : zone === 'red'
-          ? '#fb7185'
+          ? '#f43f5e'
           : '#52525b';
 
+  const allIndices = points.map((_, i) => i);
+  const activePoint = activeIdx != null ? points[activeIdx] : null;
+  const ax = activeIdx != null ? toX(activeIdx) : 0;
+  const ay = activePoint ? toY(activePoint.strainPct) : 0;
+  const leftPct = Math.max(16, Math.min(84, (ax / W) * 100));
+
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+    const x = pointerToSvgX(e, W);
+    setActiveIdx(findNearestIndex(x, allIndices, toX));
+  }
+
   return (
-    <svg viewBox={`0 0 ${W} ${H + 16}`} className="max-h-56 w-full overflow-visible md:max-h-64">
-      {[0, 50, 100].map((tick) => (
-        <g key={tick}>
-          <line
-            x1={padX}
-            y1={toY(tick)}
-            x2={W - padX}
-            y2={toY(tick)}
-            stroke="rgba(255,255,255,0.06)"
-            strokeDasharray="3 4"
-          />
-          <text x={2} y={toY(tick) + 3} fill="#71717a" fontSize="10">
-            {tick}
-          </text>
-        </g>
-      ))}
-      {points.map((p, idx) => {
-        if (p.recoveryScore == null) return null;
-        const y = toY(p.recoveryScore);
-        return (
-          <rect
-            key={p.date}
-            x={toX(idx) - barW / 2}
-            y={y}
-            width={barW}
-            height={Math.max(2, H - padY - y)}
-            rx="3"
-            fill={zoneFill(p.recoveryZone)}
-            opacity="0.55"
-          >
-            <title>
-              {p.date} · Recovery {p.recoveryScore}% · Strain {p.strainPct}%
-            </title>
-          </rect>
-        );
-      })}
-      <path d={strainPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" strokeLinejoin="round" />
-      <text x={padX} y={H + 12} fill="#71717a" fontSize="10">
-        {points[0]?.date.slice(5)}
-      </text>
-      <text x={W - padX} y={H + 12} fill="#71717a" fontSize="10" textAnchor="end">
-        {points[points.length - 1]?.date.slice(5)}
-      </text>
-    </svg>
+    <div className="relative">
+      {activePoint && (
+        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+          <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
+          <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+          <span className="text-emerald-600 dark:text-emerald-400">
+            {activePoint.recoveryScore != null ? `${activePoint.recoveryScore}%` : '—'}
+          </span>
+          <span className="mx-1 text-zinc-400">/</span>
+          <span className="text-cyan-600 dark:text-cyan-400">{activePoint.strainPct}%</span>
+        </div>
+      )}
+      <svg
+        viewBox={`0 0 ${W} ${H + 16}`}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointer}
+        onPointerLeave={() => setActiveIdx(null)}
+        className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
+      >
+        {[0, 50, 100].map((tick) => (
+          <g key={tick}>
+            <line
+              x1={padX}
+              y1={toY(tick)}
+              x2={W - padX}
+              y2={toY(tick)}
+              stroke="var(--chart-grid)"
+              strokeDasharray="3 4"
+            />
+            <text x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+              {tick}
+            </text>
+          </g>
+        ))}
+        {points.map((p, idx) => {
+          if (p.recoveryScore == null) return null;
+          const y = toY(p.recoveryScore);
+          const isActive = idx === activeIdx;
+          return (
+            <rect
+              key={p.date}
+              x={toX(idx) - barW / 2}
+              y={y}
+              width={barW}
+              height={Math.max(2, H - padY - y)}
+              rx="3"
+              fill={zoneFill(p.recoveryZone)}
+              opacity={isActive ? 0.9 : 0.6}
+            />
+          );
+        })}
+        <path d={strainPath} fill="none" stroke="#06b6d4" strokeWidth="2.2" strokeLinejoin="round" />
+        {activePoint && (
+          <g className="pointer-events-none">
+            <line
+              x1={ax}
+              y1={padY}
+              x2={ax}
+              y2={H - padY}
+              stroke="#06b6d4"
+              strokeOpacity="0.45"
+              strokeDasharray="3 3"
+            />
+            <circle cx={ax} cy={ay} r="8" fill="#06b6d4" fillOpacity="0.22" />
+            <circle cx={ax} cy={ay} r="4" fill="#06b6d4" stroke="#ffffff" strokeWidth="1.5" />
+          </g>
+        )}
+        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="10">
+          {points[0]?.date.slice(5)}
+        </text>
+        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+          {points[points.length - 1]?.date.slice(5)}
+        </text>
+      </svg>
+    </div>
   );
 }

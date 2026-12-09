@@ -11,6 +11,7 @@ import {
 import { PulseApiClient } from '../lib/api';
 import { copy, Lang } from '../lib/i18n';
 import { MiStatusResponse, UserProfileSettings } from '../lib/types';
+import { AppFooter } from './AppFooter';
 
 interface SettingsViewProps {
   lang: Lang;
@@ -205,202 +206,215 @@ export function SettingsView({
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
       <div className="space-y-4">
         {/* Mi Fitness Account Card */}
-      <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            {t.miAccountSection}
-          </h3>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-              miStatus?.connected
-                ? 'bg-emerald-500/15 text-emerald-400'
-                : 'bg-zinc-800 text-zinc-400'
-            }`}
-          >
-            {miStatus?.connected ? t.miConnected : t.miDisconnected}
-          </span>
+        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              {t.miAccountSection}
+            </h3>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                miStatus?.connected
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+              }`}
+            >
+              {miStatus?.connected ? t.miConnected : t.miDisconnected}
+            </span>
+          </div>
+
+          {error && (
+            <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+          {message && (
+            <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+              {message}
+            </div>
+          )}
+
+          {miStatus?.connected ? (
+            <div className="mt-3 space-y-3">
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 text-xs text-zinc-700 dark:border-transparent dark:bg-zinc-950/80 dark:text-zinc-300">
+                <div>
+                  User ID:{' '}
+                  <span className="font-mono text-zinc-900 dark:text-zinc-100">
+                    {miStatus.userId}
+                  </span>
+                </div>
+                <div className="mt-2">
+                  <label className="mb-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {t.regionOverride}
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={miStatus.region ?? 'sg'}
+                      disabled={busy}
+                      onChange={(e) => void handleRegionChange(e.target.value)}
+                      className="h-9 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2.5 pr-10 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-emerald-400/60"
+                    >
+                      {MI_REGIONS.map((r) => (
+                        <option key={r.code} value={r.code}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                  </div>
+                </div>
+                {miStatus.syncStatus.lastSyncAt && (
+                  <div className="mt-1.5 text-zinc-500 dark:text-zinc-400">
+                    Last sync:{' '}
+                    {new Date(miStatus.syncStatus.lastSyncAt * 1000).toLocaleString()}
+                  </div>
+                )}
+                {miStatus.syncStatus.lastSyncError && (
+                  <div className="mt-1 text-rose-600 dark:text-rose-400">
+                    {miStatus.syncStatus.lastSyncError}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { days: 7, label: t.syncRange7 },
+                  { days: 30, label: t.syncRange30 },
+                  { days: 60, label: t.syncRange60 },
+                ].map((opt) => (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    disabled={syncBusy}
+                    onClick={() => handleSync(opt.days)}
+                    className="flex items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-zinc-100 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-200 disabled:opacity-50 dark:border-transparent dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${syncBusy ? 'animate-spin' : ''}`} />
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleDisconnectMi}
+                className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+              >
+                {t.disconnectMi}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handlePasswordLogin} className="mt-3 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+                  {t.emailLabel}
+                </label>
+                <input
+                  type="text"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoCapitalize="none"
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+                  {t.miPasswordLabel}
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                />
+              </div>
+
+              {challenge?.type === 'captcha' && challenge.captchaImageBase64 && (
+                <div className="space-y-2 rounded-xl border border-amber-400/40 bg-zinc-50 p-3 dark:border-amber-400/30 dark:bg-zinc-950">
+                  <img
+                    src={challenge.captchaImageBase64}
+                    alt="Captcha"
+                    className="h-12 rounded bg-white p-1"
+                  />
+                  <input
+                    type="text"
+                    value={captchaCode}
+                    onChange={(e) => setCaptchaCode(e.target.value)}
+                    placeholder={t.captchaLabel}
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
+              )}
+
+              {challenge?.type === 'otp' && (
+                <div className="space-y-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-800 dark:border-amber-400/30 dark:text-amber-200">
+                  <p>{challenge.message}</p>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder={t.otpPlaceholder}
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-emerald-400/60"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleResendOtp}
+                        className="rounded-lg border border-amber-500/40 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-500/15 disabled:opacity-50 dark:border-amber-300/30 dark:text-amber-200 dark:hover:bg-amber-400/10"
+                      >
+                        {t.resendOtp}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setChallenge(null);
+                          setOtpCode('');
+                          setError(null);
+                        }}
+                        className="rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/15 dark:text-zinc-300 dark:hover:bg-white/5"
+                      >
+                        {t.cancel}
+                      </button>
+                    </div>
+                    {challenge.notificationUrl && (
+                      <a
+                        href={challenge.notificationUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold underline"
+                      >
+                        Verify on Xiaomi <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
+                className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+              >
+                {challenge?.type === 'otp' ? t.verifyOtpBtn : t.signInMi}
+              </button>
+            </form>
+          )}
         </div>
 
-        {error && (
-          <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-            {error}
-          </div>
-        )}
-        {message && (
-          <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-            {message}
-          </div>
-        )}
-
-        {miStatus?.connected ? (
-          <div className="mt-3 space-y-3">
-            <div className="rounded-xl bg-zinc-950/80 p-3 text-xs text-zinc-300">
-              <div>
-                User ID: <span className="font-mono text-zinc-100">{miStatus.userId}</span>
-              </div>
-              <div className="mt-2">
-                <label className="mb-1 block text-[11px] text-zinc-400">{t.regionOverride}</label>
-                <div className="relative">
-                  <select
-                    value={miStatus.region ?? 'sg'}
-                    disabled={busy}
-                    onChange={(e) => void handleRegionChange(e.target.value)}
-                    className="h-9 w-full appearance-none rounded-lg border border-white/10 bg-zinc-900 pl-2.5 pr-10 font-mono text-xs text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-                  >
-                    {MI_REGIONS.map((r) => (
-                      <option key={r.code} value={r.code}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                </div>
-              </div>
-              {miStatus.syncStatus.lastSyncAt && (
-                <div className="mt-1 text-zinc-400">
-                  Last sync:{' '}
-                  {new Date(miStatus.syncStatus.lastSyncAt * 1000).toLocaleString()}
-                </div>
-              )}
-              {miStatus.syncStatus.lastSyncError && (
-                <div className="mt-1 text-rose-400">{miStatus.syncStatus.lastSyncError}</div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { days: 7, label: t.syncRange7 },
-                { days: 30, label: t.syncRange30 },
-                { days: 60, label: t.syncRange60 },
-              ].map((opt) => (
-                <button
-                  key={opt.days}
-                  type="button"
-                  disabled={syncBusy}
-                  onClick={() => handleSync(opt.days)}
-                  className="flex items-center justify-center gap-1 rounded-xl bg-zinc-800 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3 w-3 ${syncBusy ? 'animate-spin' : ''}`} />
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleDisconnectMi}
-              className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
-            >
-              {t.disconnectMi}
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handlePasswordLogin} className="mt-3 space-y-3">
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.emailLabel}</label>
-              <input
-                type="text"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoCapitalize="none"
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.miPasswordLabel}</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-
-            {challenge?.type === 'captcha' && challenge.captchaImageBase64 && (
-              <div className="space-y-2 rounded-xl border border-amber-400/30 bg-zinc-950 p-3">
-                <img
-                  src={challenge.captchaImageBase64}
-                  alt="Captcha"
-                  className="h-12 rounded bg-white p-1"
-                />
-                <input
-                  type="text"
-                  value={captchaCode}
-                  onChange={(e) => setCaptchaCode(e.target.value)}
-                  placeholder={t.captchaLabel}
-                  className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100"
-                />
-              </div>
-            )}
-
-            {challenge?.type === 'otp' && (
-              <div className="space-y-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                <p>{challenge.message}</p>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder={t.otpPlaceholder}
-                  className="w-full rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleResendOtp}
-                      className="rounded-lg border border-amber-300/30 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-400/10 disabled:opacity-50"
-                    >
-                      {t.resendOtp}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setChallenge(null);
-                        setOtpCode('');
-                        setError(null);
-                      }}
-                      className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/5 disabled:opacity-50"
-                    >
-                      {t.cancel}
-                    </button>
-                  </div>
-                  {challenge.notificationUrl && (
-                    <a
-                      href={challenge.notificationUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold underline"
-                    >
-                      Verify on Xiaomi <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
-              className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-            >
-              {challenge?.type === 'otp' ? t.verifyOtpBtn : t.signInMi}
-            </button>
-          </form>
-        )}
-      </div>
-
-      {/* Optional iOS Shortcuts export */}
-        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            <Smartphone className="h-3.5 w-3.5 text-emerald-400" />
+        {/* Optional iOS Shortcuts export */}
+        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <Smartphone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             {t.shortcutsSection}
           </h3>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{t.shortcutsHint}</p>
-          <div className="mt-2 break-all rounded-xl bg-zinc-950 px-3 py-2 font-mono text-[11px] text-emerald-300">
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+            {t.shortcutsHint}
+          </p>
+          <div className="mt-2 break-all rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-emerald-700 dark:border-transparent dark:bg-zinc-950 dark:text-emerald-300">
             GET {exportUrl}
           </div>
         </div>
@@ -409,7 +423,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={onLock}
-            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-zinc-900/70 py-3 text-xs font-medium text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
+            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-zinc-200/90 bg-white py-3 text-xs font-medium text-zinc-700 shadow-xs hover:border-rose-500/40 hover:text-rose-600 dark:border-white/10 dark:bg-zinc-900/70 dark:text-zinc-300 dark:shadow-none dark:hover:text-rose-300"
           >
             <LogOut className="h-3.5 w-3.5" />
             {t.lockSession}
@@ -422,27 +436,31 @@ export function SettingsView({
         {profile && (
           <form
             onSubmit={handleSaveProfile}
-            className="space-y-3 rounded-2xl border border-white/8 bg-zinc-900/70 p-4 md:p-5"
+            className="space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5"
           >
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              <Sliders className="h-3.5 w-3.5 text-indigo-400" />
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              <Sliders className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
               {t.profileSection}
             </h3>
 
             <div className="grid grid-cols-2 items-end gap-3">
               <div>
-                <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.age}</label>
+                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+                  {t.age}
+                </label>
                 <input
                   type="number"
                   min={10}
                   max={110}
                   value={profile.age}
                   onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) || 30 })}
-                  className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.sex}</label>
+                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+                  {t.sex}
+                </label>
                 <div className="relative">
                   <select
                     value={profile.sex}
@@ -452,7 +470,7 @@ export function SettingsView({
                         sex: e.target.value as UserProfileSettings['sex'],
                       })
                     }
-                    className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                    className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                   >
                     <option value="male">{t.male}</option>
                     <option value="female">{t.female}</option>
@@ -464,7 +482,9 @@ export function SettingsView({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.customMaxHr}</label>
+              <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+                {t.customMaxHr}
+              </label>
               <input
                 type="number"
                 min={120}
@@ -477,13 +497,13 @@ export function SettingsView({
                   })
                 }
                 placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
-                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400/60 focus:outline-none"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
               />
             </div>
 
             <div className="grid grid-cols-2 items-end gap-3">
               <div>
-                <label className="mb-1 block text-xs leading-snug text-zinc-400">
+                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
                   {t.baseSleepNeed}
                 </label>
                 <input
@@ -495,11 +515,11 @@ export function SettingsView({
                   onChange={(e) =>
                     setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
                   }
-                  className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs leading-snug text-zinc-400">
+                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
                   {t.syncInterval}
                 </label>
                 <input
@@ -510,13 +530,15 @@ export function SettingsView({
                   onChange={(e) =>
                     setProfile({ ...profile, syncIntervalMinutes: Number(e.target.value) || 0 })
                   }
-                  className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">{t.language}</label>
+              <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+                {t.language}
+              </label>
               <div className="relative">
                 <select
                   value={lang}
@@ -525,7 +547,7 @@ export function SettingsView({
                     onChangeLang(next);
                     setProfile((prev) => (prev ? { ...prev, language: next } : prev));
                   }}
-                  className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                  className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 >
                   <option value="zh-TW">繁體中文</option>
                   <option value="en">English</option>
@@ -536,11 +558,11 @@ export function SettingsView({
 
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-zinc-100 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
             >
               {savedNotice ? (
                 <>
-                  <Check className="h-4 w-4 text-emerald-600" />
+                  <Check className="h-4 w-4 text-emerald-400 dark:text-emerald-600" />
                   {t.saved}
                 </>
               ) : (
@@ -550,6 +572,8 @@ export function SettingsView({
           </form>
         )}
       </div>
+
+      <AppFooter className="pt-2 md:col-span-2" />
     </div>
   );
 }

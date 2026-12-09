@@ -1,12 +1,32 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --chart-grid: rgba(24, 24, 27, 0.09);
+  --chart-axis: #71717a;
+  --gauge-track: rgba(24, 24, 27, 0.1);
+}
+
+.dark {
+  --chart-grid: rgba(255, 255, 255, 0.06);
+  --chart-axis: #71717a;
+  --gauge-track: rgba(255, 255, 255, 0.08);
+}
+
 @layer base {
   html,
   body {
-    background-color: #09090b;
-    color: #f4f4f5;
+    background-color: #f4f4f5;
+    color: #18181b;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #09090b;
+    color: #f4f4f5;
   }
 }
 

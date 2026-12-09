@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, BarChart3, Settings } from 'lucide-react';
+import { Activity, BarChart3, Moon, Settings, Sun } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
 import {
   clearSession,
@@ -10,9 +10,9 @@ import {
   saveSession,
 } from './lib/connection';
 import { copy, Lang } from './lib/i18n';
+import { applyTheme, resolveInitialTheme, subscribeSystemTheme, Theme } from './lib/theme';
 import { DailyOverview, TrendsResponse } from './lib/types';
 import { SettingsView } from './components/SettingsView';
-import { AppFooter } from './components/AppFooter';
 import { InstallBanner } from './components/InstallBanner';
 import { TodayView } from './components/TodayView';
 import { TrendsView } from './components/TrendsView';
@@ -39,6 +39,7 @@ function resolveInitialLang(): Lang {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(resolveInitialLang);
+  const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState<SavedSession | null>(null);
   const [hasPasswordAuth, setHasPasswordAuth] = useState(true);
@@ -58,6 +59,19 @@ export function App() {
   const handleSetLang = useCallback((next: Lang) => {
     setLang(next);
     saveLang(next);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: Theme = prev === 'dark' ? 'light' : 'dark';
+      applyTheme(next, true);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    applyTheme(theme, false);
+    return subscribeSystemTheme(setTheme);
   }, []);
 
   // Boot: probe same-origin backend and verify saved token if auth is enabled
@@ -179,7 +193,7 @@ export function App() {
 
   if (booting) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-400">
+      <div className="flex min-h-screen items-center justify-center bg-zinc-100 text-sm text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
         MiBand Pulse...
       </div>
     );
@@ -189,10 +203,12 @@ export function App() {
     return (
       <UnlockScreen
         lang={lang}
+        theme={theme}
         hasPasswordAuth={hasPasswordAuth}
         initialError={unlockError}
         onUnlocked={handleUnlocked}
         onToggleLang={() => handleSetLang(lang === 'zh-TW' ? 'en' : 'zh-TW')}
+        onToggleTheme={handleToggleTheme}
       />
     );
   }
@@ -209,23 +225,23 @@ export function App() {
     <div className="safe-x safe-top mx-auto min-h-screen max-w-6xl md:px-6 lg:px-8">
       <div
         aria-hidden="true"
-        className="safe-status-bar pointer-events-none fixed inset-x-0 top-0 z-30 bg-zinc-950/85 backdrop-blur-md"
+        className="safe-status-bar pointer-events-none fixed inset-x-0 top-0 z-30 bg-zinc-100/85 backdrop-blur-md dark:bg-zinc-950/85"
       />
       {/* Header */}
-      <header className="mb-5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
-            <Activity className="h-4 w-4 text-emerald-400" />
+      <header className="mb-5 flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <div className="flex items-center gap-2.5 justify-self-start">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30">
+            <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <span className="text-base font-bold tracking-tight text-zinc-50 md:text-lg">
+          <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 md:text-lg">
             {t.appName}
           </span>
         </div>
 
-        {/* Tablet & Desktop segmented navigation */}
+        {/* Tablet & Desktop segmented navigation (strictly centered) */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-1 rounded-2xl border border-white/10 bg-zinc-900/80 p-1 md:flex"
+          className="hidden items-center gap-1 justify-self-center rounded-2xl border border-zinc-200 bg-white/90 p-1 shadow-xs dark:border-white/10 dark:bg-zinc-900/80 dark:shadow-none md:flex"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -237,8 +253,8 @@ export function App() {
                 onClick={() => setTab(item.id)}
                 className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
                   active
-                    ? 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-400/25'
-                    : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+                    ? 'bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-400 dark:ring-emerald-400/25'
+                    : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -248,19 +264,34 @@ export function App() {
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={() => handleSetLang(lang === 'zh-TW' ? 'en' : 'zh-TW')}
-          className="rounded-lg border border-white/10 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
-        >
-          {lang === 'zh-TW' ? 'EN' : '繁中'}
-        </button>
+        <div className="flex items-center gap-2 justify-self-end">
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            aria-label={t.toggleTheme}
+            title={t.toggleTheme}
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-xs hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-indigo-600" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSetLang(lang === 'zh-TW' ? 'en' : 'zh-TW')}
+            className="h-7 rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+          >
+            {lang === 'zh-TW' ? 'EN' : '繁中'}
+          </button>
+        </div>
       </header>
 
       <InstallBanner lang={lang} />
 
       {/* Main Content */}
-      <main>
+      <main className="pb-24 md:pb-10">
         {tab === 'today' && (
           <TodayView
             lang={lang}
@@ -299,10 +330,8 @@ export function App() {
         )}
       </main>
 
-      <AppFooter className="mt-8 pb-24 md:pb-10" />
-
       {/* Mobile Bottom Tab Bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-zinc-950/90 backdrop-blur-lg md:hidden">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/90 bg-white/90 backdrop-blur-lg dark:border-white/10 dark:bg-zinc-950/90 md:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-3 px-2 pt-2">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -313,7 +342,9 @@ export function App() {
                 type="button"
                 onClick={() => setTab(item.id)}
                 className={`flex flex-col items-center gap-1 py-1 text-[11px] font-medium transition ${
-                  active ? 'text-emerald-400' : 'text-zinc-500 hover:text-zinc-300'
+                  active
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
                 }`}
               >
                 <Icon className="h-5 w-5" />

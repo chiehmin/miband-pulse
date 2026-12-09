@@ -97,27 +97,31 @@ export function InstallBanner({ lang }: InstallBannerProps) {
         : t.installBannerGeneric;
 
   return (
-    <div className="mb-4 rounded-2xl border border-emerald-400/20 bg-gradient-to-r from-emerald-500/10 via-zinc-900/90 to-cyan-500/10 p-3.5">
+    <div className="mb-4 rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-white to-cyan-500/10 p-3.5 shadow-xs dark:border-emerald-400/20 dark:via-zinc-900/90 dark:shadow-none">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30">
           {isIos && !isIosNonSafari && !deferredPrompt ? (
-            <Share className="h-4 w-4 text-emerald-400" />
+            <Share className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           ) : (
-            <Smartphone className="h-4 w-4 text-emerald-400" />
+            <Smartphone className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           )}
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-100">{t.installBannerTitle}</div>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-300">{description}</p>
+            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              {t.installBannerTitle}
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-300">
+              {description}
+            </p>
           </div>
 
           {deferredPrompt && (
             <button
               type="button"
               onClick={() => void handleInstallClick()}
-              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
             >
               <Download className="h-3.5 w-3.5" />
               {t.installBannerBtn}
@@ -129,7 +133,7 @@ export function InstallBanner({ lang }: InstallBannerProps) {
           type="button"
           onClick={handleDismiss}
           aria-label={t.dismiss}
-          className="-mr-1 -mt-1 rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
+          className="-mr-1 -mt-1 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-zinc-100"
         >
           <X className="h-4 w-4" />
         </button>

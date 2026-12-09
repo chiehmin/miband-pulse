@@ -1,11 +1,8 @@
 <!doctype html>
-<html lang="zh-Hant" class="dark">
+<html lang="zh-Hant">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#09090b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,8 +13,23 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>MiBand Pulse — Recovery, Strain & Sleep</title>
+    <script>
+      (() => {
+        try {
+          const p = new URLSearchParams(location.search).get('theme');
+          const s = localStorage.getItem('miband_pulse_theme_v1');
+          const chosen = p === 'light' || p === 'dark' ? p : s === 'light' || s === 'dark' ? s : null;
+          const isDark = chosen
+            ? chosen === 'dark'
+            : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.classList.toggle('dark', isDark);
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#09090b' : '#f4f4f5');
+        } catch {}
+      })();
+    </script>
   </head>
-  <body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-emerald-500/30">
+  <body class="bg-zinc-100 text-zinc-900 antialiased selection:bg-emerald-500/30 dark:bg-zinc-950 dark:text-zinc-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
