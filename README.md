@@ -1,30 +1,161 @@
+<div align="center">
+
+<img src="packages/web/public/icon.svg" alt="MiBand Pulse Logo" width="88" height="88" />
+
 # MiBand Pulse
 
-Self-hosted, open-source **Recovery, Strain & Sleep** analytics dashboard (PWA) for **Xiaomi Mi Band** & Mi Fitness users — inspired by Bevel & WHOOP, backed by transparent exercise physiology models, and completely free of Apple HealthKit signing fees or cloud subscriptions.
+**Turn your Xiaomi Mi Band into a self-hosted Recovery, Strain & Sleep coach — inspired by Bevel & WHOOP, backed by transparent exercise physiology, with zero subscriptions and zero Apple Developer fees.**
 
-> **Live Hosted PWA:** `https://cmwang.dev/miband-pulse/`  
-> Anyone can open the hosted PWA and connect it to their **own** self-hosted backend (`Server URL + Password / Bearer Token`). Your Xiaomi credentials and health data never leave your own server.
+[English](README.md) · [繁體中文](README.zh-TW.md)
+
+[![Live PWA](https://img.shields.io/badge/PWA-Launch%20Web%20App-10b981?style=for-the-badge&logo=pwa&logoColor=white)](https://cmwang.dev/miband-pulse/)
+[![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
+[![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B%20%2F%2024%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](#option-1-run-directly-with-nodejs-no-docker)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
+
+</div>
 
 ---
 
-## Features
+## Screenshots
 
-- **Science-Backed Metrics**
-  - **Recovery (0–100%, Green / Yellow / Red):** Rolling 30–60 day personal baseline Z-score combining overnight $\ln(\text{HRV})$ (45%), Resting Heart Rate (30%, inverted), and Sleep Performance (25%), with automatic weight renormalization if a night lacks HRV.
-  - **Strain (0–100% & WHOOP-equivalent 0–21):** Banister exponential TRIMP model using Heart Rate Reserve ($\%HRR$) + Heart Rate Zone 1–5 breakdown.
-  - **Sleep & Dynamic Sleep Need:** Stage breakdown (Deep / REM / Light / Awake), efficiency, and sleep need adjusted by prior sleep debt & cardiovascular strain.
-- **Direct Mi Fitness Cloud Sync:** Implements Xiaomi Passport Email/Password login (with built-in Email OTP 2FA & Captcha support), automatic 6-region shard discovery (`cn / sg / us / de / ru / i2`), SkippedRC4 encrypted API requests, and background `passToken` session refresh.
-- **Decoupled Remote PWA Architecture:** Works both **all-in-one** (backend serves the PWA on the same origin) and **decoupled** (GitHub Pages PWA connecting to any remote HTTPS backend using iOS Safari-friendly `Authorization: Bearer` tokens — immune to ITP third-party cookie blocking).
-- **Zero Native Compilation Pain:** Built on Node.js 24+ built-in `node:sqlite` + `AES-256-GCM` credential encryption at rest.
-- **Optional iOS Shortcuts Export:** Includes `GET /api/export/hrv` so iPhone users can also log Mi Band HRV into Apple Health via Apple's built-in Shortcuts app.
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/today.png" alt="Today Dashboard" width="260" /><br />
+      <sub><b>Today</b> · Recovery, Strain, Sleep, HRV &amp; TRIMP Zones</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/trends.png" alt="30-Day Baseline Trends" width="260" /><br />
+      <sub><b>Trends</b> · ±1 SD HRV Baseline &amp; Recovery vs. Strain</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/connect.png" alt="Remote Server Connection" width="260" /><br />
+      <sub><b>Decoupled PWA</b> · Connect to Your Own Server</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Why MiBand Pulse?
+
+Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi watches) already measure continuous heart rate, resting heart rate, sleep stages, SpO₂, and overnight **HRV** — yet two walls get in the way on iPhone:
+
+1. **Official Mi Fitness doesn't export HRV to Apple Health** (most wearables use RMSSD while Apple Health expects SDNN, and brands keep readiness insights inside their own apps).
+2. **Sideloading third-party HealthKit bridges on iOS requires a \$99/year Apple Developer account** — free Apple IDs are blocked from signing the `com.apple.developer.healthkit` entitlement.
+
+**MiBand Pulse** skips the Apple Health middleman entirely:
+- Your own lightweight server syncs directly with Mi Fitness Cloud (`*.hlth.io.mi.com`) on a schedule.
+- An open-source physiology engine computes transparent **Recovery**, **Strain**, and **Sleep Need** scores from your personal 30–60 day baseline.
+- You open the sleek dark **PWA** on your iPhone (either self-hosted on the same URL or via the [hosted PWA](https://cmwang.dev/miband-pulse/) pointing at your server) and add it to your Home Screen — **free forever, never expires, and 100% under your control**.
+
+---
+
+## How the Metrics Are Calculated
+
+Unlike closed-source wellness apps, every single number in MiBand Pulse is computed by pure, unit-tested TypeScript functions in [`packages/server/src/analytics/`](packages/server/src/analytics).
+
+### 1. Recovery Score (`0–100%`)
+
+Built on **HRV-guided training** research (*Plews, Laursen, Buchheit et al.*) which shows that **day-to-day deviations of $\ln(\text{RMSSD})$ and Resting Heart Rate from a 30–60 day rolling personal baseline** reflect autonomic nervous system readiness far better than raw population averages.
+
+For each day, MiBand Pulse builds a rolling baseline from up to **60 prior days** (minimum 7 days before exiting `Calibrating` mode):
+
+1. **Overnight HRV (`45%` weight):**
+   Computed in log-space ($\ln\text{HRV}$) to normalize right-skewed parasympathetic variation:
+   $$z_{\text{HRV}} = \frac{\ln(\text{HRV}_{\text{today}}) - \mu_{\ln(\text{HRV})}}{\max(\sigma_{\ln(\text{HRV})},\ 0.12)}$$
+2. **Resting Heart Rate (`30%` weight, inverted):**
+   Lower resting heart rate than your personal baseline indicates better cardiovascular recovery:
+   $$z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma_{\text{RHR}},\ 2.5)}$$
+3. **Sleep Performance (`25%` weight):**
+   Directly incorporates your overnight Sleep Score (see below).
+4. **Z-Score Mapping & Graceful Fallbacks:**
+   - Each Z-score maps smoothly to `5–100` centered at **`70` when you are right on your personal baseline** ($z = 0 \rightarrow 70$, $z = +1.5 \rightarrow 98$, $z = -1.5 \rightarrow 42$).
+   - If overnight SpO₂ drops below `94%`, a small physiological stress penalty (up to `-15`) is applied.
+   - If a night has no HRV sample (e.g., older bands or loose wrist fit), weights automatically renormalize across RHR and Sleep and the UI flags it clearly.
+
+| Zone | Score | Training Guidance |
+|---|---|---|
+| 🟢 **Green** | `67–100%` | **Primed** · Autonomic recovery is above or near baseline — ideal for high-intensity intervals or PR attempts. |
+| 🟡 **Yellow** | `34–66%` | **Steady** · Normal maintenance state — stick to planned aerobic volume or moderate effort. |
+| 🔴 **Red** | `1–33%` | **Recover** · Significant suppression vs. baseline — prioritize sleep, hydration, and active rest. |
+
+---
+
+### 2. Cardiovascular Strain (`0–100%` & WHOOP-Style `0–21`)
+
+Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister, 1991*), because blood lactate and cardiovascular stress rise **exponentially** — not linearly — as heart rate climbs.
+
+1. **Heart Rate Reserve ($\%HRR$):**
+   Max HR defaults to the **Tanaka equation** (*Tanaka et al., 2001*): $HR_{\max} = 208 - 0.7 \times \text{age}$ (or your custom $HR_{\max}$ in Settings):
+   $$\%HRR = \text{clamp}\left(\frac{HR - RHR}{HR_{\max} - RHR},\ 0,\ 1.05\right)$$
+2. **Exponential Integration Above Resting Threshold:**
+   For every interval $\Delta t_{\min}$ where $\%HRR > 0.25$:
+   $$\Delta \text{TRIMP} = \Delta t_{\min} \cdot \%HRR \cdot 0.64 \cdot e^{k \cdot \%HRR}$$
+   where $k = 1.92$ (male), $k = 1.67$ (female), or $k = 1.80$ (neutral).
+   - **Off-wrist protection:** Sensor gaps longer than `15 minutes` are never interpolated (capped to a 1-minute slice) so taking your band off never inflates Strain.
+3. **Logarithmic Strain Scaling:**
+   Just like WHOOP/Bevel, Strain becomes progressively harder to push higher as cumulative fatigue builds:
+   $$\text{Strain}_{\%} = \min\left(100,\ \text{round}\left(\frac{\ln(1 + \text{TRIMP}/18)}{\ln(1 + 320/18)} \times 100\right)\right), \qquad \text{Strain}_{21} = \frac{\text{Strain}_{\%}}{100} \times 21$$
+
+| Daily TRIMP | Strain (`0–100%`) | WHOOP Scale (`0–21`) | Typical Day |
+|---:|---:|---:|---|
+| `10` | `~15%` | `~3.2` | Rest / office day |
+| `40` | `~40%` | `~8.4` | Brisk walk or light mobility |
+| `100` | `~63%` | `~13.2` | 45–60 min tempo run or gym session |
+| `200+` | `~84%+` | `~17.6+` | Long endurance ride or race effort |
+
+Heart rate samples are also grouped into **5 training zones** (`Z1: 50–60%`, `Z2: 60–70%`, `Z3: 70–80%`, `Z4: 80–90%`, `Z5: 90%+` of $HR_{\max}$).
+
+---
+
+### 3. Sleep Score & Dynamic Sleep Need
+
+Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep pressure*):
+
+- **Dynamic Sleep Need:**
+  $$\text{Sleep Need} = \text{Base Target} + \min(90\text{m},\ 0.4 \times \text{Prior Sleep Debt}) + \text{Strain Bonus}_{\le 45\text{m}}$$
+  *(Strain Bonus kicks in smoothly once yesterday's Strain exceeds `40%`, adding up to 45 extra recovery minutes.)*
+- **Sleep Score (`0–100%`):**
+  - `60%` **Duration vs. Sleep Need**
+  - `20%` **Sleep Efficiency** (from Mi Band `sleep_efficiency`, scaled across `60%–90%+`)
+  - `20%` **Restorative Sleep Ratio** (Deep + REM share, ideal `≥ 40%` of total sleep)
+
+> **Disclaimer:** MiBand Pulse is an open-source wellness and training insight tool, **not a medical device**. Wrist-based optical PPG sensors are reliable during overnight rest and steady aerobic exercise, while high-motion intervals and wrist-inferred sleep stages have inherent wearable tolerances.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Band["Xiaomi Mi Band\n(e.g. Mi Band 11)"] -->|Bluetooth| MiApp["Mi Fitness App"]
+    MiApp -->|Sync| MiCloud["Mi Health Cloud\n(*.hlth.io.mi.com)"]
+
+    subgraph Backend["Your Self-Hosted Server (Node.js / Docker)"]
+        Scheduler["Auto-Sync Scheduler\n+ passToken Refresh"]
+        MiClient["MiClient (TypeScript)\nPassport Auth + SkippedRC4"]
+        Engine["Analytics Engine\nRecovery · TRIMP · Sleep"]
+        API["Hono API (Bearer + CORS)\n+ Built-in Static PWA"]
+        DB[("SQLite (node:sqlite)\nCredentials AES-256-GCM")]
+        Scheduler --> MiClient <-->|HTTPS| MiCloud
+        MiClient --> DB --> Engine --> API
+    end
+
+    PWA["iPhone PWA / Browser\n(cmwang.dev/miband-pulse or Same-Origin)"] <-->|"HTTPS + Bearer Token\n(iOS ITP Safe)"| API
+    Shortcuts["Optional: iOS Shortcuts\nLog Health Sample"] -.->|"GET /api/export/hrv"| API
+```
 
 ---
 
 ## Quick Start
 
-### Option 1: Run Directly with Node.js (macOS / Linux / Windows — No Docker Required)
+Choose whichever setup fits you best — **no C++ compiler, no paid cloud, and no Apple Developer account required**.
 
-Requires **Node.js 22.13+ / 24 LTS**.
+### Option 1: Run Directly with Node.js (No Docker)
+
+Requires **Node.js `22.13+` or `24 LTS`** on macOS, Linux, or Windows:
 
 ```bash
 git clone https://github.com/chiehmin/miband-pulse.git
@@ -35,41 +166,111 @@ npm run build
 npm start
 ```
 
-Open `http://localhost:3000` in your browser, go to **Settings**, and connect your Mi Fitness account.
-
-### Option 2: Run with Docker / Docker Compose (Linux, Mac, Raspberry Pi, Synology NAS, QNAP, Unraid)
-
-```bash
-cp .env.example .env
-# Edit .env and set a strong API_AUTH_PASSWORD before exposing over HTTPS
-docker compose up -d
-```
-
-All data (SQLite database + auto-generated encryption key) is persisted in `./data`.
-
-### Option 3: Use the Hosted PWA on iPhone with Your Remote Backend
-
-1. Deploy your backend on any machine (VPS, home NAS, Raspberry Pi, or Mac) behind HTTPS (e.g., Caddy, Nginx, Cloudflare Tunnel, Tailscale, or Synology Reverse Proxy) with `API_AUTH_PASSWORD` set in `.env`.
-2. Open `https://cmwang.dev/miband-pulse/` in iPhone Safari → tap **Share → Add to Home Screen**.
-3. Enter your **Backend Server URL** and **Password** (or `API_ACCESS_TOKEN`). Credentials are saved locally on your device only.
+Open **`http://localhost:3000`** in your browser and jump to [First-Time Setup](#first-time-mi-account-setup).
 
 ---
 
-## Development & Tests
+### Option 2: Run with Docker / Docker Compose (Linux, Mac, Synology NAS, QNAP, Raspberry Pi)
+
+Uses the multi-arch image (`linux/amd64` + `linux/arm64`) published to GHCR:
+
+```yaml
+services:
+  miband-pulse:
+    image: ghcr.io/chiehmin/miband-pulse:latest
+    container_name: miband-pulse
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=Asia/Taipei
+      - PORT=3000
+      - DATA_DIR=/app/data
+      # Set a strong password if exposing remotely over HTTPS
+      - API_AUTH_PASSWORD=change-this-password
+      # Optional: restrict CORS or keep * for the hosted PWA
+      - CORS_ORIGIN=*
+      - SYNC_INTERVAL_MINUTES=60
+    volumes:
+      - ./data:/app/data
+```
+
+Start the container:
 
 ```bash
-npm run dev        # Run API (port 3000) + Vite PWA (port 5173) concurrently
-npm test           # Run Vitest unit & API integration tests
-npm run typecheck  # TypeScript type checking across server & web
-npm run build      # Build production PWA & server bundle
+docker compose up -d
 ```
+
+> **Synology Container Manager users:** Create a `docker/miband-pulse/data` folder, create a **Project** with the Compose file above, and optionally expose port `3000` behind **Control Panel → Login Portal → Reverse Proxy** with HTTPS (or access privately over **Tailscale**).
+
+---
+
+### Option 3: Install on iPhone as a PWA (Remote Access)
+
+1. Expose your backend over **HTTPS** (Caddy, Nginx, Cloudflare Tunnel, Tailscale Serve, or Synology Reverse Proxy) with `API_AUTH_PASSWORD` set.
+2. Open **[https://cmwang.dev/miband-pulse/](https://cmwang.dev/miband-pulse/)** in **iPhone Safari** (or open your own backend HTTPS URL directly).
+3. Tap **Share → Add to Home Screen** (`MiBand Pulse`).
+4. Launch from your Home Screen, enter your **Backend Server URL** and **Password** (or `API_ACCESS_TOKEN`).
+   - Uses `Authorization: Bearer` tokens stored on-device (never relies on third-party cookies blocked by iOS Safari ITP).
+   - Anyone can use the same hosted PWA while keeping **100% of their credentials and health history on their own server**.
+
+---
+
+## First-Time Mi Account Setup
+
+1. Go to the **Settings** tab inside MiBand Pulse.
+2. Under **Mi Fitness Account**, enter your **Xiaomi Account (Email / Phone / ID)** and **Password**, then click **Sign In & Backfill 60 Days**.
+   - If Xiaomi triggers **2FA**, MiBand Pulse automatically requests the **6-digit Email OTP** — check your inbox, enter the code, and click **Verify OTP & Sign In**.
+   - If Xiaomi requests a **Captcha**, solve the displayed image right inside the form.
+3. MiBand Pulse **automatically probes all 6 Mi regional shards** (`cn`, `sg`, `us`, `de`, `ru`, `i2`) and selects the shard holding your newest data (you can also manually override the region anytime in Settings).
+4. Initial **60-day backfill** runs automatically to establish your personal HRV & RHR baselines. Afterwards, the scheduler increments every `SYNC_INTERVAL_MINUTES` (default `60m`) and auto-rotates `passToken` sessions.
+
+### Optional: Sync HRV to Apple Health via iOS Shortcuts
+
+If you still want Mi Band overnight HRV inside Apple Health without paying \$99/year for HealthKit app signing:
+1. Set `API_ACCESS_TOKEN` in your `.env`.
+2. In Apple's built-in **Shortcuts** app, create an automation that calls `GET https://your-server/api/export/hrv?days=3` with header `Authorization: Bearer <API_ACCESS_TOKEN>`.
+3. Loop over `samples` and pass each `hrvMs` (`ms`) + `isoTime` into Apple's native **Log Health Sample → Heart Rate Variability** action.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `3000` | HTTP server port |
+| `HOST` | `0.0.0.0` | Bind address |
+| `DATA_DIR` | `./data` | Directory for `miband-pulse.db` and `.secret` |
+| `TZ` | `Asia/Taipei` | IANA timezone used to bucket daily sleep, RHR, and steps |
+| `API_AUTH_PASSWORD` | *(empty)* | Password required by PWA login to mint 30-day HMAC Bearer tokens |
+| `API_ACCESS_TOKEN` | *(empty)* | Optional static Bearer token (for iOS Shortcuts or direct token login) |
+| `APP_SECRET` | *(auto)* | 32-byte secret for AES-256-GCM + JWT/HMAC signing (auto-generated in `${DATA_DIR}/.secret` if omitted) |
+| `CORS_ORIGIN` | `*` | Comma-separated allowed origins for decoupled PWA frontends |
+| `SYNC_INTERVAL_MINUTES` | `60` | Background sync interval (`0` disables auto-sync) |
+
+---
 
 ## Privacy & Security
 
-- Your Mi account tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted at rest in SQLite using **AES-256-GCM**.
-- The backend communicates **only** with official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`).
-- No telemetry, no analytics trackers, no third-party proxy servers.
+- **Zero third-party servers:** Your backend connects **only** to official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`).
+- **Encrypted at rest:** Xiaomi session tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted in SQLite using **AES-256-GCM**. Your Mi password is never persisted to disk.
+- **Brute-force & timing protection:** `/api/auth/login` uses `crypto.timingSafeEqual` and per-IP rate limiting (10 attempts / 15 min).
+
+---
+
+## Development
+
+```bash
+npm run dev        # Run Hono API (:3000) + Vite React PWA (:5173) concurrently
+npm test           # Run Vitest unit & API integration suites
+npm run typecheck  # TypeScript check across server & web
+npm run build      # Production build for web PWA + Node.js server
+```
+
+## Acknowledgments
+
+Protocol details for Xiaomi Passport (`SkippedRC4`, `MiCloudSigner`, STS `clientSign`, and Mi Fitness payload keys) were inspired by the open-source [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync) project.
 
 ## License
 
-MIT
+[MIT](LICENSE)

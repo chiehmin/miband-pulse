@@ -24,14 +24,25 @@ function shiftIsoDate(isoDate: string, delta: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+function resolveInitialTab(): Tab {
+  const param = new URLSearchParams(window.location.search).get('tab');
+  return param === 'today' || param === 'trends' || param === 'settings' ? param : 'today';
+}
+
+function resolveInitialLang(): Lang {
+  const param = new URLSearchParams(window.location.search).get('lang');
+  if (param === 'en' || param === 'zh-TW') return param;
+  return loadSavedLang();
+}
+
 export function App() {
-  const [lang, setLang] = useState<Lang>(loadSavedLang);
+  const [lang, setLang] = useState<Lang>(resolveInitialLang);
   const [booting, setBooting] = useState(true);
   const [connection, setConnection] = useState<SavedConnection | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [suggestedUrl, setSuggestedUrl] = useState('');
 
-  const [tab, setTab] = useState<Tab>('today');
+  const [tab, setTab] = useState<Tab>(resolveInitialTab);
   const [todayDate, setTodayDate] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [dayData, setDayData] = useState<DailyOverview | null>(null);
