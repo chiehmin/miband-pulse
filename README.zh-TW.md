@@ -19,18 +19,35 @@
 
 ## 畫面預覽
 
+### 桌面與平板（響應式多欄版面）
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-today.png" alt="桌面版今日儀表板" width="440" /><br />
+      <sub><b>今日總覽</b> · 圓環指標、生理數據、恢復拆解、睡眠結構與 TRIMP 曲線</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-trends.png" alt="桌面版 30 天個人基準線趨勢" width="440" /><br />
+      <sub><b>個人基準線趨勢</b> · Recovery／Strain 對照與 HRV／RHR 基準帶</sub>
+    </td>
+  </tr>
+</table>
+
+### 手機 PWA（iPhone / Android）
+
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/today.png" alt="今日儀表板" width="260" /><br />
-      <sub><b>今日總覽</b> · Recovery、Strain、Sleep、HRV 與心率區間</sub>
+      <img src="docs/screenshots/today.png" alt="手機版今日儀表板" width="260" /><br />
+      <sub><b>今日總覽</b> · Recovery、Strain、Sleep 與心率區間</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/trends.png" alt="30 天個人基準線趨勢" width="260" /><br />
-      <sub><b>個人基準線趨勢</b> · HRV ±1 SD 基準帶與恢復／負荷對照</sub>
+      <img src="docs/screenshots/trends.png" alt="手機版 30 天個人基準線趨勢" width="260" /><br />
+      <sub><b>個人基準線趨勢</b> · HRV ±1 SD 基準帶</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/settings.png" alt="設定與生理參數" width="260" /><br />
+      <img src="docs/screenshots/settings.png" alt="手機版設定與生理參數" width="260" /><br />
       <sub><b>設定頁</b> · 小米帳號、自動區域與生理參數</sub>
     </td>
   </tr>

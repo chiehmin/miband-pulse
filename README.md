@@ -19,19 +19,36 @@
 
 ## Screenshots
 
+### Desktop & Tablet (Responsive Bento Layout)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-today.png" alt="Desktop Today Dashboard" width="440" /><br />
+      <sub><b>Today</b> · Gauges, Vitals, Recovery Breakdown, Sleep &amp; TRIMP</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-trends.png" alt="Desktop 30-Day Baseline Trends" width="440" /><br />
+      <sub><b>Trends</b> · Recovery vs. Strain, ±1 SD HRV &amp; RHR Baselines</sub>
+    </td>
+  </tr>
+</table>
+
+### Mobile PWA (iPhone / Android)
+
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/screenshots/today.png" alt="Today Dashboard" width="260" /><br />
-      <sub><b>Today</b> · Recovery, Strain, Sleep, HRV &amp; TRIMP Zones</sub>
+      <img src="docs/screenshots/today.png" alt="Mobile Today Dashboard" width="260" /><br />
+      <sub><b>Today</b> · Recovery, Strain, Sleep &amp; HR Zones</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/trends.png" alt="30-Day Baseline Trends" width="260" /><br />
-      <sub><b>Trends</b> · ±1 SD HRV Baseline &amp; Recovery vs. Strain</sub>
+      <img src="docs/screenshots/trends.png" alt="Mobile 30-Day Trends" width="260" /><br />
+      <sub><b>Trends</b> · 30-Day Personal Baselines</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/settings.png" alt="Settings and Physiology Profile" width="260" /><br />
-      <sub><b>Settings</b> · Mi Account, Auto-Region &amp; Profile</sub>
+      <img src="docs/screenshots/settings.png" alt="Mobile Settings and Profile" width="260" /><br />
+      <sub><b>Settings</b> · Mi Account, Region &amp; Profile</sub>
     </td>
   </tr>
 </table>
