@@ -199,16 +199,51 @@ export function App() {
 
   const t = copy[lang];
 
+  const navItems = [
+    { id: 'today' as const, label: t.tabToday, icon: Activity },
+    { id: 'trends' as const, label: t.tabTrends, icon: BarChart3 },
+    { id: 'settings' as const, label: t.tabSettings, icon: Settings },
+  ];
+
   return (
-    <div className="mx-auto min-h-screen max-w-lg px-4 pt-5">
+    <div className="safe-x mx-auto min-h-screen max-w-6xl pt-5 md:px-6 lg:px-8">
       {/* Header */}
-      <header className="mb-4 flex items-center justify-between">
+      <header className="mb-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-400/30">
             <Activity className="h-4 w-4 text-emerald-400" />
           </div>
-          <span className="text-base font-bold tracking-tight text-zinc-50">{t.appName}</span>
+          <span className="text-base font-bold tracking-tight text-zinc-50 md:text-lg">
+            {t.appName}
+          </span>
         </div>
+
+        {/* Tablet & Desktop segmented navigation */}
+        <nav
+          aria-label="Primary"
+          className="hidden items-center gap-1 rounded-2xl border border-white/10 bg-zinc-900/80 p-1 md:flex"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-400/25'
+                    : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
         <button
           type="button"
           onClick={() => handleSetLang(lang === 'zh-TW' ? 'en' : 'zh-TW')}
@@ -260,16 +295,12 @@ export function App() {
         )}
       </main>
 
-      <AppFooter className="mt-6 pb-24" />
+      <AppFooter className="mt-8 pb-24 md:pb-10" />
 
-      {/* Bottom Tab Bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-zinc-950/90 backdrop-blur-lg">
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-zinc-950/90 backdrop-blur-lg md:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-3 px-2 pt-2">
-          {[
-            { id: 'today' as const, label: t.tabToday, icon: Activity },
-            { id: 'trends' as const, label: t.tabTrends, icon: BarChart3 },
-            { id: 'settings' as const, label: t.tabSettings, icon: Settings },
-          ].map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (

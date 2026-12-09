@@ -13,8 +13,8 @@ export function HeartRateLineChart({ series }: HrChartProps) {
     );
   }
 
-  const W = 560;
-  const H = 150;
+  const W = 720;
+  const H = 165;
   const padX = 28;
   const padY = 16;
 
@@ -37,7 +37,7 @@ export function HeartRateLineChart({ series }: HrChartProps) {
     new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
   return (
-    <svg viewBox={`0 0 ${W} ${H + 14}`} className="w-full overflow-visible">
+    <svg viewBox={`0 0 ${W} ${H + 14}`} className="max-h-56 w-full overflow-visible md:max-h-64">
       <defs>
         <linearGradient id="hrArea" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.32" />
@@ -120,7 +120,7 @@ export function BaselineLineChart({
   });
 
   return (
-    <svg viewBox={`0 0 ${W} ${H + 16}`} className="w-full overflow-visible">
+    <svg viewBox={`0 0 ${W} ${H + 16}`} className="max-h-56 w-full overflow-visible md:max-h-64">
       {mean != null && std != null && (
         <rect
           x={padX}
@@ -170,8 +170,8 @@ export function BaselineLineChart({
 
 export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
   if (points.length === 0) return null;
-  const W = 560;
-  const H = 155;
+  const W = 720;
+  const H = 165;
   const padX = 28;
   const padY = 14;
   const barW = Math.max(4, Math.min(18, (W - padX * 2) / points.length - 3));
@@ -194,7 +194,7 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
           : '#52525b';
 
   return (
-    <svg viewBox={`0 0 ${W} ${H + 16}`} className="w-full overflow-visible">
+    <svg viewBox={`0 0 ${W} ${H + 16}`} className="max-h-56 w-full overflow-visible md:max-h-64">
       {[0, 50, 100].map((tick) => (
         <g key={tick}>
           <line

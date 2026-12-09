@@ -202,8 +202,9 @@ export function SettingsView({
   const exportUrl = `${window.location.origin}/api/export/hrv?days=7`;
 
   return (
-    <div className="space-y-4">
-      {/* Mi Fitness Account Card */}
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
+      <div className="space-y-4">
+        {/* Mi Fitness Account Card */}
       <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -392,160 +393,163 @@ export function SettingsView({
         )}
       </div>
 
-      {/* Physiology Profile */}
-      {profile && (
-        <form
-          onSubmit={handleSaveProfile}
-          className="space-y-3 rounded-2xl border border-white/8 bg-zinc-900/70 p-4"
-        >
+      {/* Optional iOS Shortcuts export */}
+        <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
           <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            <Sliders className="h-3.5 w-3.5 text-indigo-400" />
-            {t.profileSection}
+            <Smartphone className="h-3.5 w-3.5 text-emerald-400" />
+            {t.shortcutsSection}
           </h3>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{t.shortcutsHint}</p>
+          <div className="mt-2 break-all rounded-xl bg-zinc-950 px-3 py-2 font-mono text-[11px] text-emerald-300">
+            GET {exportUrl}
+          </div>
+        </div>
 
-          <div className="grid grid-cols-2 items-end gap-3">
+        {authRequired && (
+          <button
+            type="button"
+            onClick={onLock}
+            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-zinc-900/70 py-3 text-xs font-medium text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            {t.lockSession}
+          </button>
+        )}
+      </div>
+
+      {/* Physiology Profile */}
+      <div className="space-y-4">
+        {profile && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="space-y-3 rounded-2xl border border-white/8 bg-zinc-900/70 p-4 md:p-5"
+          >
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <Sliders className="h-3.5 w-3.5 text-indigo-400" />
+              {t.profileSection}
+            </h3>
+
+            <div className="grid grid-cols-2 items-end gap-3">
+              <div>
+                <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.age}</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={110}
+                  value={profile.age}
+                  onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) || 30 })}
+                  className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.sex}</label>
+                <div className="relative">
+                  <select
+                    value={profile.sex}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        sex: e.target.value as UserProfileSettings['sex'],
+                      })
+                    }
+                    className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                  >
+                    <option value="male">{t.male}</option>
+                    <option value="female">{t.female}</option>
+                    <option value="other">{t.other}</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                </div>
+              </div>
+            </div>
+
             <div>
-              <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.age}</label>
+              <label className="mb-1 block text-xs text-zinc-400">{t.customMaxHr}</label>
               <input
                 type="number"
-                min={10}
-                max={110}
-                value={profile.age}
-                onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) || 30 })}
-                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                min={120}
+                max={230}
+                value={profile.customMaxHr ?? ''}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    customMaxHr: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+                placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
+                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400/60 focus:outline-none"
               />
             </div>
+
+            <div className="grid grid-cols-2 items-end gap-3">
+              <div>
+                <label className="mb-1 block text-xs leading-snug text-zinc-400">
+                  {t.baseSleepNeed}
+                </label>
+                <input
+                  type="number"
+                  min={240}
+                  max={720}
+                  step={15}
+                  value={profile.baseSleepNeedMin}
+                  onChange={(e) =>
+                    setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
+                  }
+                  className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs leading-snug text-zinc-400">
+                  {t.syncInterval}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1440}
+                  value={profile.syncIntervalMinutes}
+                  onChange={(e) =>
+                    setProfile({ ...profile, syncIntervalMinutes: Number(e.target.value) || 0 })
+                  }
+                  className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="mb-1 block text-xs leading-snug text-zinc-400">{t.sex}</label>
+              <label className="mb-1 block text-xs text-zinc-400">{t.language}</label>
               <div className="relative">
                 <select
-                  value={profile.sex}
-                  onChange={(e) =>
-                    setProfile({
-                      ...profile,
-                      sex: e.target.value as UserProfileSettings['sex'],
-                    })
-                  }
+                  value={lang}
+                  onChange={(e) => {
+                    const next = e.target.value as Lang;
+                    onChangeLang(next);
+                    setProfile((prev) => (prev ? { ...prev, language: next } : prev));
+                  }}
                   className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
                 >
-                  <option value="male">{t.male}</option>
-                  <option value="female">{t.female}</option>
-                  <option value="other">{t.other}</option>
+                  <option value="zh-TW">繁體中文</option>
+                  <option value="en">English</option>
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               </div>
             </div>
-          </div>
 
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">{t.customMaxHr}</label>
-            <input
-              type="number"
-              min={120}
-              max={230}
-              value={profile.customMaxHr ?? ''}
-              onChange={(e) =>
-                setProfile({
-                  ...profile,
-                  customMaxHr: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-              placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
-              className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-400/60 focus:outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 items-end gap-3">
-            <div>
-              <label className="mb-1 block text-xs leading-snug text-zinc-400">
-                {t.baseSleepNeed}
-              </label>
-              <input
-                type="number"
-                min={240}
-                max={720}
-                step={15}
-                value={profile.baseSleepNeedMin}
-                onChange={(e) =>
-                  setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
-                }
-                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs leading-snug text-zinc-400">
-                {t.syncInterval}
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={1440}
-                value={profile.syncIntervalMinutes}
-                onChange={(e) =>
-                  setProfile({ ...profile, syncIntervalMinutes: Number(e.target.value) || 0 })
-                }
-                className="h-10 w-full rounded-xl border border-white/10 bg-zinc-950 px-3 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">{t.language}</label>
-            <div className="relative">
-              <select
-                value={lang}
-                onChange={(e) => {
-                  const next = e.target.value as Lang;
-                  onChangeLang(next);
-                  setProfile((prev) => (prev ? { ...prev, language: next } : prev));
-                }}
-                className="h-10 w-full appearance-none rounded-xl border border-white/10 bg-zinc-950 pl-3 pr-10 text-sm text-zinc-100 focus:border-emerald-400/60 focus:outline-none"
-              >
-                <option value="zh-TW">繁體中文</option>
-                <option value="en">English</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-zinc-100 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-white"
-          >
-            {savedNotice ? (
-              <>
-                <Check className="h-4 w-4 text-emerald-600" />
-                {t.saved}
-              </>
-            ) : (
-              t.saveProfile
-            )}
-          </button>
-        </form>
-      )}
-
-      {/* Optional iOS Shortcuts export */}
-      <div className="rounded-2xl border border-white/8 bg-zinc-900/70 p-4">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          <Smartphone className="h-3.5 w-3.5 text-emerald-400" />
-          {t.shortcutsSection}
-        </h3>
-        <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{t.shortcutsHint}</p>
-        <div className="mt-2 break-all rounded-xl bg-zinc-950 px-3 py-2 font-mono text-[11px] text-emerald-300">
-          GET {exportUrl}
-        </div>
+            <button
+              type="submit"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-zinc-100 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-white"
+            >
+              {savedNotice ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  {t.saved}
+                </>
+              ) : (
+                t.saveProfile
+              )}
+            </button>
+          </form>
+        )}
       </div>
-
-      {authRequired && (
-        <button
-          type="button"
-          onClick={onLock}
-          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-zinc-900/70 py-3 text-xs font-medium text-zinc-300 hover:border-rose-500/40 hover:text-rose-300"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          {t.lockSession}
-        </button>
-      )}
     </div>
   );
 }

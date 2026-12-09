@@ -4,38 +4,31 @@ interface GaugeRingProps {
   label: string;
   sublabel?: string;
   color: string;
-  size?: number;
 }
 
-export function GaugeRing({
-  value,
-  max = 100,
-  label,
-  sublabel,
-  color,
-  size = 108,
-}: GaugeRingProps) {
-  const stroke = 8;
-  const radius = (size - stroke) / 2;
+export function GaugeRing({ value, max = 100, label, sublabel, color }: GaugeRingProps) {
+  const viewSize = 120;
+  const stroke = 9;
+  const radius = (viewSize - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const pct = value == null ? 0 : Math.max(0, Math.min(1, value / max));
   const offset = circumference * (1 - pct);
 
   return (
     <div className="flex flex-col items-center gap-1.5">
-      <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
-        <svg width={size} height={size} className="-rotate-90">
+      <div className="relative flex aspect-square w-full max-w-[106px] items-center justify-center sm:max-w-[116px] md:max-w-[132px]">
+        <svg viewBox={`0 0 ${viewSize} ${viewSize}`} className="h-full w-full -rotate-90">
           <circle
-            cx={size / 2}
-            cy={size / 2}
+            cx={viewSize / 2}
+            cy={viewSize / 2}
             r={radius}
             fill="none"
             stroke="rgba(255,255,255,0.08)"
             strokeWidth={stroke}
           />
           <circle
-            cx={size / 2}
-            cy={size / 2}
+            cx={viewSize / 2}
+            cy={viewSize / 2}
             r={radius}
             fill="none"
             stroke={color}
@@ -47,13 +40,15 @@ export function GaugeRing({
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-2xl font-bold tracking-tight text-zinc-50">
+          <span className="text-xl font-bold tracking-tight text-zinc-50 sm:text-2xl md:text-[26px]">
             {value == null ? '—' : `${Math.round(value)}%`}
           </span>
           {sublabel && <span className="text-[11px] font-medium text-zinc-400">{sublabel}</span>}
         </div>
       </div>
-      <span className="text-xs font-medium tracking-wide text-zinc-300">{label}</span>
+      <span className="text-xs font-medium tracking-wide text-zinc-300 md:text-[13px]">
+        {label}
+      </span>
     </div>
   );
 }
