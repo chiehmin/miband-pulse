@@ -206,7 +206,11 @@ export function App() {
   ];
 
   return (
-    <div className="safe-x mx-auto min-h-screen max-w-6xl pt-5 md:px-6 lg:px-8">
+    <div className="safe-x safe-top mx-auto min-h-screen max-w-6xl md:px-6 lg:px-8">
+      <div
+        aria-hidden="true"
+        className="safe-status-bar pointer-events-none fixed inset-x-0 top-0 z-30 bg-zinc-950/85 backdrop-blur-md"
+      />
       {/* Header */}
       <header className="mb-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">

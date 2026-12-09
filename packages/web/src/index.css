@@ -10,6 +10,14 @@
   }
 }
 
+.safe-top {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+}
+
+.safe-status-bar {
+  height: env(safe-area-inset-top, 0px);
+}
+
 .safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
 }
