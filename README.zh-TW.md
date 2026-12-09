@@ -25,11 +25,11 @@
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/desktop-today.png" alt="桌面版今日儀表板" width="440" /><br />
-      <sub><b>今日總覽</b> · 圓環指標、生理數據、恢復拆解、睡眠結構與 TRIMP 曲線</sub>
+      <sub><b>今日總覽（深色）</b> · 圓環指標、目標活動量、恢復拆解與心率區間</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/desktop-trends.png" alt="桌面版 30 天個人基準線趨勢" width="440" /><br />
-      <sub><b>個人基準線趨勢</b> · Recovery／Strain 對照與 HRV／RHR 基準帶</sub>
+      <sub><b>個人長期趨勢（淺色）</b> · 訓練負荷平衡、恢復／負荷對照與個人基準帶</sub>
     </td>
   </tr>
 </table>
@@ -40,15 +40,15 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/today.png" alt="手機版今日儀表板" width="260" /><br />
-      <sub><b>今日總覽</b> · Recovery、Strain、Sleep 與心率區間</sub>
+      <sub><b>今日總覽（深色）</b> · Recovery、Strain、Sleep 與心率區間</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/trends.png" alt="手機版 30 天個人基準線趨勢" width="260" /><br />
-      <sub><b>個人基準線趨勢</b> · HRV ±1 SD 基準帶</sub>
+      <sub><b>個人長期趨勢（淺色）</b> · 負荷平衡與 30 天基準帶</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/settings.png" alt="手機版設定與生理參數" width="260" /><br />
-      <sub><b>設定頁</b> · 小米帳號、自動區域與生理參數</sub>
+      <sub><b>設定頁（深色）</b> · 小米帳號、自動區域與生理參數</sub>
     </td>
   </tr>
 </table>
@@ -65,7 +65,7 @@
 **MiBand Pulse** 用一個**單一容器 All-in-One 架構**直接解決這個問題：
 - 容器內建排程定時向小米雲端（`*.hlth.io.mi.com`）拉取數據，不需要額外託管網站。
 - 用透明且經過單元測試的運動生理演算法，算出專屬你的 **Recovery（恢復度）**、**Strain（心血管負荷）** 與 **Sleep Need（動態睡眠需求）**。
-- 在同一個 port (`3000`) 直接提供深色極簡 **PWA 網頁介面**，iPhone Safari 打開自己的伺服器網址「加入主畫面」即可當 App 使用——**完全免費、永不過期、健康資料 100% 留在自己手上**。
+- 在同一個 port (`3000`) 直接提供 **深／淺色雙主題 PWA 網頁介面**，iPhone Safari 打開自己的伺服器網址「加入主畫面」即可當 App 使用——**完全免費、永不過期、健康資料 100% 留在自己手上**。
 
 ---
 

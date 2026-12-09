@@ -25,11 +25,11 @@
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/desktop-today.png" alt="Desktop Today Dashboard" width="440" /><br />
-      <sub><b>Today</b> · Gauges, Vitals, Recovery Breakdown, Sleep &amp; TRIMP</sub>
+      <sub><b>Today (Dark)</b> · Gauges, Target Strain, Vitals, Recovery Breakdown &amp; HR Zones</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/desktop-trends.png" alt="Desktop 30-Day Baseline Trends" width="440" /><br />
-      <sub><b>Trends</b> · Recovery vs. Strain, ±1 SD HRV &amp; RHR Baselines</sub>
+      <sub><b>Trends (Light)</b> · Activity Load Balance, Recovery vs. Strain &amp; Baselines</sub>
     </td>
   </tr>
 </table>
@@ -40,15 +40,15 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/screenshots/today.png" alt="Mobile Today Dashboard" width="260" /><br />
-      <sub><b>Today</b> · Recovery, Strain, Sleep &amp; HR Zones</sub>
+      <sub><b>Today (Dark)</b> · Recovery, Strain, Sleep &amp; HR Zones</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/trends.png" alt="Mobile 30-Day Trends" width="260" /><br />
-      <sub><b>Trends</b> · 30-Day Personal Baselines</sub>
+      <sub><b>Trends (Light)</b> · Load Balance &amp; 30-Day Baselines</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/settings.png" alt="Mobile Settings and Profile" width="260" /><br />
-      <sub><b>Settings</b> · Mi Account, Region &amp; Profile</sub>
+      <sub><b>Settings (Dark)</b> · Mi Account, Region &amp; Profile</sub>
     </td>
   </tr>
 </table>
@@ -65,7 +65,7 @@ Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi wat
 **MiBand Pulse** skips the Apple Health middleman entirely with a **single all-in-one container**:
 - Syncs directly with Mi Fitness Cloud (`*.hlth.io.mi.com`) on a schedule inside your own server.
 - An open-source physiology engine computes transparent **Recovery**, **Strain**, and **Sleep Need** scores from your personal 30–60 day baseline.
-- Serves the built-in dark **PWA** directly on port `3000` — open your server URL on iPhone Safari and add it to your Home Screen: **free forever, never expires, and 100% private**.
+- Serves the built-in **Light & Dark Theme PWA** directly on port `3000` — open your server URL on iPhone Safari and add it to your Home Screen: **free forever, never expires, and 100% private**.
 
 ---
 
