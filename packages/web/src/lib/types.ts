@@ -146,6 +146,14 @@ export interface WorkoutSummary {
 export type CardioFitnessRating = 'superior' | 'excellent' | 'good' | 'fair' | 'poor';
 export type CardioFitnessMethod = 'running_calibrated' | 'hr_ratio' | 'insufficient';
 
+export interface Vo2NormRange {
+  normMid: number;
+  fairMin: number;
+  goodMin: number;
+  excellentMin: number;
+  superiorMin: number;
+}
+
 export interface CardioFitnessResult {
   vo2Max: number | null;
   rating: CardioFitnessRating | null;
@@ -156,6 +164,7 @@ export interface CardioFitnessResult {
   calibratedRunsCount: number;
   maxHrUsed: number;
   restingHrUsed: number | null;
+  normRange?: Vo2NormRange;
 }
 
 export interface DailyOverview {

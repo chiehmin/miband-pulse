@@ -206,6 +206,21 @@ function buildSleepStages(dateStartSec: number, durationMin: number, deepMin: nu
 }
 
 function buildDemoCardioFitness(member: DemoMemberState): CardioFitnessResult {
+  const normParams =
+    member.profile.sex === 'male'
+      ? { intercept: 54.4, slope: 0.38 }
+      : member.profile.sex === 'female'
+        ? { intercept: 45.8, slope: 0.34 }
+        : { intercept: 50.1, slope: 0.36 };
+  const normAtAge = normParams.intercept - normParams.slope * member.profile.age;
+  const normRange = {
+    normMid: round1(normAtAge),
+    fairMin: round1(normAtAge * 0.82),
+    goodMin: round1(normAtAge * 0.95),
+    excellentMin: round1(normAtAge * 1.08),
+    superiorMin: round1(normAtAge * 1.2),
+  };
+
   if (member.user.id === 'demo-alex') {
     return {
       vo2Max: 47.4,
@@ -217,6 +232,7 @@ function buildDemoCardioFitness(member: DemoMemberState): CardioFitnessResult {
       calibratedRunsCount: 3,
       maxHrUsed: 208 - Math.round(0.7 * member.profile.age),
       restingHrUsed: member.rhrMean,
+      normRange,
     };
   }
   return {
@@ -229,6 +245,7 @@ function buildDemoCardioFitness(member: DemoMemberState): CardioFitnessResult {
     calibratedRunsCount: 2,
     maxHrUsed: 208 - Math.round(0.7 * member.profile.age),
     restingHrUsed: member.rhrMean,
+    normRange,
   };
 }
 

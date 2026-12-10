@@ -284,6 +284,10 @@ describe('Physiology Analytics Engine', () => {
     expect(insufficient.method).toBe('insufficient');
     expect(insufficient.vo2Max).toBeNull();
     expect(insufficient.fitnessAge).toBeNull();
+    expect(insufficient.normRange.fairMin).toBeLessThan(insufficient.normRange.goodMin);
+    expect(insufficient.normRange.goodMin).toBeLessThan(insufficient.normRange.normMid);
+    expect(insufficient.normRange.normMid).toBeLessThan(insufficient.normRange.excellentMin);
+    expect(insufficient.normRange.excellentMin).toBeLessThan(insufficient.normRange.superiorMin);
 
     // Uth HR ratio mode (HRmax = 184, RHR = 52 -> ~54.1 -> capped/realistic superior fitness)
     const hrRatio = calculateCardioFitness({

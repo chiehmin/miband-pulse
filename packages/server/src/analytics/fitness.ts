@@ -4,6 +4,14 @@ import { estimateMaxHr } from './strain.js';
 export type CardioFitnessRating = 'superior' | 'excellent' | 'good' | 'fair' | 'poor';
 export type CardioFitnessMethod = 'running_calibrated' | 'hr_ratio' | 'insufficient';
 
+export interface Vo2NormRange {
+  normMid: number;
+  fairMin: number;
+  goodMin: number;
+  excellentMin: number;
+  superiorMin: number;
+}
+
 export interface CardioFitnessResult {
   vo2Max: number | null;
   rating: CardioFitnessRating | null;
@@ -15,6 +23,7 @@ export interface CardioFitnessResult {
   calibratedRunsCount: number;
   maxHrUsed: number;
   restingHrUsed: number | null;
+  normRange: Vo2NormRange;
 }
 
 function round1(n: number): number {
@@ -50,6 +59,23 @@ export function calculateCardioFitness(input: {
   const maxHrUsed = estimateMaxHr(actualAge, input.customMaxHr);
   const rhr = input.restingHrBaseline;
 
+  // FRIEND Registry 50th-percentile linear age-sex reference norm
+  const normParams =
+    input.sex === 'male'
+      ? { intercept: 54.4, slope: 0.38 }
+      : input.sex === 'female'
+        ? { intercept: 45.8, slope: 0.34 }
+        : { intercept: 50.1, slope: 0.36 };
+
+  const normAtAge = normParams.intercept - normParams.slope * actualAge;
+  const normRange: Vo2NormRange = {
+    normMid: round1(normAtAge),
+    fairMin: round1(normAtAge * 0.82),
+    goodMin: round1(normAtAge * 0.95),
+    excellentMin: round1(normAtAge * 1.08),
+    superiorMin: round1(normAtAge * 1.2),
+  };
+
   if (rhr == null || !Number.isFinite(rhr) || rhr < 35 || rhr >= maxHrUsed - 20) {
     return {
       vo2Max: null,
@@ -61,6 +87,7 @@ export function calculateCardioFitness(input: {
       calibratedRunsCount: 0,
       maxHrUsed,
       restingHrUsed: null,
+      normRange,
     };
   }
 
@@ -100,15 +127,6 @@ export function calculateCardioFitness(input: {
     method = 'hr_ratio';
   }
 
-  // FRIEND Registry 50th-percentile linear age-sex reference norm
-  const normParams =
-    input.sex === 'male'
-      ? { intercept: 54.4, slope: 0.38 }
-      : input.sex === 'female'
-        ? { intercept: 45.8, slope: 0.34 }
-        : { intercept: 50.1, slope: 0.36 };
-
-  const normAtAge = normParams.intercept - normParams.slope * actualAge;
   const fitnessAge = Math.round(clamp((normParams.intercept - vo2Max) / normParams.slope, 18, 80));
   const ageDelta = fitnessAge - actualAge;
   const pctVsNorm = (vo2Max - normAtAge) / Math.max(15, normAtAge);
@@ -130,5 +148,6 @@ export function calculateCardioFitness(input: {
     calibratedRunsCount: validRunVo2s.length,
     maxHrUsed,
     restingHrUsed,
+    normRange,
   };
 }

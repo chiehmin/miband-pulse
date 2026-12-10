@@ -220,45 +220,129 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                 {t.cardioFitnessCalibrating}
               </p>
             ) : (
-              <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:gap-3">
-                <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                  <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    {t.vo2MaxLabel}
-                  </div>
-                  <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-                    <span className="text-2xl font-bold leading-none text-emerald-600 dark:text-emerald-400">
-                      {fitness.vo2Max.toFixed(1)}
-                    </span>
-                    <span className="text-[11px] font-medium text-zinc-500">mL/kg/min</span>
-                  </div>
-                </div>
-                <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                  <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    {t.fitnessAgeLabel}
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
-                    <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
-                      {fitness.fitnessAge}
-                      <span className="ml-1 text-xs font-medium text-zinc-500">{t.yearsUnit}</span>
-                    </span>
-                    {fitness.ageDelta != null && (
-                      <span
-                        className={`text-[11px] font-medium ${
-                          fitness.ageDelta <= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {fitness.ageDelta < 0
-                          ? t.youngerBy.replace('{n}', String(Math.abs(fitness.ageDelta)))
-                          : fitness.ageDelta > 0
-                            ? t.olderBy.replace('{n}', String(fitness.ageDelta))
-                            : t.sameAsActualAge}
+              <>
+                <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
+                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      {t.vo2MaxLabel}
+                    </div>
+                    <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+                      <span className="text-2xl font-bold leading-none text-emerald-600 dark:text-emerald-400">
+                        {fitness.vo2Max.toFixed(1)}
                       </span>
+                      <span className="text-[11px] font-medium text-zinc-500">mL/kg/min</span>
+                    </div>
+                    {fitness.normRange && (
+                      <div className="mt-1.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                        {t.vo2NormRangeLabel}: {fitness.normRange.goodMin.toFixed(1)}–
+                        {fitness.normRange.excellentMin.toFixed(1)}
+                      </div>
                     )}
                   </div>
+                  <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
+                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                      {t.fitnessAgeLabel}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
+                      <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
+                        {fitness.fitnessAge}
+                        <span className="ml-1 text-xs font-medium text-zinc-500">
+                          {t.yearsUnit}
+                        </span>
+                      </span>
+                      {fitness.ageDelta != null && (
+                        <span
+                          className={`text-[11px] font-medium ${
+                            fitness.ageDelta <= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {fitness.ageDelta < 0
+                            ? t.youngerBy.replace('{n}', String(Math.abs(fitness.ageDelta)))
+                            : fitness.ageDelta > 0
+                              ? t.olderBy.replace('{n}', String(fitness.ageDelta))
+                              : t.sameAsActualAge}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
+
+                {fitness.normRange &&
+                  (() => {
+                    const nr = fitness.normRange;
+                    const scaleMin = Math.max(
+                      15,
+                      Math.round((nr.fairMin - (nr.goodMin - nr.fairMin)) * 10) / 10,
+                    );
+                    const scaleMax =
+                      Math.round((nr.superiorMin + (nr.superiorMin - nr.excellentMin)) * 10) / 10;
+                    const span = Math.max(1, scaleMax - scaleMin);
+                    const pct = (v: number) => Math.max(0, Math.min(100, ((v - scaleMin) / span) * 100));
+                    const markerPct = Math.max(2, Math.min(98, pct(fitness.vo2Max!)));
+                    const segs = [
+                      { from: scaleMin, to: nr.fairMin, cls: 'bg-rose-500/75' },
+                      { from: nr.fairMin, to: nr.goodMin, cls: 'bg-amber-400/80' },
+                      { from: nr.goodMin, to: nr.excellentMin, cls: 'bg-cyan-500/80' },
+                      { from: nr.excellentMin, to: nr.superiorMin, cls: 'bg-emerald-500/85' },
+                      { from: nr.superiorMin, to: scaleMax, cls: 'bg-emerald-400' },
+                    ];
+                    const ticks = [nr.fairMin, nr.goodMin, nr.excellentMin, nr.superiorMin];
+
+                    return (
+                      <div className="mt-3.5">
+                        <div className="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                          <span>
+                            {t.vo2ScaleCaption.replace('{age}', String(fitness.actualAge))}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="flex items-center gap-1">
+                              <span className="h-1.5 w-1.5 rounded-full bg-rose-500/75" />
+                              {t.ratingPoor}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <span className="h-1.5 w-1.5 rounded-full bg-cyan-500/80" />
+                              {t.ratingGood}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                              {t.ratingSuperior}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="relative mt-2 h-2 w-full">
+                          <div className="flex h-full w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                            {segs.map((s, idx) => (
+                              <div
+                                key={idx}
+                                className={s.cls}
+                                style={{ width: `${((s.to - s.from) / span) * 100}%` }}
+                              />
+                            ))}
+                          </div>
+                          <div
+                            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-zinc-900 shadow dark:border-zinc-950 dark:bg-white"
+                            style={{ left: `${markerPct}%` }}
+                          />
+                        </div>
+
+                        <div className="relative mt-1.5 h-3.5 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                          {ticks.map((v) => (
+                            <span
+                              key={v}
+                              className="absolute -translate-x-1/2"
+                              style={{ left: `${pct(v)}%` }}
+                            >
+                              {v.toFixed(1)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+              </>
             )}
           </div>
         )}

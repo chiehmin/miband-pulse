@@ -218,6 +218,8 @@ export const copy = {
     sportYoga: '瑜珈',
     sportElliptical: '滑步機',
     sportRowing: '划船機',
+    vo2NormRangeLabel: '同齡良好參考',
+    vo2ScaleCaption: '{age} 歲同齡分級參考',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -443,6 +445,8 @@ export const copy = {
     sportYoga: 'Yoga',
     sportElliptical: 'Elliptical',
     sportRowing: 'Rowing',
+    vo2NormRangeLabel: 'Age norm (Good)',
+    vo2ScaleCaption: 'Age {age} reference scale',
   },
 } as const;
 
