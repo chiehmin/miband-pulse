@@ -172,6 +172,7 @@ export const copy = {
     deleteMemberConfirm: '確定要刪除此成員及其所有健康與手環同步紀錄嗎？此動作無法復原。',
     memberAddedMsg: '已新增成員帳號',
     memberUpdatedMsg: '已更新成員資料',
+    changePasswordToggle: '同時修改登入密碼',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -351,6 +352,7 @@ export const copy = {
     deleteMemberConfirm: 'Delete this member and all of their synced health data? This cannot be undone.',
     memberAddedMsg: 'Member account created',
     memberUpdatedMsg: 'Member updated',
+    changePasswordToggle: 'Also change password',
   },
 } as const;
 

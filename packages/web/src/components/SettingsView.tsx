@@ -88,6 +88,7 @@ export function SettingsView({
   const [showPersonalToken, setShowPersonalToken] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
   const [editingAccount, setEditingAccount] = useState(false);
+  const [changePassword, setChangePassword] = useState(false);
   const [accDisplayName, setAccDisplayName] = useState(currentUser?.displayName ?? '');
   const [accUsername, setAccUsername] = useState(currentUser?.username ?? '');
   const [accCurrentPass, setAccCurrentPass] = useState('');
@@ -273,13 +274,14 @@ export function SettingsView({
       const res = await api.updateAccount({
         displayName: accDisplayName,
         username: accUsername,
-        ...(accNewPass
+        ...(changePassword && accNewPass
           ? { currentPassword: accCurrentPass, newPassword: accNewPass }
           : {}),
       });
       setAccountUser(res.user);
       setAccCurrentPass('');
       setAccNewPass('');
+      setChangePassword(false);
       setEditingAccount(false);
       setAccountMessage(t.saved);
       onUserUpdated(res.user);
@@ -443,6 +445,9 @@ export function SettingsView({
                 type="button"
                 onClick={() => {
                   setEditingAccount((v) => !v);
+                  setChangePassword(false);
+                  setAccCurrentPass('');
+                  setAccNewPass('');
                   setAccountError(null);
                   setAccountMessage(null);
                 }}
@@ -475,7 +480,7 @@ export function SettingsView({
                       type="text"
                       value={accDisplayName}
                       onChange={(e) => setAccDisplayName(e.target.value)}
-                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                     />
                   </div>
                   <div>
@@ -488,35 +493,58 @@ export function SettingsView({
                       autoCapitalize="none"
                       autoCorrect="off"
                       onChange={(e) => setAccUsername(e.target.value)}
-                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                     />
                   </div>
                 </div>
-                {authRequired && accNewPass.length > 0 && (
-                  <div>
-                    <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
-                      {t.currentPasswordLabel}
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={accCurrentPass}
-                      onChange={(e) => setAccCurrentPass(e.target.value)}
-                      className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
-                    />
+
+                <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-xs text-zinc-600 dark:text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={changePassword}
+                    onChange={(e) => {
+                      setChangePassword(e.target.checked);
+                      if (!e.target.checked) {
+                        setAccCurrentPass('');
+                        setAccNewPass('');
+                      }
+                    }}
+                    className="h-3.5 w-3.5 rounded border-zinc-300 accent-emerald-600 dark:border-white/20 dark:accent-emerald-400"
+                  />
+                  <span>{t.changePasswordToggle}</span>
+                </label>
+
+                {changePassword && (
+                  <div className="space-y-2.5">
+                    {authRequired && (
+                      <div>
+                        <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                          {t.currentPasswordLabel}
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          value={accCurrentPass}
+                          onChange={(e) => setAccCurrentPass(e.target.value)}
+                          className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                        {t.newPasswordLabel}
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={4}
+                        value={accNewPass}
+                        onChange={(e) => setAccNewPass(e.target.value)}
+                        className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                      />
+                    </div>
                   </div>
                 )}
-                <div>
-                  <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
-                    {t.newPasswordLabel}
-                  </label>
-                  <input
-                    type="password"
-                    value={accNewPass}
-                    onChange={(e) => setAccNewPass(e.target.value)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"
-                  />
-                </div>
                 <button
                   type="submit"
                   disabled={accountBusy}
