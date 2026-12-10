@@ -12,7 +12,21 @@
 
 這個 `.ipa` 不使用任何付費 Apple Developer 專屬權限（不需要 Push、iCloud 或 App Groups），因此可以直接用**免費 Apple ID** 搭配常見側載工具重新簽章安裝到 iPhone 上，零伺服器即可運作。
 
-### 步驟一：下載最新版 `.ipa`
+### 方法 A（最推薦）：加入 SideStore / AltStore 官方軟體源（自動更新）
+
+直接訂閱我們的官方軟體源，以後不需要手動下載 `.ipa`——每次釋出新版時，SideStore / AltStore 會自動顯示更新通知、一鍵升級且完整保留本機資料：
+
+- 👉 **在 iPhone Safari 開啟 [官網一鍵加入按鈕](https://cmwang.dev/miband-pulse/#sidestore-source)**，點 **「一鍵加入 SideStore」** 或 **「加入 AltStore」**
+- 或手動複製下方軟體源網址，到 **SideStore / AltStore → Sources → `+`** 貼上加入：
+  ```text
+  https://cmwang.dev/miband-pulse/altstore-source.json
+  ```
+
+---
+
+### 方法 B：手動下載 `.ipa` 安裝
+
+#### 步驟一：下載最新版 `.ipa`
 
 前往 [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest)，下載最新的 `miband-pulse-x.y.z-ios-unsigned.ipa`。
 
@@ -71,7 +85,21 @@ Every MiBand Pulse release on [GitHub Releases](https://github.com/chiehmin/miba
 
 Because MiBand Pulse requires **no paid-only entitlements** (no Push Notifications, iCloud, or App Groups), you can re-sign and sideload it onto any iPhone using a **free Apple ID** — zero home server required.
 
-### Step 1: Download the Latest `.ipa`
+### Method A (Recommended): Add the SideStore / AltStore Source (Auto Updates)
+
+Subscribe to our official source once and skip manual `.ipa` downloads — SideStore / AltStore will automatically show future updates in-app while preserving your local SQLite data and login:
+
+- 👉 **Open the [one-tap Add to SideStore / AltStore buttons](https://cmwang.dev/miband-pulse/#sidestore-source)** in iPhone Safari
+- Or copy the source URL below and paste it in **SideStore / AltStore → Sources → `+`**:
+  ```text
+  https://cmwang.dev/miband-pulse/altstore-source.json
+  ```
+
+---
+
+### Method B: Manual `.ipa` Download & Sideload
+
+#### Step 1: Download the Latest `.ipa`
 
 Open [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest) and download `miband-pulse-x.y.z-ios-unsigned.ipa`.
 

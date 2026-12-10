@@ -1,10 +1,12 @@
 // Assembles the GitHub Pages site:
-//   _site/            ← landing page (site/) + shared icons + README screenshots
-//   _site/demo/       ← demo build of the real PWA (packages/web/dist, VITE_DEMO_MODE=true)
+//   _site/                      ← landing page (site/) + shared icons + README screenshots
+//   _site/altstore-source.json  ← live SideStore / AltStore source feed from GitHub Releases
+//   _site/demo/                 ← demo build of the real PWA (packages/web/dist, VITE_DEMO_MODE=true)
 // Run `npm run build:pages` (builds the demo first) and preview with `npx serve _site`.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateAltStoreSourceFile } from './generate-altstore-source.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, '_site');
@@ -24,6 +26,8 @@ for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.p
 }
 cpSync(join(root, 'docs/screenshots'), join(out, 'screenshots'), { recursive: true });
 cpSync(demoDist, join(out, 'demo'), { recursive: true });
+
+await generateAltStoreSourceFile(join(out, 'altstore-source.json'));
 
 // Unknown paths: send /demo/* deep links to the demo, everything else to the landing page.
 writeFileSync(

@@ -201,7 +201,8 @@ Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**.
     npm run cap:sync:android -w @miband-pulse/mobile
     cd packages/mobile/android && ./gradlew assembleRelease
     ```
-- **iOS (`.ipa`) — Pre-built Unsigned IPA for Sideloading:**
+- **iOS (`.ipa`) — Pre-built Unsigned IPA + SideStore / AltStore Source:**
+  - ✨ **[One-Tap Add to SideStore / AltStore](https://cmwang.dev/miband-pulse/#sidestore-source)** (auto-updates via `https://cmwang.dev/miband-pulse/altstore-source.json`)
   - 👉 **[Download Latest Unsigned iOS IPA (GitHub Releases)](https://github.com/chiehmin/miband-pulse/releases/latest)** (`miband-pulse-x.y.z-ios-unsigned.ipa`)
   - 📖 **[Full iOS Sideloading Guide (SideStore / AltStore / Sideloadly / LiveContainer / TrollStore)](docs/ios-sideload.md#english-guide)**
   - Requires **no paid Apple Developer account or special entitlements** — install with a free Apple ID via **SideStore** (recommended for PC-free Wi-Fi auto-refresh), **AltStore**, or **Sideloadly**. Re-signing future `.ipa` updates with the same tool and Apple ID keeps your local SQLite history and Keychain login intact.

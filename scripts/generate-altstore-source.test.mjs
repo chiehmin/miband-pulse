@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildAltStoreSource,
+  BUNDLE_ID,
+  normalizeIosVersion,
+  sanitizeReleaseNotes,
+  SOURCE_URL,
+} from './generate-altstore-source.mjs';
+
+describe('AltStore / SideStore source manifest generator', () => {
+  it('normalizes semver tags to iOS CFBundleShortVersionString format', () => {
+    expect(normalizeIosVersion('v0.1.3')).toBe('0.1.3');
+    expect(normalizeIosVersion('0.2.0-rc.1')).toBe('0.2.0');
+    expect(normalizeIosVersion('not-a-version')).toBeNull();
+  });
+
+  it('builds a spec-compliant AltStore/SideStore manifest from GitHub releases with IPA assets', () => {
+    const manifest = buildAltStoreSource([
+      {
+        tag_name: 'v0.1.2',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-10T14:00:00Z',
+        html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.2',
+        body: 'APK only release',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.2-android.apk',
+            size: 25_000_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.2/miband-pulse-0.1.2-android.apk',
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.1.3',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-10T15:30:00Z',
+        html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.3',
+        body: '## Highlights\n- **iOS IPA** sideloading support\n- Fixed automatic region discovery (`sg`)',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.3-android.apk',
+            size: 25_500_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-android.apk',
+          },
+          {
+            name: 'miband-pulse-0.1.3-ios-unsigned.ipa',
+            size: 9_876_543,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-ios-unsigned.ipa',
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.1.4',
+        draft: true,
+        prerelease: false,
+        published_at: '2026-12-11T00:00:00Z',
+        body: 'Draft should be ignored',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.4-ios-unsigned.ipa',
+            size: 10_000_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.4/miband-pulse-0.1.4-ios-unsigned.ipa',
+          },
+        ],
+      },
+    ]);
+
+    expect(manifest.name).toBe('MiBand Pulse');
+    expect(manifest.sourceURL).toBe(SOURCE_URL);
+    expect(manifest.featuredApps).toEqual([BUNDLE_ID]);
+    expect(manifest.apps).toHaveLength(1);
+
+    const app = manifest.apps[0];
+    expect(app.bundleIdentifier).toBe(BUNDLE_ID);
+    expect(app.category).toBe('lifestyle');
+    expect(app.appPermissions).toEqual({ entitlements: [], privacy: {} });
+    expect(app.versions).toHaveLength(1);
+    expect(app.versions[0]).toMatchObject({
+      version: '0.1.3',
+      date: '2026-12-10T15:30:00Z',
+      downloadURL:
+        'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-ios-unsigned.ipa',
+      size: 9_876_543,
+      minOSVersion: '15.0',
+    });
+    // buildVersion must be omitted so CI run-number CFBundleVersion never causes mismatches
+    expect('buildVersion' in app.versions[0]).toBe(false);
+    // Top-level legacy fields mirror latest version
+    expect(app.version).toBe('0.1.3');
+    expect(app.downloadURL).toBe(app.versions[0].downloadURL);
+    expect(app.size).toBe(9_876_543);
+    expect(manifest.news).toHaveLength(1);
+    expect(manifest.news[0].appID).toBe(BUNDLE_ID);
+  });
+
+  it('emits a valid empty-versions manifest before any IPA release is published', () => {
+    const manifest = buildAltStoreSource([]);
+    expect(manifest.apps).toHaveLength(1);
+    expect(manifest.apps[0].versions).toEqual([]);
+    expect(manifest.news).toEqual([]);
+  });
+
+  it('strips markdown formatting cleanly for release notes', () => {
+    const notes = sanitizeReleaseNotes(
+      '### What’s Changed\n- **Fixed** [bug](https://example.com) in `auth.ts`',
+      '0.1.3',
+    );
+    expect(notes).toBe('What’s Changed\n- Fixed bug in auth.ts');
+  });
+});

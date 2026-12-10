@@ -201,7 +201,8 @@ flowchart LR
     npm run cap:sync:android -w @miband-pulse/mobile
     cd packages/mobile/android && ./gradlew assembleRelease
     ```
-- **iOS（`.ipa`）— 預先編譯的未簽章 IPA（支援 Sideload 側載）：**
+- **iOS（`.ipa`）— 預先編譯的未簽章 IPA ＋ SideStore / AltStore 官方軟體源：**
+  - ✨ **[一鍵加入 SideStore / AltStore 軟體源](https://cmwang.dev/miband-pulse/#sidestore-source)**（自動接收更新：`https://cmwang.dev/miband-pulse/altstore-source.json`）
   - 👉 **[前往 GitHub Releases 下載最新未簽章 iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest)**（`miband-pulse-x.y.z-ios-unsigned.ipa`）
   - 📖 **[完整 iOS Sideload 安裝指南（SideStore / AltStore / Sideloadly / LiveContainer / TrollStore）](docs/ios-sideload.md#繁體中文指南)**
   - 不使用任何付費 Apple Developer 專屬權限，直接以免費 Apple ID 透過 **SideStore**（推薦，可在手機上透過 Wi-Fi 自動續簽免接電腦）、**AltStore** 或 **Sideloadly** 重新簽章即可安裝；未來新版以同一工具與同一個 Apple ID 覆蓋安裝不會遺失本機資料與登入狀態。

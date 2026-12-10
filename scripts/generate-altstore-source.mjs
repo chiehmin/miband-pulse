@@ -1,0 +1,266 @@
+// Generates an AltStore / SideStore-compatible source manifest (`altstore-source.json`)
+// from published GitHub Releases containing unsigned ARM64 `.ipa` assets.
+//
+// Usage:
+//   node scripts/generate-altstore-source.mjs [outputPath]
+//
+// Environment variables:
+//   GITHUB_TOKEN / GH_TOKEN  Optional token for authenticated GitHub API requests in CI
+//   ALTSTORE_REPO            Override repository (default: chiehmin/miband-pulse)
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const DEFAULT_REPO = 'chiehmin/miband-pulse';
+export const SITE_BASE_URL = 'https://cmwang.dev/miband-pulse';
+export const SOURCE_URL = `${SITE_BASE_URL}/altstore-source.json`;
+export const BUNDLE_ID = 'dev.cmwang.mibandpulse';
+export const MIN_OS_VERSION = '15.0';
+
+/**
+ * Strips leading `v` and any prerelease suffix so the version matches iOS
+ * `CFBundleShortVersionString` (`MARKETING_VERSION`).
+ */
+export function normalizeIosVersion(tagOrVersion) {
+  const raw = String(tagOrVersion ?? '').trim().replace(/^v/i, '');
+  const match = raw.match(/^(\d+\.\d+\.\d+)/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Converts GitHub Release markdown notes into clean plain text suitable for
+ * AltStore / SideStore release notes cards.
+ */
+export function sanitizeReleaseNotes(markdown, fallbackVersion) {
+  const raw = String(markdown ?? '').trim();
+  if (!raw) {
+    return `MiBand Pulse v${fallbackVersion} release.`;
+  }
+  const cleaned = raw
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // strip images/badges
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1') // unwrap markdown links
+    .replace(/^#{1,6}\s+/gm, '') // strip heading hashes
+    .replace(/\*\*([^*]+)\*\*/g, '$1') // unwrap bold
+    .replace(/`([^`]+)`/g, '$1') // unwrap inline code
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (!cleaned) {
+    return `MiBand Pulse v${fallbackVersion} release.`;
+  }
+  return cleaned.length > 1800 ? `${cleaned.slice(0, 1797).trimEnd()}...` : cleaned;
+}
+
+/**
+ * Picks the `.ipa` asset from a GitHub Release's asset list.
+ */
+export function findIpaAsset(assets) {
+  if (!Array.isArray(assets)) return null;
+  return (
+    assets.find(
+      (a) =>
+        a &&
+        typeof a.name === 'string' &&
+        a.name.toLowerCase().endsWith('.ipa') &&
+        typeof a.browser_download_url === 'string' &&
+        a.browser_download_url.startsWith('https://github.com/'),
+    ) ?? null
+  );
+}
+
+/**
+ * Builds the AltStore / SideStore source JSON object from an array of GitHub Release
+ * payloads (as returned by `GET /repos/:owner/:repo/releases`).
+ *
+ * Intentionally omits `buildVersion` inside `versions[]` so AltStore/SideStore
+ * compares `version` (`CFBundleShortVersionString`) directly without failing on
+ * CI run-number `CFBundleVersion` differences.
+ */
+export function buildAltStoreSource(releases) {
+  const validReleases = (Array.isArray(releases) ? releases : [])
+    .filter((rel) => rel && !rel.draft)
+    .map((rel) => {
+      const ipa = findIpaAsset(rel.assets);
+      const version = normalizeIosVersion(rel.tag_name || rel.name);
+      if (!ipa || !version) return null;
+      const date = rel.published_at || rel.created_at || new Date().toISOString();
+      return {
+        prerelease: Boolean(rel.prerelease),
+        version,
+        date,
+        localizedDescription: sanitizeReleaseNotes(rel.body, version),
+        downloadURL: ipa.browser_download_url,
+        size: Number(ipa.size) || 0,
+        minOSVersion: MIN_OS_VERSION,
+        releaseUrl:
+          typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/')
+            ? rel.html_url
+            : `https://github.com/${DEFAULT_REPO}/releases/tag/${rel.tag_name}`,
+      };
+    })
+    .filter(Boolean);
+
+  // Prefer stable releases when available; fall back to prereleases only if no stable IPA exists yet.
+  const stable = validReleases.filter((r) => !r.prerelease);
+  const chosen = stable.length > 0 ? stable : validReleases;
+
+  // Deduplicate by version (keep newest published entry) and sort newest-first.
+  chosen.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  const seenVersions = new Set();
+  const versions = [];
+  for (const item of chosen) {
+    if (seenVersions.has(item.version)) continue;
+    seenVersions.add(item.version);
+    versions.push({
+      version: item.version,
+      date: item.date,
+      localizedDescription: item.localizedDescription,
+      downloadURL: item.downloadURL,
+      size: item.size,
+      minOSVersion: item.minOSVersion,
+    });
+  }
+
+  const latest = versions[0] ?? null;
+
+  const appEntry = {
+    name: 'MiBand Pulse',
+    bundleIdentifier: BUNDLE_ID,
+    developerName: 'Chieh-Min Wang',
+    subtitle: 'HRV Recovery, Strain, Sleep & VO₂ max for Xiaomi Mi Bands',
+    localizedDescription:
+      'Unlock the full physiology potential of your Xiaomi Mi Band — with zero home server and zero subscriptions.\n\n' +
+      'MiBand Pulse connects directly to Xiaomi Mi Fitness Cloud from your iPhone, stores 60 days of history in on-device SQLite (credentials encrypted in iOS Keychain), and computes transparent, unit-tested sports-science metrics:\n' +
+      '• Recovery Score (0–100%) from overnight ln(HRV), Resting HR & Sleep vs. your 30–60 day personal baseline\n' +
+      '• Cardiovascular Strain (0–100% & 0–21) via Banister exponential TRIMP + daily target zone\n' +
+      '• Dynamic Sleep Need & Sleep Score (Deep, REM, Light, Awake, Efficiency)\n' +
+      '• Estimated VO₂ max, Fitness Age (FRIEND norms) & Weekly Load Balance (ACWR)\n' +
+      '• Workout logs with HR zones & SpO₂, plus Flex-HR / Keytel daily calorie burn\n\n' +
+      '100% open source (CC BY-NC-SA 4.0) with no paid Apple Developer entitlements required.',
+    iconURL: `${SITE_BASE_URL}/icon-512.png`,
+    tintColor: '#10b981',
+    category: 'lifestyle',
+    screenshotURLs: [
+      `${SITE_BASE_URL}/screenshots/today.png`,
+      `${SITE_BASE_URL}/screenshots/trends.png`,
+      `${SITE_BASE_URL}/screenshots/settings.png`,
+    ],
+    screenshots: {
+      iphone: [
+        {
+          imageURL: `${SITE_BASE_URL}/screenshots/today.png`,
+          width: 828,
+          height: 1720,
+        },
+        {
+          imageURL: `${SITE_BASE_URL}/screenshots/trends.png`,
+          width: 828,
+          height: 1720,
+        },
+        {
+          imageURL: `${SITE_BASE_URL}/screenshots/settings.png`,
+          width: 828,
+          height: 1720,
+        },
+      ],
+    },
+    ...(latest
+      ? {
+          version: latest.version,
+          versionDate: latest.date,
+          versionDescription: latest.localizedDescription,
+          downloadURL: latest.downloadURL,
+          size: latest.size,
+        }
+      : {}),
+    versions,
+    appPermissions: {
+      entitlements: [],
+      privacy: {},
+    },
+  };
+
+  const news = latest
+    ? [
+        {
+          title: `MiBand Pulse v${latest.version} is out`,
+          identifier: `miband-pulse-release-${latest.version}`,
+          caption: 'Tap to install or update directly in SideStore / AltStore.',
+          date: latest.date,
+          tintColor: '#10b981',
+          imageURL: `${SITE_BASE_URL}/og-image.png`,
+          notify: true,
+          appID: BUNDLE_ID,
+          url: chosen[0]?.releaseUrl ?? `https://github.com/${DEFAULT_REPO}/releases/latest`,
+        },
+      ]
+    : [];
+
+  return {
+    name: 'MiBand Pulse',
+    identifier: `${BUNDLE_ID}.source`,
+    sourceURL: SOURCE_URL,
+    subtitle: 'Open-source HRV Recovery, Strain & Sleep analytics for Xiaomi Mi Bands',
+    description:
+      'Official SideStore & AltStore source for MiBand Pulse. Subscribe once to install and receive automatic updates for the standalone zero-server iOS app.',
+    iconURL: `${SITE_BASE_URL}/icon-512.png`,
+    headerURL: `${SITE_BASE_URL}/og-image.png`,
+    website: `${SITE_BASE_URL}/`,
+    tintColor: '#10b981',
+    featuredApps: [BUNDLE_ID],
+    apps: [appEntry],
+    news,
+  };
+}
+
+/**
+ * Fetches releases from GitHub REST API and writes `altstore-source.json`.
+ */
+export async function generateAltStoreSourceFile(outputPath, options = {}) {
+  const repo = options.repo || process.env.ALTSTORE_REPO || DEFAULT_REPO;
+  const token = options.token || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+
+  let releases = [];
+  try {
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'MiBand-Pulse-AltStore-Generator',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const res = await fetchImpl(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
+      headers,
+    });
+    if (!res.ok) {
+      throw new Error(`GitHub Releases API returned HTTP ${res.status}`);
+    }
+    releases = await res.json();
+  } catch (err) {
+    console.warn(
+      `[altstore-source] Warning: could not fetch GitHub Releases (${err instanceof Error ? err.message : String(err)}); emitting manifest with empty versions.`,
+    );
+  }
+
+  const manifest = buildAltStoreSource(releases);
+  mkdirSync(dirname(outputPath), { recursive: true });
+  writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+  const count = manifest.apps[0]?.versions?.length ?? 0;
+  const latestVer = manifest.apps[0]?.versions?.[0]?.version ?? 'none yet';
+  console.log(
+    `Generated ${outputPath} (${count} iOS IPA version(s), latest: ${latestVer}).`,
+  );
+  return manifest;
+}
+
+const isCliEntry =
+  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+
+if (isCliEntry) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const outArg = process.argv[2] ? resolve(process.argv[2]) : join(root, '_site/altstore-source.json');
+  await generateAltStoreSourceFile(outArg);
+}

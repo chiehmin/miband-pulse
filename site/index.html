@@ -733,6 +733,64 @@
         flex-wrap: wrap;
         align-items: center;
       }
+      .source-strip {
+        margin-top: 14px;
+        border-radius: 18px;
+        padding: 18px 22px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .source-strip .source-meta {
+        min-width: 0;
+        flex: 1 1 320px;
+      }
+      .source-strip .source-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .source-strip .source-url-row {
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: var(--code-bg);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        max-width: 100%;
+        min-width: 0;
+      }
+      .source-strip .source-url-row code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-size: 12px;
+        color: #86efac;
+      }
+      .source-strip .source-btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .btn-sm {
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 11px;
+        font-size: 13.5px;
+      }
       .mode-heading {
         margin-top: 36px;
         display: flex;
@@ -1240,6 +1298,35 @@
               data-umami-event="open-ios-sideload-guide"
             >
               <span lang="zh">iOS Sideload 安裝指南</span><span lang="en">iOS Sideload guide</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="source-strip reveal" id="sidestore-source">
+          <div class="source-meta">
+            <div class="source-title">
+              <span lang="zh">🍎 SideStore / AltStore 一鍵軟體源（自動推送 iOS 新版更新）</span>
+              <span lang="en">🍎 SideStore / AltStore Source (One-Tap Install &amp; Auto Updates)</span>
+            </div>
+            <div class="source-url-row">
+              <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
+              <button class="copy" data-copy="altstore-url" data-umami-event="copy-altstore-source">Copy</button>
+            </div>
+          </div>
+          <div class="source-btns">
+            <a
+              class="btn btn-primary btn-sm"
+              href="sidestore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
+              data-umami-event="add-sidestore-source"
+            >
+              <span lang="zh">一鍵加入 SideStore</span><span lang="en">Add to SideStore</span>
+            </a>
+            <a
+              class="btn btn-ghost btn-sm"
+              href="altstore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
+              data-umami-event="add-altstore-source"
+            >
+              <span lang="zh">加入 AltStore</span><span lang="en">Add to AltStore</span>
             </a>
           </div>
         </div>
