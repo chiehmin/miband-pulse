@@ -13,9 +13,17 @@ import { copy, formatMinutes, Lang } from '../lib/i18n';
 import { DailyOverview, RecoveryResult, TargetAdviceCode } from '../lib/types';
 import { HeartRateLineChart } from './Charts';
 import { DatePickerPopover } from './DatePickerPopover';
+import { DateSwipeContainer } from './DateSwipeContainer';
 import { GaugeRing } from './GaugeRing';
 import { InfoTip } from './InfoTip';
 import { WorkoutsCard } from './WorkoutsCard';
+
+function shiftIsoDate(isoDate: string, delta: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().slice(0, 10);
+}
 
 interface TodayViewProps {
   lang: Lang;
@@ -49,6 +57,16 @@ export function TodayView({
   onGoSettings,
 }: TodayViewProps) {
   const t = copy[lang];
+  const activeDate = selectedDate || data?.date || todayDate;
+  const prevDate = activeDate ? shiftIsoDate(activeDate, -1) : '';
+  const nextDate = activeDate ? shiftIsoDate(activeDate, 1) : '';
+  const prevSwipeLabel = prevDate ? prevDate.slice(5) : t.swipePrevDay;
+  const nextSwipeLabel =
+    nextDate && todayDate && nextDate === todayDate
+      ? t.today
+      : nextDate
+        ? nextDate.slice(5)
+        : t.swipeNextDay;
 
   const recoveryColor =
     data?.recovery.zone === 'green'
@@ -164,6 +182,16 @@ export function TodayView({
         </div>
       )}
 
+      <DateSwipeContainer
+        dateKey={activeDate}
+        canGoNext={!isToday}
+        prevLabel={prevSwipeLabel}
+        nextLabel={nextSwipeLabel}
+        atLatestLabel={t.alreadyLatestDay}
+        onPrevDay={() => onShiftDate(-1)}
+        onNextDay={() => onShiftDate(1)}
+      >
+        <div className="space-y-4">
       {/* Hero Row: Signature Gauges + 2x2 / 4-across Vitals */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/90 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-zinc-900/75 dark:shadow-lg md:p-6 lg:col-span-7">
@@ -692,6 +720,8 @@ export function TodayView({
       {(data?.workouts?.length ?? 0) > 0 && (
         <WorkoutsCard lang={lang} workouts={data?.workouts ?? []} compact />
       )}
+        </div>
+      </DateSwipeContainer>
     </div>
   );
 }

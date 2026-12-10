@@ -335,6 +335,12 @@ npm run build:mobile # 編譯 core 與 Capacitor 手機版前端資源
 npm run cap:sync     # 編譯手機版並同步至 Android / iOS 原生專案
 ```
 
+## 支持專案
+
+MiBand Pulse 完全免費開源、無廣告。如果你喜歡這個專案，歡迎請作者喝杯咖啡支持持續開發與維護：
+
+- ☕ **[透過 PayPal 請我喝杯咖啡](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)** *（建議金額：S \$3 · M \$5 · L \$10 · XL \$20 USD，可自由輸入）*
+
 ## 致謝
 
 小米 Passport 加密協議（`SkippedRC4`、`MiCloudSigner`、STS `clientSign` 與 Mi Fitness 欄位解析規格）參考了開源專案 [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync)。

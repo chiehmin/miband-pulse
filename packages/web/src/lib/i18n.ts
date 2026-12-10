@@ -276,6 +276,14 @@ export const copy = {
     releaseToRefresh: '放開立即同步',
     refreshingData: '正在同步手環資料...',
     lastSyncLabel: '上次同步',
+    swipePrevDay: '前一天',
+    swipeNextDay: '後一天',
+    alreadyLatestDay: '已是今天',
+    supportTitle: '請作者喝杯咖啡',
+    supportDesc:
+      'MiBand Pulse 完全免費開源、無廣告。如果你喜歡這個專案，歡迎自願請我喝杯咖啡支持持續開發與維護。',
+    supportTiers: '建議金額：S $3 · M $5 · L $10 · XL $20（USD，自由輸入）',
+    supportBtn: '透過 PayPal 贊助',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -559,6 +567,14 @@ export const copy = {
     releaseToRefresh: 'Release to sync',
     refreshingData: 'Syncing Mi Band data...',
     lastSyncLabel: 'Last sync',
+    swipePrevDay: 'Previous day',
+    swipeNextDay: 'Next day',
+    alreadyLatestDay: 'Latest day',
+    supportTitle: 'Buy Me a Coffee',
+    supportDesc:
+      'MiBand Pulse is 100% free, open-source, and ad-free. If it helps your training or sleep tracking, feel free to support ongoing maintenance.',
+    supportTiers: 'Suggested: S $3 · M $5 · L $10 · XL $20 (USD, pick any amount)',
+    supportBtn: 'Support via PayPal',
   },
 } as const;
 

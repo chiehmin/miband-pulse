@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Coffee,
   Copy,
   ExternalLink,
   Eye,
@@ -27,7 +28,7 @@ import {
   UserProfileSettings,
   UserRole,
 } from '../lib/types';
-import { AppFooter } from './AppFooter';
+import { AppFooter, DONATE_URL, SHOW_DONATE } from './AppFooter';
 
 interface SettingsViewProps {
   lang: Lang;
@@ -1405,6 +1406,33 @@ export function SettingsView({
           </form>
         )}
       </div>
+
+      {SHOW_DONATE && (
+        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/[0.06] via-white to-white p-4 shadow-xs dark:border-amber-400/20 dark:from-amber-400/[0.07] dark:via-zinc-900/75 dark:to-zinc-900/70 dark:shadow-none md:col-span-2 md:flex md:items-center md:justify-between md:gap-5 md:p-5">
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-100">
+              <Coffee className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              {t.supportTitle}
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t.supportDesc}
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-amber-700/90 dark:text-amber-300/85">
+              {t.supportTiers}
+            </p>
+          </div>
+          <a
+            href={DONATE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-800 transition active:scale-[0.99] hover:bg-amber-500/25 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25 md:mt-0"
+          >
+            <Coffee className="h-3.5 w-3.5" />
+            <span>{t.supportBtn}</span>
+            <ExternalLink className="h-3 w-3 opacity-75" />
+          </a>
+        </div>
+      )}
 
       <AppFooter className="pt-2 md:col-span-2" />
     </div>
