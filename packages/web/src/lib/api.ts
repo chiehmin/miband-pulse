@@ -1,3 +1,4 @@
+import { IS_DEMO_MODE, demoApiRequest, demoLoginToServer, demoPingServer } from './demoData';
 import {
   AccountInfoResponse,
   AuthUser,
@@ -28,6 +29,9 @@ export interface PingResult {
 }
 
 export async function pingServer(token = ''): Promise<PingResult> {
+  if (IS_DEMO_MODE) {
+    return demoPingServer();
+  }
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -47,6 +51,9 @@ export async function loginToServer(credentials: {
   password?: string;
   token?: string;
 }): Promise<{ token: string; expiresAt: number | null; user: AuthUser | null }> {
+  if (IS_DEMO_MODE) {
+    return demoLoginToServer();
+  }
   const res = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -77,6 +84,9 @@ export class PulseApiClient {
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    if (IS_DEMO_MODE) {
+      return demoApiRequest<T>(path, init);
+    }
     const headers = new Headers(init.headers);
     if (!headers.has('Content-Type') && init.body) {
       headers.set('Content-Type', 'application/json');

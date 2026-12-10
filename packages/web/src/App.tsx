@@ -10,6 +10,7 @@ import {
   User,
 } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
+import { IS_DEMO_MODE } from './lib/demoData';
 import {
   clearSession,
   loadSavedLang,
@@ -345,14 +346,19 @@ export function App() {
         className="safe-status-bar pointer-events-none fixed inset-x-0 top-0 z-30 bg-zinc-100/85 backdrop-blur-md dark:bg-zinc-950/85"
       />
       {/* Header */}
-      <header className="mb-5 flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
-        <div className="flex items-center gap-2.5 justify-self-start">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30">
+      <header className="mb-5 flex items-center justify-between gap-2 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <div className="flex min-w-0 items-center gap-2 justify-self-start">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30">
             <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 md:text-lg">
+          <span className="whitespace-nowrap text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 md:text-lg">
             {t.appName}
           </span>
+          {IS_DEMO_MODE && (
+            <span className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300">
+              Demo
+            </span>
+          )}
         </div>
 
         {/* Tablet & Desktop segmented navigation (strictly centered) */}
@@ -451,7 +457,7 @@ export function App() {
         </div>
       </header>
 
-      <InstallBanner lang={lang} />
+      {!IS_DEMO_MODE && <InstallBanner lang={lang} />}
 
       {/* Main Content */}
       <main className="pb-24 md:pb-10">

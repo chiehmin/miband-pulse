@@ -8,6 +8,9 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
+🚀 **[Try Live Demo (No Login Required) → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)**
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-cmwang.dev%2Fmiband--pulse-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/)
 [![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
 [![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#option-1-docker--docker-compose-recommended)
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B%20%2F%2024%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](#option-2-run-directly-with-nodejs-no-docker)
