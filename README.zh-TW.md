@@ -23,39 +23,23 @@
 
 ## 畫面預覽
 
-### 桌面與平板（響應式多欄版面）
+<p align="center">
+  <img src="docs/screenshots/readme-hero.png" alt="MiBand Pulse 桌面與手機今日總覽（深色主題）" width="100%" />
+  <br />
+  <sub><b>今日總覽（深色主題）</b> · Recovery／Strain／Sleep 圓環、夜間 HRV、靜息心率、血氧 SpO₂、每日活動目標與睡眠分期（桌面與手機同步呈現）</sub>
+</p>
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/desktop-today.png" alt="桌面版今日儀表板" width="440" /><br />
-      <sub><b>今日總覽（深色）</b> · 圓環指標、目標活動量、恢復拆解與心率區間</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/desktop-trends.png" alt="桌面版 30 天個人基準線趨勢" width="440" /><br />
-      <sub><b>個人長期趨勢（淺色）</b> · 訓練負荷平衡、恢復／負荷對照與個人基準帶</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/readme-mobile.png" alt="MiBand Pulse 手機 App 畫面預覽（今日、趨勢、設定）" width="100%" />
+  <br />
+  <sub><b>獨立手機 App &amp; PWA（Android / iOS）</b> · 今日總覽（深色）、30 天趨勢與體能年齡（淺色）、小米雲端同步與 Apple Health 捷徑（深色）</sub>
+</p>
 
-### 手機 PWA（iPhone / Android）
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/today.png" alt="手機版今日儀表板" width="260" /><br />
-      <sub><b>今日總覽（深色）</b> · Recovery、Strain、Sleep 與心率區間</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/trends.png" alt="手機版 30 天個人基準線趨勢" width="260" /><br />
-      <sub><b>個人長期趨勢（淺色）</b> · 負荷平衡與 30 天基準帶</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/settings.png" alt="手機版設定與生理參數" width="260" /><br />
-      <sub><b>設定頁（深色）</b> · 小米帳號、自動區域與生理參數</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/readme-trends.png" alt="MiBand Pulse 桌面版 30 天個人基準線趨勢（淺色主題）" width="100%" />
+  <br />
+  <sub><b>長期個人基準線趨勢（淺色主題）</b> · 每週負荷平衡（ACWR）、最大攝氧量與體能年齡，以及 30 天恢復度／負荷對照</sub>
+</p>
 
 ---
 

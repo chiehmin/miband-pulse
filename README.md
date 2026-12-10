@@ -23,39 +23,23 @@
 
 ## Screenshots
 
-### Desktop & Tablet (Responsive Bento Layout)
+<p align="center">
+  <img src="docs/screenshots/readme-hero.png" alt="MiBand Pulse — Desktop &amp; Mobile Today Dashboard (Dark Theme)" width="100%" />
+  <br />
+  <sub><b>Today Dashboard (Dark)</b> · Recovery, Strain &amp; Sleep rings, Overnight HRV, Resting HR, SpO₂, Daily Movement Goal &amp; Sleep Stages — across desktop &amp; mobile</sub>
+</p>
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/desktop-today.png" alt="Desktop Today Dashboard" width="440" /><br />
-      <sub><b>Today (Dark)</b> · Gauges, Target Strain, Vitals, Recovery Breakdown &amp; HR Zones</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/desktop-trends.png" alt="Desktop 30-Day Baseline Trends" width="440" /><br />
-      <sub><b>Trends (Light)</b> · Activity Load Balance, Recovery vs. Strain &amp; Baselines</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/readme-mobile.png" alt="MiBand Pulse — Mobile App &amp; PWA (Today, Trends &amp; Settings)" width="100%" />
+  <br />
+  <sub><b>Mobile App &amp; PWA (Android / iOS)</b> · Today (Dark), 30-Day Trends &amp; VO₂ max (Light), and Mi Cloud Sync &amp; Apple Health Shortcuts (Dark)</sub>
+</p>
 
-### Mobile PWA (iPhone / Android)
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/today.png" alt="Mobile Today Dashboard" width="260" /><br />
-      <sub><b>Today (Dark)</b> · Recovery, Strain, Sleep &amp; HR Zones</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/trends.png" alt="Mobile 30-Day Trends" width="260" /><br />
-      <sub><b>Trends (Light)</b> · Load Balance &amp; 30-Day Baselines</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/settings.png" alt="Mobile Settings and Profile" width="260" /><br />
-      <sub><b>Settings (Dark)</b> · Mi Account, Region &amp; Profile</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/readme-trends.png" alt="MiBand Pulse — Desktop 30-Day Baseline Trends (Light Theme)" width="100%" />
+  <br />
+  <sub><b>Long-Term Trends (Light)</b> · Weekly Activity Balance (ACWR), Cardio Fitness &amp; Fitness Age, and 30-Day Recovery vs. Strain</sub>
+</p>
 
 ---
 
