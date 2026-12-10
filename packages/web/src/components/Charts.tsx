@@ -391,3 +391,152 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
     </div>
   );
 }
+
+interface CaloriesTrendChartProps {
+  points: TrendPoint[];
+  avgActiveCalories: number | null;
+  bmrCalories: number | null;
+  activeLabel: string;
+  totalLabel: string;
+}
+
+export function CaloriesTrendChart({
+  points,
+  avgActiveCalories,
+  bmrCalories,
+  activeLabel,
+  totalLabel,
+}: CaloriesTrendChartProps) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
+  const values = points.map((p) => p.activeCalories ?? 0);
+  const maxActive = Math.max(0, ...values);
+  if (points.length === 0 || maxActive <= 0) {
+    return (
+      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
+    );
+  }
+
+  const W = 720;
+  const H = 165;
+  const padX = 36;
+  const padY = 14;
+  const barW = Math.max(4, Math.min(18, (W - padX * 2) / points.length - 3));
+  const maxVal = Math.max(300, Math.ceil((maxActive * 1.15) / 100) * 100);
+  const toX = (idx: number) =>
+    points.length <= 1 ? W / 2 : padX + (idx / (points.length - 1)) * (W - padX * 2);
+  const toY = (v: number) => H - padY - (Math.max(0, Math.min(maxVal, v)) / maxVal) * (H - padY * 2);
+
+  const allIndices = points.map((_, i) => i);
+  const activePoint = activeIdx != null ? points[activeIdx] : null;
+  const activeCal = activePoint?.activeCalories ?? 0;
+  const ax = activeIdx != null ? toX(activeIdx) : 0;
+  const ay = activePoint ? toY(activeCal) : 0;
+  const leftPct = Math.max(18, Math.min(82, (ax / W) * 100));
+
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+    const x = pointerToSvgX(e, W);
+    setActiveIdx(findNearestIndex(x, allIndices, toX));
+  }
+
+  const ticks = [0, Math.round(maxVal / 2), maxVal];
+
+  return (
+    <div className="relative">
+      {activePoint && (
+        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+          <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
+          <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+          <span className="text-amber-600 dark:text-amber-400">
+            {activeLabel} {activeCal.toLocaleString()} kcal
+          </span>
+          {bmrCalories != null && activeCal > 0 && (
+            <>
+              <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+              <span className="text-emerald-600 dark:text-emerald-400">
+                {totalLabel} {(activeCal + bmrCalories).toLocaleString()}
+              </span>
+            </>
+          )}
+        </div>
+      )}
+      <svg
+        viewBox={`0 0 ${W} ${H + 16}`}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointer}
+        onPointerLeave={() => setActiveIdx(null)}
+        className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
+      >
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line
+              x1={padX}
+              y1={toY(tick)}
+              x2={W - padX}
+              y2={toY(tick)}
+              stroke="var(--chart-grid)"
+              strokeDasharray="3 4"
+            />
+            <text x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+              {tick}
+            </text>
+          </g>
+        ))}
+
+        {avgActiveCalories != null && avgActiveCalories > 0 && (
+          <line
+            x1={padX}
+            y1={toY(avgActiveCalories)}
+            x2={W - padX}
+            y2={toY(avgActiveCalories)}
+            stroke="#f59e0b"
+            strokeOpacity="0.6"
+            strokeDasharray="5 4"
+          />
+        )}
+
+        {points.map((p, idx) => {
+          const cal = p.activeCalories ?? 0;
+          if (cal <= 0) return null;
+          const y = toY(cal);
+          const isActive = idx === activeIdx;
+          return (
+            <rect
+              key={p.date}
+              x={toX(idx) - barW / 2}
+              y={y}
+              width={barW}
+              height={Math.max(2, H - padY - y)}
+              rx="3"
+              fill="#f59e0b"
+              opacity={isActive ? 0.95 : 0.65}
+            />
+          );
+        })}
+
+        {activePoint && (
+          <g className="pointer-events-none">
+            <line
+              x1={ax}
+              y1={padY}
+              x2={ax}
+              y2={H - padY}
+              stroke="#f59e0b"
+              strokeOpacity="0.45"
+              strokeDasharray="3 3"
+            />
+            <circle cx={ax} cy={ay} r="6" fill="#f59e0b" fillOpacity="0.22" />
+            <circle cx={ax} cy={ay} r="3.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
+          </g>
+        )}
+
+        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="10">
+          {points[0]?.date.slice(5)}
+        </text>
+        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+          {points[points.length - 1]?.date.slice(5)}
+        </text>
+      </svg>
+    </div>
+  );
+}

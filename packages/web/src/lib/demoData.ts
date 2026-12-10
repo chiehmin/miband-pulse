@@ -807,6 +807,7 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
       trainingLoad: todayOverview?.trainingLoad,
       cardioFitness: todayOverview?.cardioFitness,
       avgActiveCalories,
+      bmrCalories: calcDemoBmr(active.profile),
       workouts: allWorkouts.filter((w) => w.date >= startIso),
       points: slice,
     };

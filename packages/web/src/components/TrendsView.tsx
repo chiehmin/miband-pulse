@@ -1,7 +1,7 @@
 import { Flame, HeartPulse } from 'lucide-react';
 import { copy, Lang } from '../lib/i18n';
 import { CardioFitnessRating, TrainingLoadStatus, TrendsResponse } from '../lib/types';
-import { BaselineLineChart, RecoveryStrainChart } from './Charts';
+import { BaselineLineChart, CaloriesTrendChart, RecoveryStrainChart } from './Charts';
 import { InfoTip } from './InfoTip';
 import { WorkoutsCard } from './WorkoutsCard';
 
@@ -419,6 +419,37 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
               std={trends?.rhrBaselineStd ?? null}
               color="#f43f5e"
               unit="bpm"
+            />
+          </div>
+        </div>
+
+        {/* Daily Calorie Burn Trend */}
+        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <Flame className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+              <span>{t.caloriesTrendTitle}</span>
+              <InfoTip text={t.tipCaloriesTrend} align="left" />
+            </h3>
+            {trends?.avgActiveCalories != null && (
+              <span className="shrink-0 text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400">
+                {t.avgDailyActiveLabel} {trends.avgActiveCalories.toLocaleString()} kcal
+                {trends.bmrCalories != null && (
+                  <span className="ml-1.5 text-zinc-500 dark:text-zinc-400">
+                    · {t.estTotalShort} ≈{' '}
+                    {(trends.avgActiveCalories + trends.bmrCalories).toLocaleString()} kcal
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+          <div className="mt-3">
+            <CaloriesTrendChart
+              points={trends?.points ?? []}
+              avgActiveCalories={trends?.avgActiveCalories ?? null}
+              bmrCalories={trends?.bmrCalories ?? null}
+              activeLabel={t.activeCaloriesLabel}
+              totalLabel={t.estTotalShort}
             />
           </div>
         </div>

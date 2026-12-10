@@ -201,21 +201,26 @@ export function TodayView({
           </div>
         </div>
 
-        {/* Vitals Grid: 2x2 on phones & desktop sidebar, 4-across on foldable/tablet */}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:col-span-5 lg:grid-cols-2">
-          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
-            <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span className="flex items-center gap-1">
-                {t.hrv}
-                <InfoTip text={t.tipHrv} align="left" />
-              </span>
-              <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
-                {data?.hrvMs != null ? data.hrvMs : '—'}
-              </span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">ms</span>
+        {/* Vitals Grid: 2x2 on phones & desktop sidebar, 4-across on foldable/tablet (equal height cards) */}
+        <div
+          data-vitals-grid="true"
+          className="grid grid-cols-2 auto-rows-fr gap-3 md:grid-cols-4 lg:col-span-5 lg:grid-cols-2"
+        >
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+            <div>
+              <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="flex items-center gap-1">
+                  {t.hrv}
+                  <InfoTip text={t.tipHrv} align="left" />
+                </span>
+                <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
+                  {data?.hrvMs != null ? data.hrvMs : '—'}
+                </span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">ms</span>
+              </div>
             </div>
             <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
               {data?.recovery.hrvDeltaPct != null ? (
@@ -236,19 +241,21 @@ export function TodayView({
             </div>
           </div>
 
-          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
-            <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span className="flex items-center gap-1">
-                {t.rhr}
-                <InfoTip text={t.tipRhr} align="right" />
-              </span>
-              <Heart className="h-4 w-4 text-rose-500 dark:text-rose-400" />
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
-                {data?.restingHrBpm != null ? data.restingHrBpm : '—'}
-              </span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">bpm</span>
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+            <div>
+              <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="flex items-center gap-1">
+                  {t.rhr}
+                  <InfoTip text={t.tipRhr} align="right" />
+                </span>
+                <Heart className="h-4 w-4 text-rose-500 dark:text-rose-400" />
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
+                  {data?.restingHrBpm != null ? data.restingHrBpm : '—'}
+                </span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">bpm</span>
+              </div>
             </div>
             <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
               {data?.recovery.rhrDeltaBpm != null ? (
@@ -269,28 +276,50 @@ export function TodayView({
             </div>
           </div>
 
-          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
-            <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span>{t.spo2}</span>
-              <Wind className="h-4 w-4 text-sky-500 dark:text-sky-400" />
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+            <div>
+              <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                <span>{t.spo2}</span>
+                <Wind className="h-4 w-4 text-sky-500 dark:text-sky-400" />
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
+                  {data?.spo2Avg != null ? data.spo2Avg : '—'}
+                </span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">%</span>
+              </div>
             </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
-                {data?.spo2Avg != null ? data.spo2Avg : '—'}
-              </span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">%</span>
+            <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+              {data?.spo2Avg == null ? (
+                <span>—</span>
+              ) : data.spo2Avg >= 95 ? (
+                <span className="text-sky-600 dark:text-sky-400">{t.spo2NormalNote}</span>
+              ) : (
+                <span className="text-amber-600 dark:text-amber-400">{t.spo2LowNote}</span>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
-            <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span>{t.steps}</span>
-              <Footprints className="h-4 w-4 text-amber-500 dark:text-amber-400" />
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none">
+            <div>
+              <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                <span>{t.steps}</span>
+                <Footprints className="h-4 w-4 text-amber-500 dark:text-amber-400" />
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
+                  {data ? data.steps.toLocaleString() : '—'}
+                </span>
+              </div>
             </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
-                {data ? data.steps.toLocaleString() : '—'}
-              </span>
+            <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              {data && (data.activeCalories ?? 0) > 0 ? (
+                <span className="text-amber-600 dark:text-amber-400">
+                  {t.activeCaloriesLabel} {(data.activeCalories ?? 0).toLocaleString()} kcal
+                </span>
+              ) : (
+                <span>—</span>
+              )}
             </div>
           </div>
         </div>

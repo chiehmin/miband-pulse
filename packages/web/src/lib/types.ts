@@ -218,6 +218,7 @@ export interface TrendsResponse {
   trainingLoad?: TrainingLoadSummary;
   cardioFitness?: CardioFitnessResult;
   avgActiveCalories?: number | null;
+  bmrCalories?: number | null;
   workouts?: WorkoutSummary[];
   points: TrendPoint[];
 }

@@ -72,6 +72,7 @@ export interface TrendsResponse {
   trainingLoad: TrainingLoadSummary;
   cardioFitness: CardioFitnessResult;
   avgActiveCalories: number | null;
+  bmrCalories: number | null;
   workouts: WorkoutSummary[];
   points: TrendPoint[];
 }
@@ -387,6 +388,16 @@ export function buildTrends(
   const stepsMap = db.getStepsByDateRange(dates[0], endDate, userId);
   const caloriesMap = db.getCaloriesByDateRange(dates[0], endDate, userId);
 
+  const fitnessWindowStart = shiftDate(endDate, -60);
+  const workoutFetchStart = fitnessWindowStart < dates[0] ? fitnessWindowStart : dates[0];
+  const allWorkouts = db.getWorkoutsByDateRange(workoutFetchStart, endDate, userId);
+  const workoutCalsByDate = new Map<string, number>();
+  for (const w of allWorkouts) {
+    if (w.calories != null && w.calories > 0) {
+      workoutCalsByDate.set(w.date, (workoutCalsByDate.get(w.date) ?? 0) + w.calories);
+    }
+  }
+
   const sleepByDate = new Map<string, StoredSleepRow[]>();
   for (const row of sleepRows) {
     let arr = sleepByDate.get(row.date);
@@ -473,7 +484,7 @@ export function buildTrends(
       hrvMs,
       restingHrBpm,
       steps: stepsMap.get(d) ?? 0,
-      activeCalories: caloriesMap.get(d) ?? 0,
+      activeCalories: Math.round(caloriesMap.get(d) || workoutCalsByDate.get(d) || 0),
     };
   });
 
@@ -526,9 +537,6 @@ export function buildTrends(
   const hrvBaselineMean = meanOf(hrvList);
   const rhrBaselineMean = meanOf(rhrList);
 
-  const fitnessWindowStart = shiftDate(endDate, -60);
-  const workoutFetchStart = fitnessWindowStart < dates[0] ? fitnessWindowStart : dates[0];
-  const allWorkouts = db.getWorkoutsByDateRange(workoutFetchStart, endDate, userId);
   const spo2ByDate = db.getSpO2ByDateRange(dates[0], endDate, userId);
   const rangeWorkouts = enrichWorkoutsWithSpO2(
     db,
@@ -547,6 +555,7 @@ export function buildTrends(
   const calVals = points.map((p) => p.activeCalories).filter((v) => v > 0);
   const avgActiveCalories =
     calVals.length > 0 ? Math.round(calVals.reduce((a, b) => a + b, 0) / calVals.length) : null;
+  const bmrCalories = calculateBmrKcal(profile);
 
   return {
     days: clampedDays,
@@ -557,6 +566,7 @@ export function buildTrends(
     trainingLoad,
     cardioFitness,
     avgActiveCalories,
+    bmrCalories,
     workouts: rangeWorkouts,
     points,
   };

@@ -233,6 +233,12 @@ export const copy = {
     tipDailyBurn: '活動消耗直接來自小米手環紀錄（包含運動與日常走動）；若在設定填入身高與體重，會加上 Mifflin–St Jeor 基礎代謝（BMR）估算全日總消耗。',
     sleepGoalTag: '目標',
     activeKcalUnit: '活動 kcal',
+    spo2NormalNote: '正常範圍 95–100%',
+    spo2LowNote: '偏低，建議多休息觀察',
+    caloriesTrendTitle: '每日熱量消耗趨勢',
+    avgDailyActiveLabel: '日均活動',
+    estTotalShort: '估計總消耗',
+    tipCaloriesTrend: '顯示每日由小米手環記錄的活動熱量消耗（含運動與日常走動），虛線為區間平均值；滑過長條可看單日活動消耗與估計總消耗。',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -473,6 +479,12 @@ export const copy = {
     tipDailyBurn: 'Active Burn comes directly from Mi Band activity & workouts. Adding height & weight in Settings adds Mifflin–St Jeor BMR to estimate Total Daily Burn (TDEE).',
     sleepGoalTag: 'Goal',
     activeKcalUnit: 'active kcal',
+    spo2NormalNote: 'Normal 95–100%',
+    spo2LowNote: 'Slightly low · monitor',
+    caloriesTrendTitle: 'Daily Calorie Burn',
+    avgDailyActiveLabel: 'Avg active',
+    estTotalShort: 'Est. total',
+    tipCaloriesTrend: 'Daily active calories recorded by your Mi Band (workouts + daily movement). Dashed line marks the period average; hover bars for daily active and estimated total burn.',
   },
 } as const;
 
