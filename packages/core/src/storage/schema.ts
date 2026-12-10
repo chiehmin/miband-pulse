@@ -1,0 +1,80 @@
+/**
+ * Standalone SQLite DDL statements shared for on-device mobile storage.
+ * Mirrors the server schema without multi-user password tables (credentials live in Keychain/Keystore).
+ */
+export const STANDALONE_SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS kv_store (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
+  `CREATE TABLE IF NOT EXISTS heart_rate_samples (
+    ts INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    bpm INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT 'heart_rate'
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_hr_date ON heart_rate_samples(date);`,
+  `CREATE TABLE IF NOT EXISTS resting_hr_daily (
+    date TEXT PRIMARY KEY,
+    ts INTEGER NOT NULL,
+    bpm INTEGER NOT NULL
+  );`,
+  `CREATE TABLE IF NOT EXISTS sleep_sessions (
+    start_ts INTEGER PRIMARY KEY,
+    end_ts INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    duration_min INTEGER NOT NULL,
+    deep_min INTEGER NOT NULL,
+    light_min INTEGER NOT NULL,
+    rem_min INTEGER NOT NULL,
+    awake_min INTEGER NOT NULL,
+    efficiency INTEGER NOT NULL,
+    stages_json TEXT NOT NULL,
+    avg_hrv REAL,
+    min_hrv REAL,
+    max_hrv REAL,
+    hrv_ts INTEGER,
+    avg_hr INTEGER
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_sleep_date ON sleep_sessions(date);`,
+  `CREATE TABLE IF NOT EXISTS spo2_samples (
+    ts INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    value INTEGER NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_spo2_date ON spo2_samples(date);`,
+  `CREATE TABLE IF NOT EXISTS steps_hourly (
+    ts INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    steps INTEGER NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_steps_date ON steps_hourly(date);`,
+  `CREATE TABLE IF NOT EXISTS calories_hourly (
+    ts INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    calories INTEGER NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_calories_date ON calories_hourly(date);`,
+  `CREATE TABLE IF NOT EXISTS workouts (
+    start_ts INTEGER NOT NULL,
+    end_ts INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    sport_key TEXT NOT NULL,
+    category TEXT NOT NULL,
+    sport_type INTEGER,
+    duration_sec INTEGER NOT NULL,
+    distance_m REAL,
+    calories REAL,
+    avg_hr INTEGER,
+    max_hr INTEGER,
+    min_hr INTEGER,
+    avg_pace REAL,
+    max_speed REAL,
+    steps INTEGER,
+    avg_cadence INTEGER,
+    zones_json TEXT NOT NULL,
+    PRIMARY KEY (start_ts, sport_key)
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_workouts_date ON workouts(date);`,
+];

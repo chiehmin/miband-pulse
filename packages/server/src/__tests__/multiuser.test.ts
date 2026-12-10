@@ -8,7 +8,7 @@ import { createApp } from '../app.js';
 import { BearerAuthManager } from '../auth/bearer.js';
 import { hashPassword } from '../auth/password.js';
 import { AppConfig } from '../config.js';
-import { formatDateInTz } from '../miclient/parsers.js';
+import { formatDateInTz } from '@miband-pulse/core';
 import { DEFAULT_USER_ID, PulseDatabase } from '../storage/db.js';
 import { encryptString } from '../storage/secret.js';
 import { SyncScheduler } from '../sync/scheduler.js';

@@ -4,20 +4,36 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   CaloriesRecord,
+  DEFAULT_USER_ID,
+  DEFAULT_USER_PROFILE,
+  EMPTY_SYNC_STATUS,
+  formatDateInTz,
   HeartRateSample,
   MiCredentials,
+  normalizeUserProfilePatch,
+  PulseDataReader,
   RestingHrSample,
   SleepSession,
   SleepStage,
   SpO2Sample,
   StepsRecord,
+  StoredSleepRow,
+  StoredWorkoutRow,
+  SyncStatusInfo,
+  UserProfileSettings,
   WorkoutHrZonesSec,
   WorkoutRecord,
-} from '../miclient/types.js';
-import { formatDateInTz } from '../miclient/parsers.js';
+} from '@miband-pulse/core';
 import { decryptString, encryptString } from './secret.js';
 
-export const DEFAULT_USER_ID = 'default';
+export {
+  DEFAULT_USER_ID,
+  DEFAULT_USER_PROFILE,
+  type StoredSleepRow,
+  type StoredWorkoutRow,
+  type SyncStatusInfo,
+  type UserProfileSettings,
+};
 
 export type UserRole = 'admin' | 'member';
 
@@ -36,68 +52,7 @@ export interface StoredUserRow extends UserRecord {
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/i;
 
-export interface UserProfileSettings {
-  age: number;
-  sex: 'male' | 'female' | 'other';
-  customMaxHr: number | null;
-  heightCm: number | null;
-  weightKg: number | null;
-  baseSleepNeedMin: number;
-  stepGoal: number;
-  syncIntervalMinutes: number;
-  language: 'zh-TW' | 'en';
-}
-
-export const DEFAULT_USER_PROFILE: UserProfileSettings = {
-  age: 30,
-  sex: 'male',
-  customMaxHr: null,
-  heightCm: null,
-  weightKg: null,
-  baseSleepNeedMin: 450,
-  stepGoal: 8000,
-  syncIntervalMinutes: 60,
-  language: 'zh-TW',
-};
-
-export interface StoredSleepRow {
-  startTime: number;
-  endTime: number;
-  date: string;
-  durationMin: number;
-  deepMin: number;
-  lightMin: number;
-  remMin: number;
-  awakeMin: number;
-  efficiency: number;
-  stages: SleepStage[];
-  avgHrvMs: number | null;
-  minHrvMs: number | null;
-  maxHrvMs: number | null;
-  hrvAnalysisTimeSec: number | null;
-  avgHr: number | null;
-}
-
-export interface StoredWorkoutRow extends WorkoutRecord {
-  date: string;
-}
-
-export interface SyncStatusInfo {
-  lastSyncAt: number | null;
-  lastSyncStatus: 'idle' | 'syncing' | 'ok' | 'error';
-  lastSyncError: string | null;
-  lastCounts: {
-    heartRate: number;
-    restingHr: number;
-    sleep: number;
-    spo2: number;
-    steps: number;
-    calories?: number;
-    workouts?: number;
-  } | null;
-}
-
-export class PulseDatabase {
+export class PulseDatabase implements PulseDataReader {
   readonly db: DatabaseSync;
 
   constructor(
@@ -681,62 +636,7 @@ export class PulseDatabase {
     userId = DEFAULT_USER_ID,
   ): UserProfileSettings {
     const current = this.getUserProfile(userId);
-    const next: UserProfileSettings = {
-      age:
-        typeof partial.age === 'number' && partial.age >= 10 && partial.age <= 110
-          ? Math.round(partial.age)
-          : current.age,
-      sex:
-        partial.sex === 'male' || partial.sex === 'female' || partial.sex === 'other'
-          ? partial.sex
-          : current.sex,
-      customMaxHr:
-        partial.customMaxHr === null
-          ? null
-          : typeof partial.customMaxHr === 'number' &&
-              partial.customMaxHr >= 120 &&
-              partial.customMaxHr <= 230
-            ? Math.round(partial.customMaxHr)
-            : current.customMaxHr,
-      heightCm:
-        partial.heightCm === null
-          ? null
-          : typeof partial.heightCm === 'number' &&
-              partial.heightCm >= 100 &&
-              partial.heightCm <= 250
-            ? Math.round(partial.heightCm)
-            : current.heightCm,
-      weightKg:
-        partial.weightKg === null
-          ? null
-          : typeof partial.weightKg === 'number' &&
-              partial.weightKg >= 30 &&
-              partial.weightKg <= 250
-            ? Math.round(partial.weightKg * 10) / 10
-            : current.weightKg,
-      baseSleepNeedMin:
-        typeof partial.baseSleepNeedMin === 'number' &&
-        partial.baseSleepNeedMin >= 240 &&
-        partial.baseSleepNeedMin <= 720
-          ? Math.round(partial.baseSleepNeedMin)
-          : current.baseSleepNeedMin,
-      stepGoal:
-        typeof partial.stepGoal === 'number' &&
-        partial.stepGoal >= 1000 &&
-        partial.stepGoal <= 50000
-          ? Math.round(partial.stepGoal)
-          : current.stepGoal,
-      syncIntervalMinutes:
-        typeof partial.syncIntervalMinutes === 'number' &&
-        partial.syncIntervalMinutes >= 0 &&
-        partial.syncIntervalMinutes <= 1440
-          ? Math.round(partial.syncIntervalMinutes)
-          : current.syncIntervalMinutes,
-      language:
-        partial.language === 'zh-TW' || partial.language === 'en'
-          ? partial.language
-          : current.language,
-    };
+    const next = normalizeUserProfilePatch(current, partial);
     this.setUserKv(userId, 'user_profile', JSON.stringify(next));
     return next;
   }
@@ -745,23 +645,11 @@ export class PulseDatabase {
 
   getSyncStatus(userId = DEFAULT_USER_ID): SyncStatusInfo {
     const raw = this.getUserKv(userId, 'sync_status');
-    if (!raw) {
-      return {
-        lastSyncAt: null,
-        lastSyncStatus: 'idle',
-        lastSyncError: null,
-        lastCounts: null,
-      };
-    }
+    if (!raw) return { ...EMPTY_SYNC_STATUS };
     try {
       return JSON.parse(raw) as SyncStatusInfo;
     } catch {
-      return {
-        lastSyncAt: null,
-        lastSyncStatus: 'idle',
-        lastSyncError: null,
-        lastCounts: null,
-      };
+      return { ...EMPTY_SYNC_STATUS };
     }
   }
 

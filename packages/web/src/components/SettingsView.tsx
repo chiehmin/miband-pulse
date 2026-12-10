@@ -9,6 +9,7 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Sliders,
   Smartphone,
   Trash2,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { PulseApiClient } from '../lib/api';
 import { copy, Lang } from '../lib/i18n';
+import { getLocalApiAdapter } from '../lib/localAdapter';
 import {
   AuthUser,
   FamilyMemberSummary,
@@ -62,6 +64,8 @@ export function SettingsView({
   onUsersChanged,
 }: SettingsViewProps) {
   const t = copy[lang];
+  const localAdapter = getLocalApiAdapter();
+  const isStandalone = localAdapter !== null;
   const [miStatus, setMiStatus] = useState<MiStatusResponse | null>(null);
   const [profile, setProfile] = useState<UserProfileSettings | null>(null);
   const [email, setEmail] = useState('');
@@ -115,6 +119,12 @@ export function SettingsView({
 
   async function refresh() {
     try {
+      if (isStandalone) {
+        const [status, settings] = await Promise.all([api.getMiStatus(), api.getSettings()]);
+        setMiStatus(status);
+        setProfile({ ...settings.profile, language: lang });
+        return;
+      }
       const [status, settings, account] = await Promise.all([
         api.getMiStatus(),
         api.getSettings(),
@@ -401,15 +411,33 @@ export function SettingsView({
     }
   }
 
+  async function handleClearLocalCache() {
+    if (!localAdapter?.clearLocalData) return;
+    if (!window.confirm(t.clearLocalCacheConfirm)) return;
+    setError(null);
+    setMessage(null);
+    setBusy(true);
+    try {
+      await localAdapter.clearLocalData();
+      setMessage(t.clearLocalCacheDone);
+      await refresh();
+      onDataChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const exportUrl = `${window.location.origin}/api/export/hrv?days=7`;
   const activeUser = accountUser ?? currentUser;
-  const isAdmin = activeUser?.role === 'admin';
+  const isAdmin = !isStandalone && activeUser?.role === 'admin';
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
       <div className="space-y-4">
-        {/* Account Card */}
-        {activeUser && (
+        {/* Account Card (Server mode only) */}
+        {!isStandalone && activeUser && (
           <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
@@ -757,7 +785,41 @@ export function SettingsView({
           )}
         </div>
 
-        {/* Optional iOS Shortcuts export */}
+        {/* Standalone On-Device Info Card (Mobile app) OR iOS Shortcuts Export (Server mode) */}
+        {isStandalone ? (
+          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                {t.standaloneSection}
+              </h3>
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                {localAdapter.platform === 'ios'
+                  ? 'iOS'
+                  : localAdapter.platform === 'android'
+                    ? 'Android'
+                    : t.standaloneBadge}
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t.standaloneStorageHint}
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-500">
+              {t.standaloneSyncHint}
+            </p>
+            {localAdapter.clearLocalData && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleClearLocalCache()}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t.clearLocalCacheBtn}
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
           <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
             <Smartphone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -815,8 +877,9 @@ export function SettingsView({
             </div>
           )}
         </div>
+        )}
 
-        {authRequired && (
+        {!isStandalone && authRequired && (
           <button
             type="button"
             onClick={onLock}

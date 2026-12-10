@@ -9,14 +9,19 @@
     "node": ">=22.13.0"
   },
   "workspaces": [
+    "packages/core",
     "packages/server",
-    "packages/web"
+    "packages/web",
+    "packages/mobile"
   ],
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w @miband-pulse/server\" \"npm run dev -w @miband-pulse/web\"",
-    "build": "npm run build -w @miband-pulse/web && npm run build -w @miband-pulse/server",
+    "dev:mobile": "npm run dev -w @miband-pulse/mobile",
+    "build": "npm run build -w @miband-pulse/core && npm run build -w @miband-pulse/web && npm run build -w @miband-pulse/server",
+    "build:mobile": "npm run build -w @miband-pulse/core && npm run build -w @miband-pulse/mobile",
+    "cap:sync": "npm run build:mobile && npm run cap:sync -w @miband-pulse/mobile",
     "start": "npm run start -w @miband-pulse/server",
-    "typecheck": "npm run typecheck -w @miband-pulse/server && npm run typecheck -w @miband-pulse/web",
+    "typecheck": "npm run build -w @miband-pulse/core && npm run typecheck -w @miband-pulse/server && npm run typecheck -w @miband-pulse/web && npm run typecheck -w @miband-pulse/mobile",
     "test": "vitest run",
     "build:pages": "npm run build:demo -w @miband-pulse/web && node scripts/build-site.mjs"
   },

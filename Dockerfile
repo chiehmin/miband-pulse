@@ -1,13 +1,17 @@
-# Stage 1: Build web PWA + server TypeScript
+# Stage 1: Build core, web PWA & server TypeScript
 FROM node:24-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
+COPY packages/core/package.json packages/core/
 COPY packages/server/package.json packages/server/
 COPY packages/web/package.json packages/web/
-RUN npm ci || npm install
+COPY packages/mobile/package.json packages/mobile/
+RUN npm ci --workspace=@miband-pulse/core --workspace=@miband-pulse/server --workspace=@miband-pulse/web --include-workspace-root \
+ || npm install --workspace=@miband-pulse/core --workspace=@miband-pulse/server --workspace=@miband-pulse/web --include-workspace-root
 
 COPY vitest.config.ts ./
+COPY packages/core packages/core
 COPY packages/server packages/server
 COPY packages/web packages/web
 
@@ -22,10 +26,14 @@ ENV HOST=0.0.0.0
 ENV DATA_DIR=/app/data
 
 COPY package.json package-lock.json* ./
+COPY packages/core/package.json packages/core/
 COPY packages/server/package.json packages/server/
 COPY packages/web/package.json packages/web/
-RUN npm ci --omit=dev --workspace=@miband-pulse/server || npm install --omit=dev --workspace=@miband-pulse/server
+COPY packages/mobile/package.json packages/mobile/
+RUN npm ci --omit=dev --workspace=@miband-pulse/core --workspace=@miband-pulse/server \
+ || npm install --omit=dev --workspace=@miband-pulse/core --workspace=@miband-pulse/server
 
+COPY --from=builder /app/packages/core/dist ./packages/core/dist
 COPY --from=builder /app/packages/server/dist ./packages/server/dist
 COPY --from=builder /app/packages/web/dist ./packages/web/dist
 

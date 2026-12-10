@@ -1,27 +1,12 @@
-import { discoverRegion, refreshSession } from '../miclient/auth.js';
-import { MiAuthExpiredError, MiDataClient } from '../miclient/client.js';
 import {
-  parseCaloriesRecords,
-  parseHeartRateSamples,
-  parseRestingHeartRateSamples,
-  parseSleepSessions,
-  parseSpO2Samples,
-  parseSportRecords,
-  parseStepsRecords,
-} from '../miclient/parsers.js';
-import { MiCredentials } from '../miclient/types.js';
-import { DEFAULT_USER_ID, PulseDatabase, SyncStatusInfo } from '../storage/db.js';
+  DEFAULT_USER_ID,
+  pullMiFitnessWithAutoRefresh,
+  SyncResult,
+  SyncStatusInfo,
+} from '@miband-pulse/core';
+import { PulseDatabase } from '../storage/db.js';
 
-export interface SyncResult {
-  heartRate: number;
-  restingHr: number;
-  sleep: number;
-  spo2: number;
-  steps: number;
-  calories: number;
-  workouts: number;
-  hrvSessionsFound: number;
-}
+export type { SyncResult };
 
 export class SyncScheduler {
   private timer: NodeJS.Timeout | null = null;
@@ -124,7 +109,35 @@ export class SyncScheduler {
     );
 
     try {
-      const result = await this.pullWithAutoRefresh(creds, days, userId);
+      const { batch, credentials, credentialsUpdated } = await pullMiFitnessWithAutoRefresh(
+        creds,
+        days,
+        this.timeZone,
+      );
+      if (credentialsUpdated) {
+        this.db.saveMiCredentials(credentials, userId);
+      }
+
+      const heartRate = this.db.upsertHeartRateSamples(batch.heartRate, this.timeZone, userId);
+      const restingHr = this.db.upsertRestingHr(batch.restingHr, userId);
+      const sleep = this.db.upsertSleepSessions(batch.sleep, this.timeZone, userId);
+      const spo2 = this.db.upsertSpO2(batch.spo2, this.timeZone, userId);
+      const steps = this.db.upsertSteps(batch.steps, this.timeZone, userId);
+      const calories = this.db.upsertCalories(batch.calories, this.timeZone, userId);
+      const workouts = this.db.upsertWorkouts(batch.workouts, this.timeZone, userId);
+      const hrvSessionsFound = batch.sleep.filter((s) => s.avgHrvMs != null).length;
+
+      const result: SyncResult = {
+        heartRate,
+        restingHr,
+        sleep,
+        spo2,
+        steps,
+        calories,
+        workouts,
+        hrvSessionsFound,
+      };
+
       const doneStatus: SyncStatusInfo = {
         lastSyncAt: Math.floor(Date.now() / 1000),
         lastSyncStatus: 'ok',
@@ -153,104 +166,5 @@ export class SyncScheduler {
       );
       throw err;
     }
-  }
-
-  private async catchNonAuth<T>(promise: Promise<T>, fallback: T): Promise<T> {
-    try {
-      return await promise;
-    } catch (err) {
-      if (err instanceof MiAuthExpiredError) throw err;
-      return fallback;
-    }
-  }
-
-  private async pullWithAutoRefresh(
-    creds: MiCredentials,
-    days: number,
-    userId: string,
-  ): Promise<SyncResult> {
-    let activeCreds = creds;
-    let result: SyncResult;
-    try {
-      result = await this.pullFromClient(activeCreds, days, userId);
-    } catch (err) {
-      if (err instanceof MiAuthExpiredError && activeCreds.passToken) {
-        const refreshed = await refreshSession(activeCreds);
-        const region = await discoverRegion(refreshed);
-        activeCreds = { ...refreshed, region };
-        this.db.saveMiCredentials(activeCreds, userId);
-        result = await this.pullFromClient(activeCreds, days, userId);
-      } else {
-        throw err;
-      }
-    }
-
-    const total = result.heartRate + result.sleep + result.restingHr + result.spo2 + result.steps;
-    if (total === 0) {
-      const detected = await discoverRegion(activeCreds);
-      if (detected !== activeCreds.region) {
-        activeCreds = { ...activeCreds, region: detected };
-        this.db.saveMiCredentials(activeCreds, userId);
-        result = await this.pullFromClient(activeCreds, days, userId);
-      }
-    }
-    return result;
-  }
-
-  private async pullFromClient(
-    creds: MiCredentials,
-    days: number,
-    userId: string,
-  ): Promise<SyncResult> {
-    const client = new MiDataClient(creds);
-    const nowSec = Math.floor(Date.now() / 1000);
-    const startSec = nowSec - days * 24 * 3600;
-
-    // Fetch metrics concurrently; rethrow MiAuthExpiredError so auto-refresh triggers
-    const [
-      hrMain,
-      hrSingle,
-      sleepMain,
-      sleepWatch,
-      restingByTime,
-      restingLatest,
-      spo2Raw,
-      stepsRaw,
-      caloriesRaw,
-      sportRaw,
-    ] = await Promise.all([
-      this.catchNonAuth(client.fetchAllByTime('heart_rate', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchAllByTime('single_heart_rate', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchAllByTime('sleep', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchAllByTime('watch_night_sleep', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchAllByTime('resting_heart_rate', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)), []),
-      this.catchNonAuth(client.fetchAllByTime('spo2', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchAllByTime('steps', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchAllByTime('calories', startSec, nowSec), []),
-      this.catchNonAuth(client.fetchSportRecords(startSec, nowSec), []),
-    ]);
-
-    const hrSamples = parseHeartRateSamples([...hrMain, ...hrSingle]);
-    const restingSamples = parseRestingHeartRateSamples(
-      [...restingByTime, ...restingLatest],
-      this.timeZone,
-    );
-    const sleepSessions = parseSleepSessions([...sleepMain, ...sleepWatch]);
-    const spo2Samples = parseSpO2Samples(spo2Raw);
-    const stepsRecords = parseStepsRecords(stepsRaw);
-    const caloriesRecords = parseCaloriesRecords(caloriesRaw);
-    const workoutRecords = parseSportRecords(sportRaw);
-
-    const heartRate = this.db.upsertHeartRateSamples(hrSamples, this.timeZone, userId);
-    const restingHr = this.db.upsertRestingHr(restingSamples, userId);
-    const sleep = this.db.upsertSleepSessions(sleepSessions, this.timeZone, userId);
-    const spo2 = this.db.upsertSpO2(spo2Samples, this.timeZone, userId);
-    const steps = this.db.upsertSteps(stepsRecords, this.timeZone, userId);
-    const calories = this.db.upsertCalories(caloriesRecords, this.timeZone, userId);
-    const workouts = this.db.upsertWorkouts(workoutRecords, this.timeZone, userId);
-    const hrvSessionsFound = sleepSessions.filter((s) => s.avgHrvMs != null).length;
-
-    return { heartRate, restingHr, sleep, spo2, steps, calories, workouts, hrvSessionsFound };
   }
 }

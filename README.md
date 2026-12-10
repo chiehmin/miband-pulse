@@ -75,7 +75,7 @@ Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi wat
 
 ## How the Metrics Are Calculated
 
-Unlike closed-source wellness apps, every single number in MiBand Pulse is computed by pure, unit-tested TypeScript functions in [`packages/server/src/analytics/`](packages/server/src/analytics).
+Unlike closed-source wellness apps, every single number in MiBand Pulse is computed by pure, unit-tested TypeScript functions in [`packages/core/src/analytics/`](packages/core/src/analytics).
 
 ### 1. Recovery Score (`0–100%`)
 
@@ -253,6 +253,31 @@ Open **`http://localhost:3000`** in your browser.
 
 ---
 
+### Option 3: Standalone Mobile App (Android / iOS — Zero Server)
+
+Want to run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**? `packages/mobile` wraps the shared web UI and `@miband-pulse/core` physiology engine with **Capacitor 8**, keeping 60 days of health & workout history in on-device SQLite and Xiaomi tokens encrypted in **Android Keystore / iOS Keychain**.
+
+- **Android (`.apk`):** Download the latest release APK from [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases) (automatically built by `.github/workflows/mobile.yml` on `v*` tags), or build locally:
+  ```bash
+  npm install
+  npm run build:mobile
+  npm run cap:sync:android -w @miband-pulse/mobile
+  cd packages/mobile/android && ./gradlew assembleRelease
+  ```
+  > For persistent upgradeable release signing in GitHub Actions, set repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+- **iOS (Xcode / TestFlight):** Open the generated CocoaPods Xcode workspace on macOS (requires Xcode + CocoaPods):
+  ```bash
+  npm install
+  npm run build:mobile
+  npm run cap:sync:ios -w @miband-pulse/mobile
+  open packages/mobile/ios/App/App.xcworkspace
+  ```
+  Select your Apple Developer Team in **Signing & Capabilities** and run on your iPhone or archive for TestFlight.
+  > **iOS note:** Free Apple ID sideloads expire every 7 days and App Store review may flag third-party Xiaomi account sign-in; Docker/Node self-hosting + Safari PWA remains the smoothest long-term path on iOS.
+- **Sync behavior:** Automatically syncs on app launch and foreground resume (throttled by your configured sync interval), plus best-effort OS background refresh.
+
+---
+
 ### Install on iPhone as a PWA
 
 1. If accessing from outside your home network, put port `3000` behind **HTTPS** (Tailscale Serve, Cloudflare Tunnel, Caddy, Nginx, or Synology Reverse Proxy) and set `API_AUTH_PASSWORD` in `.env` / Compose.
@@ -317,10 +342,13 @@ Share a single container with family members — everyone keeps completely isola
 ## Development
 
 ```bash
-npm run dev        # Run Hono API (:3000) + Vite React PWA (:5173) concurrently
-npm test           # Run Vitest unit & API integration suites
-npm run typecheck  # TypeScript check across server & web
-npm run build      # Production build for web PWA + Node.js server
+npm run dev          # Run Hono API (:3000) + Vite React PWA (:5173) concurrently
+npm run dev:mobile   # Preview standalone mobile wrapper in browser (:5174)
+npm test             # Run Vitest unit & integration suites (core, server, mobile)
+npm run typecheck    # TypeScript check across core, server, web & mobile
+npm run build        # Production build for core, web PWA & Node.js server
+npm run build:mobile # Production build for core + Capacitor mobile web bundle
+npm run cap:sync     # Build mobile bundle and sync Android & iOS native projects
 ```
 
 ## Acknowledgments

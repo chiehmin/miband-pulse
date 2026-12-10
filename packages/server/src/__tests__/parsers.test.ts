@@ -7,7 +7,7 @@ import {
   parseSpO2Samples,
   parseSportRecords,
   parseStepsRecords,
-} from '../miclient/parsers.js';
+} from '@miband-pulse/core';
 
 describe('MiFitnessParsers', () => {
   it('parses sleep sessions with Mi Band 11 overnight HRV and filters phone mirror streams', () => {

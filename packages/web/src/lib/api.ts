@@ -1,4 +1,5 @@
 import { IS_DEMO_MODE, demoApiRequest, demoLoginToServer, demoPingServer } from './demoData';
+import { getLocalApiAdapter } from './localAdapter';
 import {
   AccountInfoResponse,
   AuthUser,
@@ -29,6 +30,10 @@ export interface PingResult {
 }
 
 export async function pingServer(token = ''): Promise<PingResult> {
+  const local = getLocalApiAdapter();
+  if (local) {
+    return local.ping();
+  }
   if (IS_DEMO_MODE) {
     return demoPingServer();
   }
@@ -51,6 +56,10 @@ export async function loginToServer(credentials: {
   password?: string;
   token?: string;
 }): Promise<{ token: string; expiresAt: number | null; user: AuthUser | null }> {
+  const local = getLocalApiAdapter();
+  if (local) {
+    return { token: '', expiresAt: null, user: null };
+  }
   if (IS_DEMO_MODE) {
     return demoLoginToServer();
   }
@@ -84,6 +93,10 @@ export class PulseApiClient {
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const local = getLocalApiAdapter();
+    if (local) {
+      return local.request<T>(path, init);
+    }
     if (IS_DEMO_MODE) {
       return demoApiRequest<T>(path, init);
     }

@@ -7,13 +7,16 @@ import { AppConfig } from './config.js';
 import { BearerAuthManager, extractBearerFromHeader } from './auth/bearer.js';
 import { hashPassword } from './auth/password.js';
 import {
+  ALL_MI_REGIONS,
+  buildDailyOverview,
+  buildTrends,
   discoverRegion,
+  formatDateInTz,
   loginWithPassword,
+  miHealthHost,
   sendEmailOtp,
   verifyEmailOtp,
-} from './miclient/auth.js';
-import { formatDateInTz } from './miclient/parsers.js';
-import { ALL_MI_REGIONS, miHealthHost } from './miclient/types.js';
+} from '@miband-pulse/core';
 import {
   DEFAULT_USER_ID,
   PulseDatabase,
@@ -22,7 +25,6 @@ import {
   UserRole,
 } from './storage/db.js';
 import { SyncScheduler } from './sync/scheduler.js';
-import { buildDailyOverview, buildTrends } from './analytics/dashboard.js';
 
 export interface CreateAppContext {
   config: AppConfig;
