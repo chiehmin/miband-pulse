@@ -10,6 +10,9 @@ COPY packages/mobile/package.json packages/mobile/
 RUN npm ci --workspace=@miband-pulse/core --workspace=@miband-pulse/server --workspace=@miband-pulse/web --include-workspace-root \
  || npm install --workspace=@miband-pulse/core --workspace=@miband-pulse/server --workspace=@miband-pulse/web --include-workspace-root
 
+ARG APP_VERSION=""
+ENV VITE_APP_VERSION=${APP_VERSION}
+
 COPY vitest.config.ts ./
 COPY packages/core packages/core
 COPY packages/server packages/server
@@ -20,7 +23,9 @@ RUN npm run build
 # Stage 2: Minimal production runtime (no native C++ compiler needed thanks to node:sqlite)
 FROM node:24-alpine AS runtime
 WORKDIR /app
+ARG APP_VERSION=""
 ENV NODE_ENV=production
+ENV APP_VERSION=${APP_VERSION}
 ENV PORT=3000
 ENV HOST=0.0.0.0
 ENV DATA_DIR=/app/data

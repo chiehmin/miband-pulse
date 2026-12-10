@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { BearerAuthManager } from '../auth/bearer.js';
@@ -87,6 +88,16 @@ describe('Hono API, Bearer Auth & CORS', () => {
     expect(exp.status).toBe(200);
     const expJson = (await exp.json()) as { unit: string; samples: unknown[] };
     expect(expJson.unit).toBe('ms');
+
+    // Public health endpoint reports package.json version dynamically
+    const health = await app.request('/api/health');
+    expect(health.status).toBe(200);
+    const healthJson = (await health.json()) as { ok: boolean; version: string };
+    const serverPkg = JSON.parse(
+      fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+    ) as { version: string };
+    expect(healthJson.ok).toBe(true);
+    expect(healthJson.version).toBe(serverPkg.version);
 
     db.close();
   });

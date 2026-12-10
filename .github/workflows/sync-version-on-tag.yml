@@ -1,0 +1,83 @@
+name: Sync Version on Release Tag
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-version-main
+  cancel-in-progress: false
+
+jobs:
+  sync-version:
+    name: Sync repo version to tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate semver release tag
+        id: tag
+        run: |
+          RAW="${GITHUB_REF_NAME}"
+          if [[ ! "$RAW" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Skipping non-release tag: ${RAW}"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.tag.outputs.skip == 'false'
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: steps.tag.outputs.skip == 'false'
+        with:
+          node-version: "24"
+
+      - name: Sync version files if tag is newer or drifted
+        if: steps.tag.outputs.skip == 'false'
+        id: sync
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          TAG_VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          # Ensure the tagged commit is actually on main (avoid overwriting main from old hotfix tags)
+          if ! git merge-base --is-ancestor "${TAG_NAME}^{commit}" HEAD; then
+            echo "Tag ${TAG_NAME} is not an ancestor of main; skipping auto-sync."
+            exit 0
+          fi
+
+          # Never downgrade main's package.json version
+          SHOULD_SYNC="$(node -e '
+            const fs = require("node:fs");
+            const cur = JSON.parse(fs.readFileSync("package.json", "utf8")).version.split("-")[0].split(".").map(Number);
+            const tag = process.env.TAG_VERSION.split(".").map(Number);
+            for (let i = 0; i < 3; i++) {
+              if (tag[i] > cur[i]) { console.log("yes"); process.exit(0); }
+              if (tag[i] < cur[i]) { console.log("no"); process.exit(0); }
+            }
+            console.log("yes");
+          ')"
+          if [ "$SHOULD_SYNC" != "yes" ]; then
+            echo "main version is already newer than ${TAG_VERSION}; skipping."
+            exit 0
+          fi
+
+          node scripts/sync-version.mjs "${TAG_VERSION}"
+          node scripts/sync-version.mjs --check
+
+          if git diff --quiet; then
+            echo "All version files already match ${TAG_VERSION}."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json packages/*/package.json packages/mobile/ios/App/App.xcodeproj/project.pbxproj
+          git commit -m "chore(release): sync version to ${TAG_VERSION} [skip ci]"
+          git push origin main

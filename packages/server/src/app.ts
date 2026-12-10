@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -25,6 +26,21 @@ import {
   UserRole,
 } from './storage/db.js';
 import { SyncScheduler } from './sync/scheduler.js';
+
+function resolveServiceVersion(): string {
+  const fromEnv = process.env.APP_VERSION?.trim();
+  if (fromEnv) return fromEnv.replace(/^v/i, '');
+  try {
+    const pkgPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
+    if (pkg.version) return pkg.version;
+  } catch {
+    // Fallback below if package.json cannot be read
+  }
+  return '0.1.2';
+}
+
+const SERVICE_VERSION = resolveServiceVersion();
 
 export interface CreateAppContext {
   config: AppConfig;
@@ -77,7 +93,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     return c.json({
       ok: true,
       service: 'miband-pulse',
-      version: '0.1.0',
+      version: SERVICE_VERSION,
       authRequired: auth.isAuthRequired(),
       hasPasswordAuth: auth.hasPasswordAuth(),
       multiUser: userCount > 1,

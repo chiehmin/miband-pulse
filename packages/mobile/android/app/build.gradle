@@ -1,7 +1,13 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
 
+def rootPackageFile = file('../../../../package.json')
+def rootPackageVersion = rootPackageFile.exists()
+    ? (new JsonSlurper().parseText(rootPackageFile.text)?.version?.toString() ?: "0.1.2")
+    : "0.1.2"
 def appVersionCode = project.hasProperty('versionCode') ? Integer.parseInt(project.property('versionCode').toString()) : 1
-def appVersionName = project.hasProperty('versionName') ? project.property('versionName').toString() : "0.1.0"
+def appVersionName = project.hasProperty('versionName') ? project.property('versionName').toString() : rootPackageVersion
 
 def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 def hasReleaseKeystore = releaseKeystorePath != null && !releaseKeystorePath.trim().isEmpty() && file(releaseKeystorePath).exists()

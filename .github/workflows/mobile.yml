@@ -43,10 +43,11 @@ jobs:
       - name: Resolve version metadata
         id: meta
         run: |
+          BASE_VERSION="$(node -p "require('./package.json').version")"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
           else
-            VERSION_NAME="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+            VERSION_NAME="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
           fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
@@ -139,9 +140,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Resolve version metadata
+        id: meta
+        run: |
+          BASE_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
       - name: Build standalone mobile bundle & sync iOS (CocoaPods)
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version_name }}
         run: |
           npm run build:mobile
+          node scripts/sync-version.mjs --ios-only "${{ steps.meta.outputs.version_name }}" --build-number "${{ steps.meta.outputs.version_code }}"
           npm run cap:sync:ios -w @miband-pulse/mobile
 
       - name: Compile iOS App (Simulator verification build)
