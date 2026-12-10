@@ -6,13 +6,13 @@
     <title>MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析</title>
     <meta
       name="description"
-      content="MiBand Pulse：開源小米手環進階分析，支援免自架「獨立手機 App（Android APK / iOS）」與「Docker 自架伺服器」雙模式。用原始數據計算恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡。"
+      content="MiBand Pulse：開源小米手環進階分析，支援免自架「獨立手機 App（Android APK / iOS IPA）」與「Docker 自架伺服器」雙模式。用原始數據計算恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="MiBand Pulse — Recovery, Strain &amp; Sleep for Mi Band" />
     <meta
       property="og:description"
-      content="Standalone Mobile App (Android APK / iOS, zero server) &amp; Self-Hosted Docker dashboard for Mi Band Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age."
+      content="Standalone Mobile App (Android APK / iOS IPA, zero server) &amp; Self-Hosted Docker dashboard for Mi Band Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age."
     />
     <meta property="og:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -24,7 +24,7 @@
     <meta name="twitter:title" content="MiBand Pulse — Recovery, Strain &amp; Sleep for Mi Band" />
     <meta
       name="twitter:description"
-      content="Standalone Mobile App (Android APK / iOS, zero server) &amp; Self-Hosted Docker analytics for your Xiaomi Mi Band."
+      content="Standalone Mobile App (Android APK / iOS IPA, zero server) &amp; Self-Hosted Docker analytics for your Xiaomi Mi Band."
     />
     <meta name="twitter:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -942,10 +942,10 @@
             href="https://github.com/chiehmin/miband-pulse/releases/latest"
             target="_blank"
             rel="noopener"
-            data-umami-event="download-apk-hero"
+            data-umami-event="download-app-hero"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-            <span lang="zh">下載 Android App（免自架）</span><span lang="en">Download Android APK</span>
+            <span lang="zh">下載手機 App（APK / IPA）</span><span lang="en">Download App (APK / IPA)</span>
           </a>
           <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-hero">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
@@ -957,8 +957,8 @@
           </a>
         </div>
         <div class="hero-note">
-          <span lang="zh">Android 可直接下載簽章 APK 零伺服器使用；也支援 Docker / Node.js 自架與免登入線上 Demo</span>
-          <span lang="en">Install the signed Android APK with zero server, self-host with Docker / Node.js, or explore the sample-data demo</span>
+          <span lang="zh">支援 Android 簽章 APK 與 iOS 未簽章 IPA（SideStore / AltStore 側載）免自架，也支援 Docker 自架與線上 Demo</span>
+          <span lang="en">Signed Android APK &amp; unsigned iOS IPA (SideStore / AltStore sideload) with zero server, or self-host with Docker</span>
         </div>
 
         <div class="rings">
@@ -1087,7 +1087,7 @@
           <div class="feat reveal" style="--c: var(--indigo)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
             <h3><span lang="zh">獨立手機 App &amp; 原生手感</span><span lang="en">Standalone Mobile App &amp; PWA</span></h3>
-            <p><span lang="zh">提供零伺服器 Android APK / iOS App（下拉更新、左右滑切日期、自動檢查更新），也支援 iPhone Safari PWA。</span><span lang="en">Zero-server Android APK / iOS App with pull-to-refresh, swipe-between-days &amp; auto-update checks, plus installable PWA.</span></p>
+            <p><span lang="zh">提供零伺服器 Android APK 與 iOS IPA（側載）（下拉更新、左右滑切日期、自動檢查更新），也支援 iPhone Safari PWA。</span><span lang="en">Zero-server Android APK &amp; sideloadable iOS IPA with pull-to-refresh, swipe-between-days &amp; auto-updates, plus installable PWA.</span></p>
           </div>
         </div>
       </div>
@@ -1129,7 +1129,7 @@
           </div>
           <div class="step reveal">
             <h3><span lang="zh">裝 App 或自架伺服器</span><span lang="en">Install App or self-host</span></h3>
-            <p><span lang="zh">Android 直接裝 APK 零伺服器開用；需要全家共用或 24 小時排程則用 Docker 一行啟動。</span><span lang="en">Install the Android APK directly with zero server, or launch a 24/7 Docker server for family &amp; iPhone PWA.</span></p>
+            <p><span lang="zh">下載 Android APK 或 iOS IPA（側載）零伺服器開用；需要全家共用或 24 小時排程則用 Docker 一行啟動。</span><span lang="en">Install the Android APK or sideload the iOS IPA with zero server, or launch a 24/7 Docker server for family &amp; iPhone PWA.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh">登入小米帳號</span><span lang="en">Link your Mi account</span></h3>
@@ -1213,12 +1213,12 @@
               <span lang="en">Mode 1 · Zero Server</span>
             </div>
             <h3>
-              <span lang="zh">獨立手機 App（Android APK / iOS）</span>
-              <span lang="en">Standalone Mobile App (Android APK / iOS)</span>
+              <span lang="zh">獨立手機 App（Android APK / iOS IPA）</span>
+              <span lang="en">Standalone Mobile App (Android APK / iOS IPA)</span>
             </h3>
             <p>
-              <span lang="zh">免 NAS、免主機、免設定伺服器！近 60 天數據直接保存在手機本機 SQLite，憑證加密存於 Android Keystore / iOS Keychain；內建自動檢查新版更新，一鍵覆蓋升級不掉資料。</span>
-              <span lang="en">No NAS or server required. Stores 60 days of history in on-device SQLite with tokens encrypted in Android Keystore / iOS Keychain, plus automatic GitHub Releases update alerts.</span>
+              <span lang="zh">免 NAS、免主機、免設定伺服器！提供 <strong>Android 簽章 APK</strong> 直接安裝，以及 <strong>iOS 未簽章 IPA</strong>（免費 Apple ID 透過 SideStore / AltStore / Sideloadly 側載）。近 60 天數據保存在本機 SQLite，憑證加密存於 Keystore / Keychain，並內建自動檢查新版更新。</span>
+              <span lang="en">No NAS or server required. Download the <strong>signed Android APK</strong> directly, or sideload the <strong>unsigned iOS IPA</strong> with a free Apple ID via SideStore / AltStore / Sideloadly. Keeps 60 days in on-device SQLite with Keystore / Keychain token encryption and automatic GitHub Releases update alerts.</span>
             </p>
           </div>
           <div class="actions">
@@ -1227,18 +1227,19 @@
               href="https://github.com/chiehmin/miband-pulse/releases/latest"
               target="_blank"
               rel="noopener"
-              data-umami-event="download-apk-start"
+              data-umami-event="download-app-start"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-              <span lang="zh">下載最新 Android APK</span><span lang="en">Download Android APK</span>
+              <span lang="zh">下載 Android APK / iOS IPA</span><span lang="en">Download APK / IPA</span>
             </a>
             <a
               class="btn btn-ghost"
-              href="https://github.com/chiehmin/miband-pulse#option-1-standalone-mobile-app-android--ios--zero-server"
+              href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md"
               target="_blank"
               rel="noopener"
+              data-umami-event="open-ios-sideload-guide"
             >
-              <span lang="zh">iOS 編譯教學</span><span lang="en">iOS build guide</span>
+              <span lang="zh">iOS Sideload 安裝指南</span><span lang="en">iOS Sideload guide</span>
             </a>
           </div>
         </div>
@@ -1294,8 +1295,8 @@
         <div class="final reveal">
           <h2><span lang="zh">準備好解鎖你的小米手環數據了嗎？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
           <p class="sub" style="margin: 14px auto 0">
-            <span lang="zh">直接下載 Android APK 開始使用，或先免登入點開線上 Demo 試玩完整介面。</span>
-            <span lang="en">Download the Android APK to start right away, or explore the sample-data demo with no sign-in required.</span>
+            <span lang="zh">直接下載 Android APK / iOS IPA 開始使用，或先免登入點開線上 Demo 試玩完整介面。</span>
+            <span lang="en">Download the Android APK or iOS IPA to start right away, or explore the sample-data demo with no sign-in required.</span>
           </p>
           <div class="cta">
             <a
@@ -1303,9 +1304,9 @@
               href="https://github.com/chiehmin/miband-pulse/releases/latest"
               target="_blank"
               rel="noopener"
-              data-umami-event="download-apk-footer"
+              data-umami-event="download-app-footer"
             >
-              <span lang="zh">下載 Android APK</span><span lang="en">Download Android APK</span>
+              <span lang="zh">下載 APK / IPA</span><span lang="en">Download APK / IPA</span>
             </a>
             <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
             <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse#readme" target="_blank" rel="noopener"><span lang="zh">閱讀完整文件</span><span lang="en">Read the docs</span></a>
@@ -1323,7 +1324,8 @@
       <div class="wrap">
         <span>© 2026 <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
         <span>
-          <a href="https://github.com/chiehmin/miband-pulse/releases/latest" target="_blank" rel="noopener">Android APK</a> ·
+          <a href="https://github.com/chiehmin/miband-pulse/releases/latest" target="_blank" rel="noopener">APK / IPA</a> ·
+          <a href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md" target="_blank" rel="noopener">iOS Sideload</a> ·
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a> ·
           <a href="https://www.paypal.com/ncp/payment/9DTDTDPS7HE38" target="_blank" rel="noopener" data-umami-event="donate-paypal">Buy Me a Coffee</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/blob/main/LICENSE" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>

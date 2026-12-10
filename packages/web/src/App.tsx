@@ -654,7 +654,9 @@ export function App() {
                   <p className="mt-0.5 text-[11px] leading-snug text-cyan-800/85 dark:text-cyan-200/80">
                     {getLocalApiAdapter()?.platform === 'android' && updateCheck.latest.apkUrl
                       ? t.updateBannerAndroidHint
-                      : t.updateBannerGenericHint}
+                      : getLocalApiAdapter()?.platform === 'ios' && updateCheck.latest.ipaUrl
+                        ? t.updateBannerIosHint
+                        : t.updateBannerGenericHint}
                   </p>
                 </div>
               </div>
@@ -670,7 +672,9 @@ export function App() {
                 >
                   {getLocalApiAdapter()?.platform === 'android' && updateCheck.latest.apkUrl
                     ? t.updateDownloadApkBtn
-                    : t.updateOpenReleaseBtn}
+                    : getLocalApiAdapter()?.platform === 'ios' && updateCheck.latest.ipaUrl
+                      ? t.updateDownloadIpaBtn
+                      : t.updateOpenReleaseBtn}
                 </a>
                 <button
                   type="button"

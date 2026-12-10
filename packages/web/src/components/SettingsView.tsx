@@ -30,6 +30,7 @@ import {
   formatApkSize,
   getCachedUpdateResult,
   getCurrentAppVersion,
+  resolveUpdateAssetSizeBytes,
   resolveUpdateDownloadUrl,
   UpdateCheckResult,
 } from '../lib/appUpdate';
@@ -1518,16 +1519,30 @@ export function SettingsView({
                 <div className="min-w-0">
                   <div className="font-semibold">
                     {t.updateFoundMsg.replace('{version}', updateResult.latest.version)}
-                    {formatApkSize(updateResult.latest.apkSizeBytes) && (
+                    {formatApkSize(
+                      resolveUpdateAssetSizeBytes(
+                        updateResult.latest,
+                        localAdapter?.platform ?? null,
+                      ),
+                    ) && (
                       <span className="ml-1.5 font-normal opacity-75">
-                        ({formatApkSize(updateResult.latest.apkSizeBytes)})
+                        (
+                        {formatApkSize(
+                          resolveUpdateAssetSizeBytes(
+                            updateResult.latest,
+                            localAdapter?.platform ?? null,
+                          ),
+                        )}
+                        )
                       </span>
                     )}
                   </div>
                   <div className="mt-0.5 text-[11px] opacity-85">
                     {localAdapter?.platform === 'android' && updateResult.latest.apkUrl
                       ? t.updateBannerAndroidHint
-                      : t.updateBannerGenericHint}
+                      : localAdapter?.platform === 'ios' && updateResult.latest.ipaUrl
+                        ? t.updateBannerIosHint
+                        : t.updateBannerGenericHint}
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -1544,7 +1559,9 @@ export function SettingsView({
                     <span>
                       {localAdapter?.platform === 'android' && updateResult.latest.apkUrl
                         ? t.updateDownloadApkBtn
-                        : t.updateOpenReleaseBtn}
+                        : localAdapter?.platform === 'ios' && updateResult.latest.ipaUrl
+                          ? t.updateDownloadIpaBtn
+                          : t.updateOpenReleaseBtn}
                     </span>
                   </a>
                   <a

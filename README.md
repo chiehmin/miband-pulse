@@ -4,13 +4,14 @@
 
 # MiBand Pulse
 
-**Unlock the full physiology potential of your Xiaomi Mi Band — available as a zero-server Standalone Mobile App (Android APK / iOS) or a Self-Hosted Server (Docker / Node.js + PWA), with transparent sports science and zero subscriptions.**
+**Unlock the full physiology potential of your Xiaomi Mi Band — available as a zero-server Standalone Mobile App (Android APK / iOS IPA) or a Self-Hosted Server (Docker / Node.js + PWA), with transparent sports science and zero subscriptions.**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-📱 **[Download Android APK (Latest Release)](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🌐 **[Project Website → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[Try Live Demo → cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
+📱 **[Download Android APK / iOS IPA (Latest Release)](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🍎 **[iOS Sideload Guide](docs/ios-sideload.md#english-guide)** · 🌐 **[Project Website → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[Live Demo → /demo](https://cmwang.dev/miband-pulse/demo/)**
 
 [![Download Android APK](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=android&logoColor=white&label=Android%20APK&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
+[![Download iOS IPA](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=apple&logoColor=white&label=iOS%20IPA%20%28Sideload%29&color=18181b)](docs/ios-sideload.md#english-guide)
 [![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-06b6d4?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
 [![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
@@ -54,7 +55,7 @@ Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi wat
 
 | Mode | Best For | Where Data Lives | Highlights |
 |---|---|---|---|
-| 📱 **[Standalone Mobile App](#option-1-standalone-mobile-app-android--ios--zero-server)** | Individual Android / iOS users with **no server or NAS** | On-device **SQLite** + **Android Keystore / iOS Keychain** | [Direct Android APK download](https://github.com/chiehmin/miband-pulse/releases/latest), pull-to-refresh, swipe-to-change-day, built-in auto-update alerts |
+| 📱 **[Standalone Mobile App](#option-1-standalone-mobile-app-android--ios--zero-server)** | Individual Android / iOS users with **no server or NAS** | On-device **SQLite** + **Android Keystore / iOS Keychain** | [Signed Android APK & unsigned iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest) ([iOS sideload guide](docs/ios-sideload.md#english-guide)), pull-to-refresh, swipe-to-change-day, built-in auto-update alerts |
 | 🐳 **[Self-Hosted Server](#option-2-self-hosted-with-docker--docker-compose)** | NAS / Raspberry Pi / Home Lab, **iPhone PWA** & **Family multi-user** | Self-hosted **SQLite** (`AES-256-GCM` credentials) | 24/7 background sync scheduler, multi-user family isolation, optional password lock, iOS Shortcuts → Apple Health HRV export |
 
 ---
@@ -167,7 +168,7 @@ flowchart LR
     MiApp -->|Sync| MiCloud["Mi Health Cloud\n(*.hlth.io.mi.com)"]
 
     subgraph Mobile["Mode 1: Standalone Mobile App (Zero Server)"]
-        CapApp["Android APK / iOS App\n@miband-pulse/core + On-Device SQLite\nKeystore / Keychain"]
+        CapApp["Android APK / iOS IPA\n@miband-pulse/core + On-Device SQLite\nKeystore / Keychain"]
     end
 
     subgraph Server["Mode 2: Self-Hosted Server (Docker / Node.js)"]
@@ -200,16 +201,19 @@ Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**.
     npm run cap:sync:android -w @miband-pulse/mobile
     cd packages/mobile/android && ./gradlew assembleRelease
     ```
-- **iOS (Xcode / TestFlight):** Open the generated CocoaPods Xcode workspace on macOS (requires Xcode + CocoaPods):
-  ```bash
-  npm install
-  npm run build:mobile
-  npm run cap:sync:ios -w @miband-pulse/mobile
-  open packages/mobile/ios/App/App.xcworkspace
-  ```
-  Select your Apple Developer Team in **Signing & Capabilities** and run on your iPhone or archive for TestFlight.
-  > **iOS note:** Free Apple ID sideloads expire every 7 days; for hassle-free long-term iPhone use, Option 2 (Docker/Node self-hosting + Safari PWA) remains the smoothest path.
-- **Native mobile touches:** Pull-to-refresh sync, horizontal swipe between days on Today, pinned App Bar, foreground/background auto-sync, and automatic GitHub Releases update alerts.
+- **iOS (`.ipa`) — Pre-built Unsigned IPA for Sideloading:**
+  - 👉 **[Download Latest Unsigned iOS IPA (GitHub Releases)](https://github.com/chiehmin/miband-pulse/releases/latest)** (`miband-pulse-x.y.z-ios-unsigned.ipa`)
+  - 📖 **[Full iOS Sideloading Guide (SideStore / AltStore / Sideloadly / LiveContainer / TrollStore)](docs/ios-sideload.md#english-guide)**
+  - Requires **no paid Apple Developer account or special entitlements** — install with a free Apple ID via **SideStore** (recommended for PC-free Wi-Fi auto-refresh), **AltStore**, or **Sideloadly**. Re-signing future `.ipa` updates with the same tool and Apple ID keeps your local SQLite history and Keychain login intact.
+  - Or compile from source on macOS (Xcode + CocoaPods) for direct device install / TestFlight:
+    ```bash
+    npm install
+    npm run build:mobile
+    npm run cap:sync:ios -w @miband-pulse/mobile
+    open packages/mobile/ios/App/App.xcworkspace
+    ```
+  > **iOS note:** Free Apple ID sideloads require a 7-day refresh (automated over Wi-Fi with SideStore). If you prefer zero-maintenance iPhone access without sideloading, Option 2 (Docker/Node self-hosting + Safari PWA) never expires.
+- **Native mobile touches:** Pull-to-refresh sync, horizontal swipe between days on Today, pinned App Bar, foreground/background auto-sync, and automatic GitHub Releases update alerts (direct APK download on Android, direct IPA download on iOS).
 
 ---
 

@@ -5,7 +5,7 @@ export const GITHUB_LATEST_RELEASE_API =
 export const GITHUB_RELEASES_URL = 'https://github.com/chiehmin/miband-pulse/releases';
 export const AUTO_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
-const CACHE_KEY = 'miband_pulse_update_cache_v1';
+const CACHE_KEY = 'miband_pulse_update_cache_v2';
 const DISMISSED_KEY = 'miband_pulse_update_dismissed_v1';
 const REQUEST_TIMEOUT_MS = 8_000;
 
@@ -16,6 +16,9 @@ export interface ReleaseInfo {
   apkUrl: string | null;
   apkName: string | null;
   apkSizeBytes: number | null;
+  ipaUrl: string | null;
+  ipaName: string | null;
+  ipaSizeBytes: number | null;
   publishedAt: string | null;
   notes: string;
 }
@@ -101,6 +104,26 @@ function isTrustedGitHubUrl(url: unknown): url is string {
   return typeof url === 'string' && /^https:\/\/github\.com\/chiehmin\/miband-pulse\//i.test(url);
 }
 
+function findTrustedAsset(
+  assets: unknown[],
+  extension: '.apk' | '.ipa',
+): { name: string; url: string; sizeBytes: number | null } | null {
+  const match = assets.find(
+    (item): item is Record<string, unknown> =>
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as Record<string, unknown>).name === 'string' &&
+      ((item as Record<string, unknown>).name as string).toLowerCase().endsWith(extension) &&
+      isTrustedGitHubUrl((item as Record<string, unknown>).browser_download_url),
+  );
+  if (!match) return null;
+  return {
+    name: match.name as string,
+    url: match.browser_download_url as string,
+    sizeBytes: typeof match.size === 'number' && match.size > 0 ? match.size : null,
+  };
+}
+
 export function parseGitHubRelease(payload: unknown): ReleaseInfo | null {
   if (!payload || typeof payload !== 'object') return null;
   const obj = payload as Record<string, unknown>;
@@ -113,33 +136,20 @@ export function parseGitHubRelease(payload: unknown): ReleaseInfo | null {
     ? obj.html_url
     : `${GITHUB_RELEASES_URL}/tag/${encodeURIComponent(tagName)}`;
 
-  let apkUrl: string | null = null;
-  let apkName: string | null = null;
-  let apkSizeBytes: number | null = null;
-
-  if (Array.isArray(obj.assets)) {
-    const apkAsset = obj.assets.find(
-      (item): item is Record<string, unknown> =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as Record<string, unknown>).name === 'string' &&
-        ((item as Record<string, unknown>).name as string).toLowerCase().endsWith('.apk') &&
-        isTrustedGitHubUrl((item as Record<string, unknown>).browser_download_url),
-    );
-    if (apkAsset) {
-      apkName = apkAsset.name as string;
-      apkUrl = apkAsset.browser_download_url as string;
-      apkSizeBytes = typeof apkAsset.size === 'number' && apkAsset.size > 0 ? apkAsset.size : null;
-    }
-  }
+  const assets = Array.isArray(obj.assets) ? obj.assets : [];
+  const apkAsset = findTrustedAsset(assets, '.apk');
+  const ipaAsset = findTrustedAsset(assets, '.ipa');
 
   return {
     version,
     tagName,
     releaseUrl,
-    apkUrl,
-    apkName,
-    apkSizeBytes,
+    apkUrl: apkAsset?.url ?? null,
+    apkName: apkAsset?.name ?? null,
+    apkSizeBytes: apkAsset?.sizeBytes ?? null,
+    ipaUrl: ipaAsset?.url ?? null,
+    ipaName: ipaAsset?.name ?? null,
+    ipaSizeBytes: ipaAsset?.sizeBytes ?? null,
     publishedAt: typeof obj.published_at === 'string' ? obj.published_at : null,
     notes: typeof obj.body === 'string' ? obj.body.trim() : '',
   };
@@ -158,7 +168,23 @@ export function resolveUpdateDownloadUrl(
   if (platform === 'android' && latest.apkUrl) {
     return latest.apkUrl;
   }
+  if (platform === 'ios' && latest.ipaUrl) {
+    return latest.ipaUrl;
+  }
   return latest.releaseUrl;
+}
+
+export function resolveUpdateAssetSizeBytes(
+  latest: ReleaseInfo,
+  platform?: MobilePlatform | null,
+): number | null {
+  if (platform === 'ios') {
+    return latest.ipaSizeBytes ?? null;
+  }
+  if (platform === 'android') {
+    return latest.apkSizeBytes ?? null;
+  }
+  return latest.apkSizeBytes ?? latest.ipaSizeBytes ?? null;
 }
 
 function readStorage(key: string): string | null {

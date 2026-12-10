@@ -119,15 +119,8 @@ jobs:
           path: artifacts/*.apk
           retention-days: 30
 
-      - name: Publish APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/*.apk
-          generate_release_notes: true
-
   ios:
-    name: Build iOS Xcode Project
+    name: Build iOS IPA (Unsigned)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -150,6 +143,7 @@ jobs:
             VERSION_NAME="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
           fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "ios_marketing_version=${VERSION_NAME%%-*}" >> "$GITHUB_OUTPUT"
           echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
       - name: Build standalone mobile bundle & sync iOS (CocoaPods)
@@ -160,13 +154,84 @@ jobs:
           node scripts/sync-version.mjs --ios-only "${{ steps.meta.outputs.version_name }}" --build-number "${{ steps.meta.outputs.version_code }}"
           npm run cap:sync:ios -w @miband-pulse/mobile
 
-      - name: Compile iOS App (Simulator verification build)
+      - name: Compile iOS App (unsigned ARM64 device build)
         run: |
           xcodebuild \
             -workspace packages/mobile/ios/App/App.xcworkspace \
             -scheme App \
             -configuration Release \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath packages/mobile/ios/build \
+            MARKETING_VERSION="${{ steps.meta.outputs.ios_marketing_version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.version_code }}" \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Package unsigned IPA for sideloading
+        run: |
+          APP_PATH="packages/mobile/ios/build/Build/Products/Release-iphoneos/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Expected device build bundle not found at $APP_PATH"
+            exit 1
+          fi
+
+          STAGE_DIR="${RUNNER_TEMP}/ipa-stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR/Payload" artifacts
+          ditto "$APP_PATH" "$STAGE_DIR/Payload/App.app"
+
+          # Ensure no stray signatures or provisioning profiles remain in the unsigned bundle
+          find "$STAGE_DIR/Payload/App.app" -name "_CodeSignature" -type d -exec rm -rf {} +
+          find "$STAGE_DIR/Payload/App.app" -name "embedded.mobileprovision" -type f -delete
+
+          echo "Binary architecture:"
+          file "$STAGE_DIR/Payload/App.app/App"
+          file "$STAGE_DIR/Payload/App.app/App" | grep -q "arm64"
+          echo "CFBundleShortVersionString: $(plutil -extract CFBundleShortVersionString raw "$STAGE_DIR/Payload/App.app/Info.plist")"
+          echo "CFBundleVersion: $(plutil -extract CFBundleVersion raw "$STAGE_DIR/Payload/App.app/Info.plist")"
+          if [ -d "$STAGE_DIR/Payload/App.app/Frameworks" ]; then
+            echo "Embedded Frameworks:"
+            ls -la "$STAGE_DIR/Payload/App.app/Frameworks"
+          fi
+
+          IPA_PATH="${GITHUB_WORKSPACE}/artifacts/miband-pulse-${{ steps.meta.outputs.version_name }}-ios-unsigned.ipa"
+          (cd "$STAGE_DIR" && zip -r -y -9 "$IPA_PATH" Payload >/dev/null)
+          ls -lh "$IPA_PATH"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miband-pulse-ios-ipa
+          path: artifacts/*.ipa
+          retention-days: 30
+
+  release:
+    name: Publish Mobile Artifacts to GitHub Release
+    needs: [android, ios]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: miband-pulse-android-apk
+          path: release-assets
+
+      - name: Download iOS IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: miband-pulse-ios-ipa
+          path: release-assets
+
+      - name: Verify release assets
+        run: ls -lh release-assets
+
+      - name: Publish APK & IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
