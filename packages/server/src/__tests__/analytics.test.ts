@@ -184,4 +184,30 @@ describe('Physiology Analytics Engine', () => {
     expect(done.progressStatus).toBe('in_zone');
     expect(done.adviceCode).toBe('in_zone_done');
   });
+
+  it('distinguishes awaiting-sleep (pending) from baseline calibrating', () => {
+    const baselineHrv = [55, 58, 60, 57, 62, 59, 61, 56, 60, 58];
+    const baselineRhr = [54, 55, 53, 54, 55, 54, 53, 55, 54, 54];
+
+    const pendingDay = calculateRecovery({
+      hrvMs: null,
+      restingHrBpm: null,
+      sleepScore: null,
+      baselineHrvValues: baselineHrv,
+      baselineRhrValues: baselineRhr,
+    });
+    expect(pendingDay.score).toBeNull();
+    expect(pendingDay.zone).toBe('pending');
+    expect(pendingDay.calibrating).toBe(false);
+    expect(pendingDay.notes).toContain('awaiting_sleep');
+
+    const load = calculateTrainingLoad([]);
+    const guidance = calculateTargetStrain({
+      recoveryScore: pendingDay.score,
+      recoveryZone: pendingDay.zone,
+      currentStrainPct: 7,
+      trainingLoad: load,
+    });
+    expect(guidance.adviceCode).toBe('awaiting_sleep');
+  });
 });

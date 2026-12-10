@@ -35,7 +35,8 @@ export type TargetAdviceCode =
   | 'capped_overreach'
   | 'in_zone_done'
   | 'above_target'
-  | 'calibrating_moderate';
+  | 'calibrating_moderate'
+  | 'awaiting_sleep';
 
 export interface TargetStrainGuidance {
   minPct: number;
@@ -180,6 +181,8 @@ export function calculateTargetStrain(input: {
     adviceCode = 'green_push';
   } else if (recoveryZone === 'yellow') {
     adviceCode = 'yellow_steady';
+  } else if (recoveryZone === 'pending') {
+    adviceCode = 'awaiting_sleep';
   } else {
     adviceCode = 'calibrating_moderate';
   }

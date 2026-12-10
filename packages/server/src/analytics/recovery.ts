@@ -15,7 +15,7 @@ export interface RecoveryInput {
 
 export interface RecoveryResult {
   score: number | null;
-  zone: 'green' | 'yellow' | 'red' | 'calibrating';
+  zone: 'green' | 'yellow' | 'red' | 'calibrating' | 'pending';
   calibrating: boolean;
   hrvComponent: number | null;
   rhrComponent: number | null;
@@ -115,10 +115,11 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
   if (sleepComponent != null) weighted.push({ score: sleepComponent, weight: 0.25 });
 
   if (weighted.length === 0) {
+    notes.push('awaiting_sleep');
     return {
       score: null,
-      zone: 'calibrating',
-      calibrating: true,
+      zone: 'pending',
+      calibrating,
       hrvComponent,
       rhrComponent,
       sleepComponent,

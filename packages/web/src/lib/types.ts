@@ -6,7 +6,7 @@ export interface BaselineStats {
 
 export interface RecoveryResult {
   score: number | null;
-  zone: 'green' | 'yellow' | 'red' | 'calibrating';
+  zone: 'green' | 'yellow' | 'red' | 'calibrating' | 'pending';
   calibrating: boolean;
   hrvComponent: number | null;
   rhrComponent: number | null;
@@ -79,7 +79,8 @@ export type TargetAdviceCode =
   | 'capped_overreach'
   | 'in_zone_done'
   | 'above_target'
-  | 'calibrating_moderate';
+  | 'calibrating_moderate'
+  | 'awaiting_sleep';
 
 export interface TargetStrainGuidance {
   minPct: number;
