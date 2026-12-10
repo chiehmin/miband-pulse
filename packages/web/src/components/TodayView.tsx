@@ -10,8 +10,9 @@ import {
   Wind,
 } from 'lucide-react';
 import { copy, formatMinutes, Lang } from '../lib/i18n';
-import { DailyOverview, TargetAdviceCode } from '../lib/types';
+import { DailyOverview, RecoveryResult, TargetAdviceCode } from '../lib/types';
 import { HeartRateLineChart } from './Charts';
+import { DatePickerPopover } from './DatePickerPopover';
 import { GaugeRing } from './GaugeRing';
 import { InfoTip } from './InfoTip';
 
@@ -20,8 +21,13 @@ interface TodayViewProps {
   data: DailyOverview | null;
   loading: boolean;
   syncing: boolean;
+  selectedDate: string;
+  todayDate: string;
+  dayZones?: Record<string, RecoveryResult['zone']>;
   isToday: boolean;
   onShiftDate: (delta: number) => void;
+  onSelectDate: (isoDate: string) => void;
+  onGoToday: () => void;
   onSyncNow: () => void;
   onGoSettings: () => void;
 }
@@ -31,8 +37,13 @@ export function TodayView({
   data,
   loading,
   syncing,
+  selectedDate,
+  todayDate,
+  dayZones,
   isToday,
   onShiftDate,
+  onSelectDate,
+  onGoToday,
   onSyncNow,
   onGoSettings,
 }: TodayViewProps) {
@@ -82,32 +93,52 @@ export function TodayView({
   return (
     <div className="space-y-4">
       {/* Date header & sync button */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => onShiftDate(-1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="min-w-[104px] text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            {isToday ? `${t.today} · ${data?.date.slice(5) ?? ''}` : data?.date ?? '—'}
-          </span>
+          <DatePickerPopover
+            lang={lang}
+            selectedDate={selectedDate}
+            todayDate={todayDate}
+            isToday={isToday}
+            label={
+              isToday
+                ? `${t.today} · ${data?.date.slice(5) ?? ''}`
+                : (data?.date ?? selectedDate) || '—'
+            }
+            dayZones={dayZones}
+            onSelectDate={onSelectDate}
+            onGoToday={onGoToday}
+          />
           <button
             type="button"
             disabled={isToday}
             onClick={() => onShiftDate(1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-30 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-30 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
+          {!isToday && (
+            <button
+              type="button"
+              onClick={onGoToday}
+              className="flex h-8 shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+            >
+              {t.backToToday}
+            </button>
+          )}
         </div>
         <button
           type="button"
           onClick={onSyncNow}
           disabled={syncing}
-          className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''}`}

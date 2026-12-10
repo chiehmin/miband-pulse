@@ -20,7 +20,7 @@ import {
 } from './lib/connection';
 import { copy, Lang } from './lib/i18n';
 import { applyTheme, resolveInitialTheme, subscribeSystemTheme, Theme } from './lib/theme';
-import { AuthUser, DailyOverview, FamilyMemberSummary, TrendsResponse } from './lib/types';
+import { AuthUser, DailyOverview, FamilyMemberSummary, RecoveryResult, TrendsResponse } from './lib/types';
 import { SettingsView } from './components/SettingsView';
 import { InstallBanner } from './components/InstallBanner';
 import { TodayView } from './components/TodayView';
@@ -227,14 +227,30 @@ export function App() {
     }
   }
 
+  function handleSelectDate(isoDate: string) {
+    if (!isoDate || (todayDate && isoDate > todayDate)) return;
+    setSelectedDate(isoDate);
+    void loadDashboard(isoDate === todayDate ? undefined : isoDate);
+  }
+
   function handleShiftDate(delta: number) {
     const base = selectedDate || todayDate;
     if (!base) return;
-    const next = shiftIsoDate(base, delta);
-    if (todayDate && next > todayDate) return;
-    setSelectedDate(next);
-    void loadDashboard(next === todayDate ? undefined : next);
+    handleSelectDate(shiftIsoDate(base, delta));
   }
+
+  function handleGoToday() {
+    if (!todayDate) return;
+    handleSelectDate(todayDate);
+  }
+
+  const dayZones = useMemo(() => {
+    const map: Record<string, RecoveryResult['zone']> = {};
+    for (const pt of trends?.points ?? []) {
+      map[pt.date] = pt.recoveryZone;
+    }
+    return map;
+  }, [trends]);
 
   function handleUnlocked(nextSession: SavedSession) {
     saveSession(nextSession);
@@ -445,8 +461,13 @@ export function App() {
             data={dayData}
             loading={loading}
             syncing={syncing}
+            selectedDate={selectedDate || dayData?.date || todayDate}
+            todayDate={todayDate}
+            dayZones={dayZones}
             isToday={!selectedDate || selectedDate === todayDate}
             onShiftDate={handleShiftDate}
+            onSelectDate={handleSelectDate}
+            onGoToday={handleGoToday}
             onSyncNow={handleSyncNow}
             onGoSettings={() => setTab('settings')}
           />

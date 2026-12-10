@@ -173,6 +173,8 @@ export const copy = {
     memberAddedMsg: '已新增成員帳號',
     memberUpdatedMsg: '已更新成員資料',
     changePasswordToggle: '同時修改登入密碼',
+    backToToday: '回今天',
+    selectDate: '選擇日期',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -353,6 +355,8 @@ export const copy = {
     memberAddedMsg: 'Member account created',
     memberUpdatedMsg: 'Member updated',
     changePasswordToggle: 'Also change password',
+    backToToday: 'Today',
+    selectDate: 'Select date',
   },
 } as const;
 
