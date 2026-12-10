@@ -1,11 +1,13 @@
 import {
   HeartRateSample,
   RawFitnessEntry,
+  RawSportRecord,
   RestingHrSample,
   SleepSession,
   SleepStage,
   SpO2Sample,
   StepsRecord,
+  WorkoutRecord,
 } from './types.js';
 
 const HRV_MS_MIN = 5;
@@ -280,4 +282,75 @@ export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
   return [...hourly.entries()]
     .map(([timestamp, steps]) => ({ timestamp, steps }))
     .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export function parseSportRecords(rawList: RawSportRecord[]): WorkoutRecord[] {
+  const deduped = new Map<string, WorkoutRecord>();
+
+  for (const item of rawList) {
+    try {
+      const obj = (
+        typeof item.value === 'string' ? JSON.parse(item.value) : item.value
+      ) as Record<string, unknown>;
+      const startRaw = numField(obj, 'start_time', 'time') ?? item.time;
+      const endRaw = numField(obj, 'end_time');
+      const durRaw = numField(obj, 'duration');
+
+      const startTime = Math.floor(startRaw ?? 0);
+      const durationSec = Math.round(
+        durRaw != null
+          ? durRaw
+          : endRaw != null && endRaw > startTime
+            ? endRaw - startTime
+            : 0,
+      );
+      if (startTime <= 0 || durationSec <= 0) continue;
+
+      const endTime = Math.floor(endRaw != null && endRaw >= startTime ? endRaw : startTime + durationSec);
+      const sportKey = (item.key || item.category || 'workout').trim();
+      const category = (item.category || item.key || 'workout').trim();
+
+      const distanceRaw = numField(obj, 'distance');
+      const caloriesRaw = numField(obj, 'calories');
+      const avgHrRaw = numField(obj, 'avg_hrm', 'avg_hr');
+      const maxHrRaw = numField(obj, 'max_hrm', 'max_hr');
+      const minHrRaw = numField(obj, 'min_hrm', 'min_hr');
+      const avgPaceRaw = numField(obj, 'avg_pace');
+      const maxSpeedRaw = numField(obj, 'max_speed');
+      const stepsRaw = numField(obj, 'steps');
+      const avgCadenceRaw = numField(obj, 'avg_cadence');
+      const sportTypeRaw = numField(obj, 'sport_type');
+
+      const record: WorkoutRecord = {
+        startTime,
+        endTime,
+        sportKey,
+        category,
+        sportType: sportTypeRaw != null ? Math.round(sportTypeRaw) : null,
+        durationSec,
+        distanceM: distanceRaw != null && distanceRaw > 0 ? Math.round(distanceRaw) : null,
+        calories: caloriesRaw != null && caloriesRaw > 0 ? Math.round(caloriesRaw) : null,
+        avgHr: avgHrRaw != null && avgHrRaw > 0 ? Math.round(avgHrRaw) : null,
+        maxHr: maxHrRaw != null && maxHrRaw > 0 ? Math.round(maxHrRaw) : null,
+        minHr: minHrRaw != null && minHrRaw > 0 ? Math.round(minHrRaw) : null,
+        avgPaceSecPerKm: avgPaceRaw != null && avgPaceRaw > 0 ? Math.round(avgPaceRaw) : null,
+        maxSpeedKmh: maxSpeedRaw != null && maxSpeedRaw > 0 ? Math.round(maxSpeedRaw * 10) / 10 : null,
+        steps: stepsRaw != null && stepsRaw > 0 ? Math.round(stepsRaw) : null,
+        avgCadence: avgCadenceRaw != null && avgCadenceRaw > 0 ? Math.round(avgCadenceRaw) : null,
+        zonesSec: {
+          warmup: Math.max(0, Math.round(numField(obj, 'hrm_warm_up_duration') ?? 0)),
+          fatBurn: Math.max(0, Math.round(numField(obj, 'hrm_fat_burning_duration') ?? 0)),
+          aerobic: Math.max(0, Math.round(numField(obj, 'hrm_aerobic_duration') ?? 0)),
+          anaerobic: Math.max(0, Math.round(numField(obj, 'hrm_anaerobic_duration') ?? 0)),
+          extreme: Math.max(0, Math.round(numField(obj, 'hrm_extreme_duration') ?? 0)),
+        },
+      };
+
+      deduped.set(`${startTime}:${sportKey}`, record);
+    } catch {
+      // skip malformed sport record
+    }
+  }
+
+  return [...deduped.values()].sort((a, b) => b.startTime - a.startTime);
 }

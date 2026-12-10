@@ -2,6 +2,7 @@ import type { PingResult } from './api';
 import type {
   AccountInfoResponse,
   AuthUser,
+  CardioFitnessResult,
   DailyOverview,
   FamilyMemberSummary,
   MiStatusResponse,
@@ -12,6 +13,7 @@ import type {
   TrendsResponse,
   UserProfileSettings,
   UserRole,
+  WorkoutSummary,
 } from './types';
 
 export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
@@ -203,9 +205,194 @@ function buildSleepStages(dateStartSec: number, durationMin: number, deepMin: nu
   return { sleepStages, sleepWindow: { startTime, endTime } };
 }
 
+function buildDemoCardioFitness(member: DemoMemberState): CardioFitnessResult {
+  if (member.user.id === 'demo-alex') {
+    return {
+      vo2Max: 47.4,
+      rating: 'excellent',
+      fitnessAge: 26,
+      actualAge: member.profile.age,
+      ageDelta: 26 - member.profile.age,
+      method: 'running_calibrated',
+      calibratedRunsCount: 3,
+      maxHrUsed: 208 - Math.round(0.7 * member.profile.age),
+      restingHrUsed: member.rhrMean,
+    };
+  }
+  return {
+    vo2Max: 41.2,
+    rating: 'excellent',
+    fitnessAge: 24,
+    actualAge: member.profile.age,
+    ageDelta: 24 - member.profile.age,
+    method: 'running_calibrated',
+    calibratedRunsCount: 2,
+    maxHrUsed: 208 - Math.round(0.7 * member.profile.age),
+    restingHrUsed: member.rhrMean,
+  };
+}
+
+function buildWorkoutsForDay(
+  member: DemoMemberState,
+  isoDate: string,
+  todayIso: string,
+  dayOffsetFromStart: number,
+): WorkoutSummary[] {
+  const isToday = isoDate === todayIso;
+  const dayStart = dayEpochStartSec(isoDate);
+  const pattern = (dayOffsetFromStart + member.seedOffset) % 7;
+
+  if (!isToday && pattern !== 0 && pattern !== 2 && pattern !== 4 && pattern !== 5) {
+    return [];
+  }
+
+  const u = seededUnit(member.seedOffset * 13 + dayOffsetFromStart * 31);
+  if (isToday || pattern === 0) {
+    const startTime = dayStart + (isToday ? 7 * 3600 + 5 * 60 : 18 * 3600);
+    const durationSec = isToday ? 1980 : Math.round(1680 + u * 720);
+    const distanceM = Math.round((durationSec / 60) * (isToday ? 148 : 138 + u * 22));
+    return [
+      {
+        startTime,
+        endTime: startTime + durationSec,
+        date: isoDate,
+        sportKey: 'outdoor_running',
+        category: 'running',
+        sportType: 1,
+        durationSec,
+        distanceM,
+        calories: Math.round((durationSec / 60) * 13.8),
+        avgHr: Math.round(144 + u * 8),
+        maxHr: Math.round(164 + u * 10),
+        minHr: 108,
+        avgPaceSecPerKm: Math.round(durationSec / (distanceM / 1000)),
+        maxSpeedKmh: 11.4,
+        steps: Math.round(durationSec * 2.18),
+        avgCadence: 142,
+        zonesSec: {
+          warmup: Math.round(durationSec * 0.06),
+          fatBurn: Math.round(durationSec * 0.22),
+          aerobic: Math.round(durationSec * 0.42),
+          anaerobic: Math.round(durationSec * 0.28),
+          extreme: Math.round(durationSec * 0.02),
+        },
+        spo2Avg: 97.4,
+        spo2Min: 95,
+        spo2Max: 99,
+      },
+    ];
+  }
+
+  if (pattern === 2) {
+    const startTime = dayStart + 19 * 3600 + 30 * 60;
+    const durationSec = Math.round(2100 + u * 600);
+    const distanceM = Math.round((durationSec / 3600) * 16500);
+    return [
+      {
+        startTime,
+        endTime: startTime + durationSec,
+        date: isoDate,
+        sportKey: 'outdoor_riding',
+        category: 'outdoor_riding',
+        sportType: 6,
+        durationSec,
+        distanceM,
+        calories: Math.round((durationSec / 60) * 10.2),
+        avgHr: Math.round(124 + u * 10),
+        maxHr: Math.round(146 + u * 8),
+        minHr: 84,
+        avgPaceSecPerKm: null,
+        maxSpeedKmh: 25.4,
+        steps: null,
+        avgCadence: null,
+        zonesSec: {
+          warmup: Math.round(durationSec * 0.14),
+          fatBurn: Math.round(durationSec * 0.48),
+          aerobic: Math.round(durationSec * 0.34),
+          anaerobic: Math.round(durationSec * 0.04),
+          extreme: 0,
+        },
+        spo2Avg: 97.8,
+        spo2Min: 96,
+        spo2Max: 99,
+      },
+    ];
+  }
+
+  if (pattern === 4) {
+    const startTime = dayStart + 21 * 3600;
+    const durationSec = Math.round(1800 + u * 450);
+    const distanceM = Math.round((durationSec / 60) * 78);
+    return [
+      {
+        startTime,
+        endTime: startTime + durationSec,
+        date: isoDate,
+        sportKey: 'outdoor_walking',
+        category: 'walking',
+        sportType: 2,
+        durationSec,
+        distanceM,
+        calories: Math.round((durationSec / 60) * 5.2),
+        avgHr: Math.round(92 + u * 10),
+        maxHr: Math.round(112 + u * 10),
+        minHr: 72,
+        avgPaceSecPerKm: Math.round(durationSec / (distanceM / 1000)),
+        maxSpeedKmh: 6.4,
+        steps: Math.round(durationSec * 1.6),
+        avgCadence: 106,
+        zonesSec: {
+          warmup: Math.round(durationSec * 0.72),
+          fatBurn: Math.round(durationSec * 0.28),
+          aerobic: 0,
+          anaerobic: 0,
+          extreme: 0,
+        },
+        spo2Avg: 98.1,
+        spo2Min: 96,
+        spo2Max: 99,
+      },
+    ];
+  }
+
+  const startTime = dayStart + 18 * 3600 + 20 * 60;
+  const durationSec = 2400;
+  return [
+    {
+      startTime,
+      endTime: startTime + durationSec,
+      date: isoDate,
+      sportKey: 'free_training',
+      category: 'free_training',
+      sportType: 10,
+      durationSec,
+      distanceM: null,
+      calories: 265,
+      avgHr: 118,
+      maxHr: 149,
+      minHr: 78,
+      avgPaceSecPerKm: null,
+      maxSpeedKmh: null,
+      steps: null,
+      avgCadence: null,
+      zonesSec: {
+        warmup: 420,
+        fatBurn: 1120,
+        aerobic: 680,
+        anaerobic: 180,
+        extreme: 0,
+      },
+      spo2Avg: 97.6,
+      spo2Min: 96,
+      spo2Max: 99,
+    },
+  ];
+}
+
 function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: string, dayOffsetFromStart: number): {
   overview: DailyOverview;
   trend: TrendPoint;
+  workouts: WorkoutSummary[];
 } {
   const isToday = isoDate === todayIso;
   const seed = member.seedOffset * 1000 + dayOffsetFromStart * 17;
@@ -266,7 +453,7 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
       ? 58
       : 49
     : clamp(Math.round(isHardWorkoutDay ? 44 + u4 * 34 : 18 + u4 * 18), 14, 86);
-  const strainWhoop = round1((strainPct / 100) * 21);
+  const strainIndex = round1((strainPct / 100) * 21);
   const rawTrimp = round1(strainPct * 1.15);
 
   const aerobicMin = Math.round(isToday ? 34 : isHardWorkoutDay ? 24 + u2 * 34 : 8 + u3 * 10);
@@ -352,12 +539,15 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
   const progressStatus: 'below' | 'in_zone' | 'above' =
     strainPct < minPct ? 'below' : strainPct > maxPct ? 'above' : 'in_zone';
 
+  const dayWorkouts = buildWorkoutsForDay(member, isoDate, todayIso, dayOffsetFromStart);
+  const cardioFitness = buildDemoCardioFitness(member);
+
   const overview: DailyOverview = {
     date: isoDate,
     recovery,
     strain: {
       strainPct,
-      strainWhoop,
+      strainIndex,
       rawTrimp,
       maxHrUsed: maxHr,
       restingHrUsed: restingHrBpm,
@@ -381,8 +571,8 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
     targetStrain: {
       minPct,
       maxPct,
-      minWhoop: round1((minPct / 100) * 21),
-      maxWhoop: round1((maxPct / 100) * 21),
+      minIndex: round1((minPct / 100) * 21),
+      maxIndex: round1((maxPct / 100) * 21),
       currentPct: strainPct,
       progressStatus,
       loadAdjustment: 'none',
@@ -398,6 +588,8 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
                 : 'red_recover',
     },
     trainingLoad,
+    cardioFitness,
+    workouts: dayWorkouts,
     hrvMs,
     hrvRange: { min: Math.round(hrvMs - 11), max: Math.round(hrvMs + 14) },
     restingHrBpm,
@@ -416,7 +608,7 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
     recoveryScore,
     recoveryZone: zone,
     strainPct,
-    strainWhoop,
+    strainIndex,
     rawTrimp,
     aerobicMin,
     sleepScore,
@@ -426,7 +618,7 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
     steps,
   };
 
-  return { overview, trend };
+  return { overview, trend, workouts: dayWorkouts };
 }
 
 function buildPendingDayOverview(member: DemoMemberState, isoDate: string): DailyOverview {
@@ -448,7 +640,7 @@ function buildPendingDayOverview(member: DemoMemberState, isoDate: string): Dail
     },
     strain: {
       strainPct: 0,
-      strainWhoop: 0,
+      strainIndex: 0,
       rawTrimp: 0,
       maxHrUsed: member.maxHr,
       restingHrUsed: member.rhrMean,
@@ -486,20 +678,24 @@ function buildPendingDayOverview(member: DemoMemberState, isoDate: string): Dail
 function getMemberTrendsAndDays(member: DemoMemberState): {
   daysByDate: Map<string, DailyOverview>;
   points: TrendPoint[];
+  allWorkouts: WorkoutSummary[];
 } {
   const todayIso = getTodayIsoDate();
   const startIso = addDaysIso(todayIso, -(TOTAL_DAYS - 1));
   const daysByDate = new Map<string, DailyOverview>();
   const points: TrendPoint[] = [];
+  const allWorkouts: WorkoutSummary[] = [];
 
   for (let i = 0; i < TOTAL_DAYS; i++) {
     const iso = addDaysIso(startIso, i);
-    const { overview, trend } = buildDayForMember(member, iso, todayIso, i);
+    const { overview, trend, workouts } = buildDayForMember(member, iso, todayIso, i);
     daysByDate.set(iso, overview);
     points.push(trend);
+    allWorkouts.push(...workouts);
   }
 
-  return { daysByDate, points };
+  allWorkouts.sort((a, b) => b.startTime - a.startTime);
+  return { daysByDate, points, allWorkouts };
 }
 
 export async function demoPingServer(): Promise<PingResult> {
@@ -554,8 +750,9 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
 
   if (pathname === '/api/dashboard/trends' && method === 'GET') {
     const reqDays = Math.min(TOTAL_DAYS, Math.max(7, Number(url.searchParams.get('days') ?? 30) || 30));
-    const { points, daysByDate } = getMemberTrendsAndDays(active);
+    const { points, daysByDate, allWorkouts } = getMemberTrendsAndDays(active);
     const slice = points.slice(-reqDays);
+    const startIso = slice[0]?.date ?? getTodayIsoDate();
     const todayOverview = daysByDate.get(getTodayIsoDate());
     const resp: TrendsResponse = {
       days: reqDays,
@@ -564,6 +761,8 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
       rhrBaselineMean: round1(active.rhrMean),
       rhrBaselineStd: 2.1,
       trainingLoad: todayOverview?.trainingLoad,
+      cardioFitness: todayOverview?.cardioFitness,
+      workouts: allWorkouts.filter((w) => w.date >= startIso),
       points: slice,
     };
     return resp as T;

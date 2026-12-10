@@ -64,6 +64,42 @@ export interface StepsRecord {
   steps: number;
 }
 
+export interface RawSportRecord {
+  key: string;
+  category?: string;
+  time: number;
+  value: string;
+  sid?: string;
+  zoneOffset?: number;
+}
+
+export interface WorkoutHrZonesSec {
+  warmup: number;
+  fatBurn: number;
+  aerobic: number;
+  anaerobic: number;
+  extreme: number;
+}
+
+export interface WorkoutRecord {
+  startTime: number;
+  endTime: number;
+  sportKey: string;
+  category: string;
+  sportType: number | null;
+  durationSec: number;
+  distanceM: number | null;
+  calories: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  minHr: number | null;
+  avgPaceSecPerKm: number | null;
+  maxSpeedKmh: number | null;
+  steps: number | null;
+  avgCadence: number | null;
+  zonesSec: WorkoutHrZonesSec;
+}
+
 export type MiRegionCode = 'cn' | 'sg' | 'us' | 'de' | 'ru' | 'i2';
 
 export const ALL_MI_REGIONS: readonly MiRegionCode[] = [

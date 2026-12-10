@@ -42,8 +42,8 @@ export type TargetAdviceCode =
 export interface TargetStrainGuidance {
   minPct: number;
   maxPct: number;
-  minWhoop: number;
-  maxWhoop: number;
+  minIndex: number;
+  maxIndex: number;
   currentPct: number;
   progressStatus: 'below' | 'in_zone' | 'above';
   loadAdjustment: 'none' | 'boost' | 'capped';
@@ -202,8 +202,8 @@ export function calculateTargetStrain(input: {
   return {
     minPct,
     maxPct,
-    minWhoop: round1((minPct / 100) * 21),
-    maxWhoop: round1((maxPct / 100) * 21),
+    minIndex: round1((minPct / 100) * 21),
+    maxIndex: round1((maxPct / 100) * 21),
     currentPct: currentStrainPct,
     progressStatus,
     loadAdjustment,

@@ -1,6 +1,7 @@
 import { formatDateInTz } from '../miclient/parsers.js';
 import { HeartRateSample, SleepStage } from '../miclient/types.js';
-import { DEFAULT_USER_ID, PulseDatabase, StoredSleepRow } from '../storage/db.js';
+import { DEFAULT_USER_ID, PulseDatabase, StoredSleepRow, StoredWorkoutRow } from '../storage/db.js';
+import { calculateCardioFitness, CardioFitnessResult } from './fitness.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
 import { calculateSleepAnalysis, SleepAnalysisResult } from './sleep.js';
 import { calculateDailyStrain, StrainResult } from './strain.js';
@@ -12,6 +13,12 @@ import {
   TrainingLoadSummary,
 } from './trainingLoad.js';
 
+export interface WorkoutSummary extends StoredWorkoutRow {
+  spo2Avg: number | null;
+  spo2Min: number | null;
+  spo2Max: number | null;
+}
+
 export interface DailyOverview {
   date: string;
   recovery: RecoveryResult;
@@ -19,6 +26,8 @@ export interface DailyOverview {
   sleep: SleepAnalysisResult;
   targetStrain: TargetStrainGuidance;
   trainingLoad: TrainingLoadSummary;
+  cardioFitness: CardioFitnessResult;
+  workouts: WorkoutSummary[];
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;
@@ -34,7 +43,7 @@ export interface TrendPoint {
   recoveryScore: number | null;
   recoveryZone: RecoveryResult['zone'];
   strainPct: number;
-  strainWhoop: number;
+  strainIndex: number;
   rawTrimp: number;
   aerobicMin: number;
   sleepScore: number | null;
@@ -51,6 +60,8 @@ export interface TrendsResponse {
   rhrBaselineMean: number | null;
   rhrBaselineStd: number | null;
   trainingLoad: TrainingLoadSummary;
+  cardioFitness: CardioFitnessResult;
+  workouts: WorkoutSummary[];
   points: TrendPoint[];
 }
 
@@ -124,6 +135,29 @@ function downsampleHr(samples: HeartRateSample[], maxPoints = 180): Array<{ ts: 
   return out;
 }
 
+function enrichWorkoutsWithSpO2(
+  db: PulseDatabase,
+  workouts: StoredWorkoutRow[],
+  spo2ByDate: Map<string, number[]>,
+  userId: string,
+): WorkoutSummary[] {
+  return workouts.map((w) => {
+    const windowVals = db.getSpO2SamplesByTimestampRange(
+      w.startTime - 1800,
+      w.endTime + 1800,
+      userId,
+    );
+    const vals = windowVals.length > 0 ? windowVals : (spo2ByDate.get(w.date) ?? []);
+    if (vals.length === 0) {
+      return { ...w, spo2Avg: null, spo2Min: null, spo2Max: null };
+    }
+    const spo2Avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+    const spo2Min = Math.min(...vals);
+    const spo2Max = Math.max(...vals);
+    return { ...w, spo2Avg, spo2Min, spo2Max };
+  });
+}
+
 export function buildDailyOverview(
   db: PulseDatabase,
   targetDate: string,
@@ -142,6 +176,13 @@ export function buildDailyOverview(
   const hrByDate = db.getHeartRateByDateRange(loadStart, effectiveDate, userId);
   const spo2Map = db.getSpO2ByDateRange(effectiveDate, effectiveDate, userId);
   const stepsMap = db.getStepsByDateRange(effectiveDate, effectiveDate, userId);
+  const allRecentWorkouts = db.getWorkoutsByDateRange(baselineStart, effectiveDate, userId);
+  const todayWorkouts = enrichWorkoutsWithSpO2(
+    db,
+    allRecentWorkouts.filter((w) => w.date === effectiveDate),
+    spo2Map,
+    userId,
+  );
 
   const sleepByDate = new Map<string, StoredSleepRow[]>();
   for (const row of sleepRows) {
@@ -266,6 +307,14 @@ export function buildDailyOverview(
 
   const primarySleep = [...todaySessions].sort((a, b) => b.durationMin - a.durationMin)[0] ?? null;
 
+  const cardioFitness = calculateCardioFitness({
+    age: profile.age,
+    sex: profile.sex,
+    customMaxHr: profile.customMaxHr,
+    restingHrBaseline: todayRecovery.rhrBaseline?.mean ?? todayRhr,
+    workouts: allRecentWorkouts,
+  });
+
   return {
     date: effectiveDate,
     recovery: todayRecovery,
@@ -273,6 +322,8 @@ export function buildDailyOverview(
     sleep: todaySleep,
     targetStrain,
     trainingLoad,
+    cardioFitness,
+    workouts: todayWorkouts,
     hrvMs: todayHrv.avg,
     hrvRange: todayHrv.range,
     restingHrBpm: todayRhr,
@@ -384,7 +435,7 @@ export function buildTrends(
       recoveryScore: recovery.score,
       recoveryZone: recovery.zone,
       strainPct: strain.strainPct,
-      strainWhoop: strain.strainWhoop,
+      strainIndex: strain.strainIndex,
       rawTrimp: strain.rawTrimp,
       aerobicMin:
         strain.zones.zone2 + strain.zones.zone3 + strain.zones.zone4 + strain.zones.zone5,
@@ -445,6 +496,24 @@ export function buildTrends(
   const hrvBaselineMean = meanOf(hrvList);
   const rhrBaselineMean = meanOf(rhrList);
 
+  const fitnessWindowStart = shiftDate(endDate, -60);
+  const workoutFetchStart = fitnessWindowStart < dates[0] ? fitnessWindowStart : dates[0];
+  const allWorkouts = db.getWorkoutsByDateRange(workoutFetchStart, endDate, userId);
+  const spo2ByDate = db.getSpO2ByDateRange(dates[0], endDate, userId);
+  const rangeWorkouts = enrichWorkoutsWithSpO2(
+    db,
+    allWorkouts.filter((w) => w.date >= dates[0] && w.date <= endDate),
+    spo2ByDate,
+    userId,
+  );
+  const cardioFitness = calculateCardioFitness({
+    age: profile.age,
+    sex: profile.sex,
+    customMaxHr: profile.customMaxHr,
+    restingHrBaseline: rhrBaselineMean,
+    workouts: allWorkouts.filter((w) => w.date >= fitnessWindowStart),
+  });
+
   return {
     days: clampedDays,
     hrvBaselineMean,
@@ -452,6 +521,8 @@ export function buildTrends(
     rhrBaselineMean,
     rhrBaselineStd: stdOf(rhrList, rhrBaselineMean),
     trainingLoad,
+    cardioFitness,
+    workouts: rangeWorkouts,
     points,
   };
 }

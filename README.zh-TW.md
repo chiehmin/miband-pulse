@@ -4,7 +4,7 @@
 
 # MiBand Pulse
 
-**把你的小米手環變成自架版 Recovery、Strain 與 Sleep 體能教練——靈感來自 Bevel 與 WHOOP，採用公開透明的運動生理公式，免訂閱費、免 \$99 美金蘋果開發者帳號。**
+**補足小米手環原廠 App 的進階分析缺口——直接取用你的小米手環原始數據，自架一套公開透明的恢復度、訓練負荷、運動明細與體能年齡分析系統，免訂閱費、資料完全自主。**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
@@ -60,15 +60,15 @@
 
 ## 為什麼要做 MiBand Pulse？
 
-新款小米穿戴裝置（例如 **小米手環 11**、**小米手環 10 Pro** 與小米手錶）其實已經能紀錄連續心率、靜息心率、睡眠分期、血氧 SpO₂ 與夜間 **HRV**，但在 iPhone 上有兩道高牆：
+新款小米穿戴裝置（例如 **小米手環 11**、**小米手環 10 Pro** 與小米手錶）硬體本身已經具備非常完整的生理量測能力，包含連續心率、靜息心率、睡眠分期、血氧 SpO₂、運動軌跡與夜間 **HRV**，但原廠軟體生態仍有兩大缺口：
 
-1. **官方 Mi Fitness 不會把 HRV 寫進 Apple Health**：多數手環使用 RMSSD、Apple Health 只收 SDNN，而且品牌商傾向把恢復度分析鎖在自家 App 內。
-2. **在 iPhone 側載自製 HealthKit App 需要每年 \$99 美金的付費 Apple Developer 帳號**：免費 Apple ID 無法簽署 `com.apple.developer.healthkit` 權限，每隔幾天還會掉簽。
+1. **原廠 App 缺少長週期生理趨勢與訓練負荷評估**：官方 Mi Fitness 偏重單日步數與簡單睡眠摘要，缺少以個人 30–60 天基準線計算的 HRV 恢復度、Banister TRIMP 心血管負荷、ACWR 每週負荷平衡，以及 VO₂ max／體能年齡推估。
+2. **無法完整接入 iOS Apple Health**：官方 Mi Fitness 並未將夜間 HRV 與完整恢復指標同步至 Apple Health，導致 iPhone 使用者難以直接搭配第三方健康分析 App 使用這些手環數據。
 
-**MiBand Pulse** 用一個**單一容器 All-in-One 架構**直接解決這個問題：
-- 容器內建排程定時向小米雲端（`*.hlth.io.mi.com`）拉取數據，不需要額外託管網站。
-- 用透明且經過單元測試的運動生理演算法，算出專屬你的 **Recovery（恢復度）**、**Strain（心血管負荷）** 與 **Sleep Need（動態睡眠需求）**。
-- 在同一個 port (`3000`) 直接提供 **深／淺色雙主題 PWA 網頁介面**，iPhone Safari 打開自己的伺服器網址「加入主畫面」即可當 App 使用——**完全免費、永不過期、健康資料 100% 留在自己手上**。
+**MiBand Pulse** 直接從你的小米雲端擷取手環原始數據，在**單一自架容器**裡補足這些分析能力：
+- 定時向小米健康雲端（`*.hlth.io.mi.com`）同步連續心率、夜間睡眠與 HRV、血氧 SpO₂、步數，以及每次正式**運動紀錄**（`get_sport_records_by_time`）。
+- 內建公開透明、通過單元測試的運動生理演算法，依個人基準線算出 **恢復度（Recovery）**、**心血管負荷（Strain）**、**動態睡眠需求** 與 **推估最大攝氧量／體能年齡**。
+- 在同一個 port (`3000`) 直接提供 **深／淺色雙主題 PWA 網頁介面**，iPhone Safari 打開自己的伺服器網址「加入主畫面」即可像原生 App 一樣全螢幕操作——**完全免費、健康資料 100% 留在自己手上**。
 
 ---
 
@@ -109,7 +109,7 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 
 ---
 
-### 2. Strain 心血管負荷（`0–100%` 與 WHOOP 等效 `0–21`）
+### 2. Strain 心血管負荷（`0–100%` 與 `0–21` 負荷指數）
 
 採用運動生理學經典的 **Banister 指數訓練衝量（TRIMP）模型**（*Banister, 1991*）——因為血乳酸與心血管系統負荷並非隨心率線性上升，而是**隨心率呈指數暴增**。
 
@@ -127,13 +127,13 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 
 - **離腕斷層保護：** 相鄰心率樣本間隔超過 `15 分鐘` 時不進行內插（該點僅算 1 分鐘），避免拿下手環充電時誤灌水負荷。
 
-**3. 對數曲線映射（與 WHOOP / Bevel 相同特性）** — 前期累積容易，越接近高負荷越難往上推：
+**3. 對數曲線映射** — 符合實際心血管疲勞累積特性：前期累積較快，越接近極限負荷越難繼續推高：
 
 ```math
 \text{Strain}_{\%} = \min\left(100,\ \text{round}\left(\frac{\ln(1 + \text{TRIMP}/14)}{\ln(1 + 240/14)} \times 100\right)\right), \qquad \text{Strain}_{21} = \frac{\text{Strain}_{\%}}{100} \times 21
 ```
 
-| 單日 TRIMP | Strain（`0–100%`） | WHOOP 等效（`0–21`） | 體感參考 |
+| 單日 TRIMP | Strain（`0–100%`） | 負荷指數（`0–21`） | 體感參考 |
 |---:|---:|---:|---|
 | `5–10` | `10–19%` | `2.1–4.0` | 休息日／辦公室日常 |
 | `35` | `~43%` | `~9.0` | 散步快走或輕度 30 分鐘有氧 |
@@ -158,6 +158,14 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 - `65%` **總睡眠時長達成率** — 採 $`(\text{實際睡眠} / \text{動態需求})^{1.35}`$ 微懲罰曲線，睡不足扣分更貼近體感
 - `20%` **深睡＋REM 實際修復時長** — 依個人睡眠需求換算深睡（約 `18%`）與 REM（約 `22%`）分鐘數目標
 - `15%` **睡眠效率**（讀取手環 `sleep_efficiency`，嚴格映射 `75%–98%` 區間）
+
+---
+
+### 4. 心肺適能（推估 VO₂ max 與體能年齡）與運動紀錄
+
+- **運動紀錄整合同步**：直接擷取小米雲端每次運動明細（`/app/v1/data/get_sport_records_by_time`），完整呈現時長、距離、配速／均速、消耗熱量、平均與最高心率、5 大心率區間分佈，以及該時段血氧 SpO₂。
+- **最大攝氧量 $`\text{VO}_2\max`$ 推估**：當有 15 分鐘以上（滿 `1.5 km`）戶外跑步紀錄時，使用 **ACSM 跑步耗氧公式**（$`0.2 \times \text{配速}_{\text{m/min}} + 3.5`$）搭配儲備心率比例 $`\%\text{HRR}`$ 校正；無跑步紀錄時則採用 **Uth 心率比公式**（$`15.3 \times \text{HR}_{\max} / \text{RHR}`$）。
+- **體能年齡（Fitness Age）**：將推估得到的 $`\text{VO}_2\max`$ 對照 **FRIEND Registry** 分性別與年齡常模，估算目前心肺機能對應的生理年齡。
 
 > **免責聲明：** MiBand Pulse 為運動健康與自我追蹤工具，**並非醫療器材**。手腕光學感測器（PPG）在夜間睡眠與穩定有氧時準確度佳，但劇烈晃動或睡眠分期判斷仍具穿戴裝置固有誤差，請搭配自身體感參考。
 
@@ -188,7 +196,7 @@ flowchart LR
 
 ## 快速開始
 
-把 Docker 容器啟動起來，後端、資料庫、排程與網頁 PWA 就全部一次就緒——**不用裝 C++ 編譯工具、不用付費雲端、不用付費蘋果開發者帳號**。
+把 Docker 容器啟動起來，後端、資料庫、排程與網頁 PWA 就全部一次就緒——**不用裝原生編譯工具、不用付費雲端，也不需要手動匯出檔案**。
 
 ### 方式一：使用 Docker / Docker Compose（推薦）
 
@@ -263,7 +271,7 @@ npm start
 
 ### 選配：用 iOS 內建「捷徑」將 HRV 寫入 Apple Health
 
-如果你還是想在 Apple Health（或 Bevel）裡看到小米手環的 HRV，可以不用付 \$99 開發者帳號：
+如果你想同時把小米手環夜間測量到的 HRV 寫進 iPhone 的 Apple Health：
 1. 到 **「設定 → iOS Shortcuts → Apple Health」** 複製你的 **個人 Shortcuts Bearer Token**（或於 `.env` 設定預設管理員用的 `API_ACCESS_TOKEN`）。
 2. 在 iPhone 內建「**捷徑**」建立自動化：每天早上呼叫 `GET https://你的伺服器/api/export/hrv?days=3`（Header 帶 `Authorization: Bearer <你的 TOKEN>`）。
 3. 用迴圈把回傳的 `hrvMs`（單位 `ms`）與 `isoTime` 接進蘋果原生的「**記錄健康樣本 → 心率變異性**」即可。

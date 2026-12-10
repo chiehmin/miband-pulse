@@ -1,8 +1,9 @@
-import { Flame } from 'lucide-react';
+import { Flame, HeartPulse } from 'lucide-react';
 import { copy, Lang } from '../lib/i18n';
-import { TrainingLoadStatus, TrendsResponse } from '../lib/types';
+import { CardioFitnessRating, TrainingLoadStatus, TrendsResponse } from '../lib/types';
 import { BaselineLineChart, RecoveryStrainChart } from './Charts';
 import { InfoTip } from './InfoTip';
+import { WorkoutsCard } from './WorkoutsCard';
 
 interface TrendsViewProps {
   lang: Lang;
@@ -14,6 +15,30 @@ interface TrendsViewProps {
 export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps) {
   const t = copy[lang];
   const load = trends?.trainingLoad;
+  const fitness = trends?.cardioFitness;
+
+  const ratingBadgeMap: Record<CardioFitnessRating, { label: string; cls: string }> = {
+    superior: {
+      label: t.ratingSuperior,
+      cls: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+    },
+    excellent: {
+      label: t.ratingExcellent,
+      cls: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400',
+    },
+    good: {
+      label: t.ratingGood,
+      cls: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+    },
+    fair: {
+      label: t.ratingFair,
+      cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    },
+    poor: {
+      label: t.ratingPoor,
+      cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+    },
+  };
 
   const loadBadgeMap: Record<TrainingLoadStatus, { label: string; cls: string }> = {
     calibrating: {
@@ -165,6 +190,79 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
           </div>
         )}
 
+        {/* Cardio Fitness: Est. VO2 max & Fitness Age */}
+        {fitness && (
+          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+                <HeartPulse className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>{t.cardioFitnessTitle}</span>
+                <InfoTip text={t.tipCardioFitness} align="left" />
+              </h3>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                  {fitness.method === 'running_calibrated'
+                    ? `${t.methodRunningCalibrated} · ${t.estimatedBadge}`
+                    : `${t.methodHrRatio} · ${t.estimatedBadge}`}
+                </span>
+                {fitness.rating && (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${ratingBadgeMap[fitness.rating].cls}`}
+                  >
+                    {ratingBadgeMap[fitness.rating].label}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {fitness.vo2Max == null || fitness.fitnessAge == null ? (
+              <p className="mt-2.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                {t.cardioFitnessCalibrating}
+              </p>
+            ) : (
+              <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:gap-3">
+                <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
+                  <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {t.vo2MaxLabel}
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+                    <span className="text-2xl font-bold leading-none text-emerald-600 dark:text-emerald-400">
+                      {fitness.vo2Max.toFixed(1)}
+                    </span>
+                    <span className="text-[11px] font-medium text-zinc-500">mL/kg/min</span>
+                  </div>
+                </div>
+                <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
+                  <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {t.fitnessAgeLabel}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
+                    <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
+                      {fitness.fitnessAge}
+                      <span className="ml-1 text-xs font-medium text-zinc-500">{t.yearsUnit}</span>
+                    </span>
+                    {fitness.ageDelta != null && (
+                      <span
+                        className={`text-[11px] font-medium ${
+                          fitness.ageDelta <= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {fitness.ageDelta < 0
+                          ? t.youngerBy.replace('{n}', String(Math.abs(fitness.ageDelta)))
+                          : fitness.ageDelta > 0
+                            ? t.olderBy.replace('{n}', String(fitness.ageDelta))
+                            : t.sameAsActualAge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Recovery vs Strain (Hero full-width chart on desktop) */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
           <div className="flex items-center justify-between gap-2">
@@ -235,6 +333,9 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
             />
           </div>
         </div>
+
+        {/* Workout Log */}
+        <WorkoutsCard lang={lang} workouts={trends?.workouts ?? []} days={days} />
       </div>
     </div>
   );

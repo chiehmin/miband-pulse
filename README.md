@@ -4,7 +4,7 @@
 
 # MiBand Pulse
 
-**Turn your Xiaomi Mi Band into a self-hosted Recovery, Strain & Sleep coach — inspired by Bevel & WHOOP, backed by transparent exercise physiology, with zero subscriptions and zero Apple Developer fees.**
+**Unlock the full physiology potential of your Xiaomi Mi Band — a self-hosted Recovery, Strain, Sleep, Workout & Cardio Fitness engine built directly on your band's raw cloud data, with transparent sports science and zero subscriptions.**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
@@ -60,15 +60,15 @@
 
 ## Why MiBand Pulse?
 
-Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi watches) already measure continuous heart rate, resting heart rate, sleep stages, SpO₂, and overnight **HRV** — yet two walls get in the way on iPhone:
+Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi watches) already capture rich raw signals — continuous heart rate, resting heart rate, sleep stages, SpO₂, workout records, and overnight **HRV** — yet the default companion experience leaves major gaps:
 
-1. **Official Mi Fitness doesn't export HRV to Apple Health** (most wearables use RMSSD while Apple Health expects SDNN, and brands keep readiness insights inside their own apps).
-2. **Sideloading third-party HealthKit bridges on iOS requires a \$99/year Apple Developer account** — free Apple IDs are blocked from signing the `com.apple.developer.healthkit` entitlement.
+1. **Missing Recovery & Training Load insights:** Official Mi Fitness focuses on basic daily step/sleep summaries and lacks baseline-driven HRV readiness, Banister TRIMP strain, ACWR weekly load balance, and estimated VO₂ max / Fitness Age.
+2. **Restricted Apple Health bridge on iOS:** Official Mi Fitness does not export overnight HRV and complete readiness metrics to Apple Health, preventing iPhone users from feeding their band's data directly into third-party analytics apps.
 
-**MiBand Pulse** skips the Apple Health middleman entirely with a **single all-in-one container**:
-- Syncs directly with Mi Fitness Cloud (`*.hlth.io.mi.com`) on a schedule inside your own server.
-- An open-source physiology engine computes transparent **Recovery**, **Strain**, and **Sleep Need** scores from your personal 30–60 day baseline.
-- Serves the built-in **Light & Dark Theme PWA** directly on port `3000` — open your server URL on iPhone Safari and add it to your Home Screen: **free forever, never expires, and 100% private**.
+**MiBand Pulse** bridges these gaps by analyzing your Mi Band's raw cloud data directly in a **single all-in-one container**:
+- Syncs directly with Mi Fitness Cloud (`*.hlth.io.mi.com`) — including continuous HR, sleep/HRV, SpO₂, steps, and structured workout records (`get_sport_records_by_time`).
+- An open-source physiology engine computes transparent **Recovery**, **Strain**, **Sleep Need**, and **Estimated VO₂ max / Fitness Age** from your personal 30–60 day baseline.
+- Serves the built-in **Light & Dark Theme PWA** directly on port `3000` — open your server URL on iPhone Safari and add it to your Home Screen: **free forever, zero lock-in, and 100% private**.
 
 ---
 
@@ -109,7 +109,7 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 
 ---
 
-### 2. Cardiovascular Strain (`0–100%` & WHOOP-Style `0–21`)
+### 2. Cardiovascular Strain (`0–100%` & `0–21` Index)
 
 Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister, 1991*), because blood lactate and cardiovascular stress rise **exponentially** — not linearly — as heart rate climbs.
 
@@ -127,13 +127,13 @@ Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister,
 
 - **Off-wrist protection:** Sensor gaps longer than `15 minutes` are never interpolated (capped to a 1-minute slice) so taking your band off never inflates Strain.
 
-**3. Logarithmic Strain Scaling** — Just like WHOOP/Bevel, Strain becomes progressively harder to push higher as cumulative fatigue builds:
+**3. Logarithmic Strain Scaling** — Marginal returns compress smoothly as cumulative fatigue builds, matching real cardiovascular exhaustion curves:
 
 ```math
 \text{Strain}_{\%} = \min\left(100,\ \text{round}\left(\frac{\ln(1 + \text{TRIMP}/14)}{\ln(1 + 240/14)} \times 100\right)\right), \qquad \text{Strain}_{21} = \frac{\text{Strain}_{\%}}{100} \times 21
 ```
 
-| Daily TRIMP | Strain (`0–100%`) | WHOOP Scale (`0–21`) | Typical Day |
+| Daily TRIMP | Strain (`0–100%`) | Index (`0–21`) | Typical Day |
 |---:|---:|---:|---|
 | `5–10` | `10–19%` | `2.1–4.0` | Rest / office day |
 | `35` | `~43%` | `~9.0` | Brisk walk or light 30 min cardio |
@@ -158,6 +158,14 @@ Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep press
 - `65%` **Duration vs. Sleep Need** — concave curve $`(\text{duration}/\text{need})^{1.35}`$ so short nights are penalized realistically
 - `20%` **Restorative Sleep Minutes** — actual Deep (~18% of need) and REM (~22% of need) duration vs. personal target
 - `15%` **Sleep Efficiency** (from Mi Band `sleep_efficiency`, scaled tightly across `75%–98%`)
+
+---
+
+### 4. Cardio Fitness (`Est. VO₂ max` & `Fitness Age`) & Workout Logs
+
+- **Workout Sync & Insights:** Pulls structured sport sessions (`/app/v1/data/get_sport_records_by_time`) with duration, distance, pace/avg speed, calories, Avg/Max HR, 5-zone HR distribution, and overlapping SpO₂ readings.
+- **Estimated $\text{VO}_2\max$ (`mL/kg/min`):** When qualifying outdoor runs ($\ge 15\text{ min}$, $\ge 1.5\text{ km}$) exist, MiBand Pulse calibrates ACSM running oxygen demand ($`0.2 \times v_{\text{m/min}} + 3.5`$) against heart rate reserve ($`\%\text{HRR}`$); otherwise it applies the **Uth heart-rate-ratio equation** ($`15.3 \times \text{HR}_{\max} / \text{RHR}`$).
+- **Fitness Age:** Maps your estimated $\text{VO}_2\max$ against **FRIEND Registry** sex-specific age norms to estimate your biological cardiorespiratory age.
 
 > **Disclaimer:** MiBand Pulse is an open-source wellness and training insight tool, **not a medical device**. Wrist-based optical PPG sensors are reliable during overnight rest and steady aerobic exercise, while high-motion intervals and wrist-inferred sleep stages have inherent wearable tolerances.
 
@@ -188,7 +196,7 @@ flowchart LR
 
 ## Quick Start
 
-One command gives you the backend, database, scheduler, and web PWA together — **no C++ compiler, no paid cloud, and no Apple Developer account required**.
+One command gives you the backend, database, scheduler, and web PWA together — **no native compiler, no paid cloud, and no manual data exports required**.
 
 ### Option 1: Docker / Docker Compose (Recommended)
 
@@ -263,7 +271,7 @@ Open **`http://localhost:3000`** in your browser.
 
 ### Optional: Sync HRV to Apple Health via iOS Shortcuts
 
-If you still want Mi Band overnight HRV inside Apple Health without paying \$99/year for HealthKit app signing:
+If you also want Mi Band overnight HRV inside Apple Health on iOS:
 1. Open **Settings → iOS Shortcuts → Apple Health** to copy your **Personal Shortcuts Bearer Token** (or set `API_ACCESS_TOKEN` in `.env` for the default admin).
 2. In Apple's built-in **Shortcuts** app, create an automation that calls `GET https://your-server/api/export/hrv?days=3` with header `Authorization: Bearer <YOUR_TOKEN>`.
 3. Loop over `samples` and pass each `hrvMs` (`ms`) + `isoTime` into Apple's native **Log Health Sample → Heart Rate Variability** action.

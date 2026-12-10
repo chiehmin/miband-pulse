@@ -5,6 +5,7 @@ import {
   parseRestingHeartRateSamples,
   parseSleepSessions,
   parseSpO2Samples,
+  parseSportRecords,
   parseStepsRecords,
 } from '../miclient/parsers.js';
 import { MiCredentials } from '../miclient/types.js';
@@ -16,6 +17,7 @@ export interface SyncResult {
   sleep: number;
   spo2: number;
   steps: number;
+  workouts: number;
   hrvSessionsFound: number;
 }
 
@@ -131,6 +133,7 @@ export class SyncScheduler {
           sleep: result.sleep,
           spo2: result.spo2,
           steps: result.steps,
+          workouts: result.workouts,
         },
       };
       this.db.saveSyncStatus(doneStatus, userId);
@@ -201,17 +204,27 @@ export class SyncScheduler {
     const startSec = nowSec - days * 24 * 3600;
 
     // Fetch metrics concurrently; rethrow MiAuthExpiredError so auto-refresh triggers
-    const [hrMain, hrSingle, sleepMain, sleepWatch, restingByTime, restingLatest, spo2Raw, stepsRaw] =
-      await Promise.all([
-        this.catchNonAuth(client.fetchAllByTime('heart_rate', startSec, nowSec), []),
-        this.catchNonAuth(client.fetchAllByTime('single_heart_rate', startSec, nowSec), []),
-        this.catchNonAuth(client.fetchAllByTime('sleep', startSec, nowSec), []),
-        this.catchNonAuth(client.fetchAllByTime('watch_night_sleep', startSec, nowSec), []),
-        this.catchNonAuth(client.fetchAllByTime('resting_heart_rate', startSec, nowSec), []),
-        this.catchNonAuth(client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)), []),
-        this.catchNonAuth(client.fetchAllByTime('spo2', startSec, nowSec), []),
-        this.catchNonAuth(client.fetchAllByTime('steps', startSec, nowSec), []),
-      ]);
+    const [
+      hrMain,
+      hrSingle,
+      sleepMain,
+      sleepWatch,
+      restingByTime,
+      restingLatest,
+      spo2Raw,
+      stepsRaw,
+      sportRaw,
+    ] = await Promise.all([
+      this.catchNonAuth(client.fetchAllByTime('heart_rate', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchAllByTime('single_heart_rate', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchAllByTime('sleep', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchAllByTime('watch_night_sleep', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchAllByTime('resting_heart_rate', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)), []),
+      this.catchNonAuth(client.fetchAllByTime('spo2', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchAllByTime('steps', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchSportRecords(startSec, nowSec), []),
+    ]);
 
     const hrSamples = parseHeartRateSamples([...hrMain, ...hrSingle]);
     const restingSamples = parseRestingHeartRateSamples(
@@ -221,14 +234,16 @@ export class SyncScheduler {
     const sleepSessions = parseSleepSessions([...sleepMain, ...sleepWatch]);
     const spo2Samples = parseSpO2Samples(spo2Raw);
     const stepsRecords = parseStepsRecords(stepsRaw);
+    const workoutRecords = parseSportRecords(sportRaw);
 
     const heartRate = this.db.upsertHeartRateSamples(hrSamples, this.timeZone, userId);
     const restingHr = this.db.upsertRestingHr(restingSamples, userId);
     const sleep = this.db.upsertSleepSessions(sleepSessions, this.timeZone, userId);
     const spo2 = this.db.upsertSpO2(spo2Samples, this.timeZone, userId);
     const steps = this.db.upsertSteps(stepsRecords, this.timeZone, userId);
+    const workouts = this.db.upsertWorkouts(workoutRecords, this.timeZone, userId);
     const hrvSessionsFound = sleepSessions.filter((s) => s.avgHrvMs != null).length;
 
-    return { heartRate, restingHr, sleep, spo2, steps, hrvSessionsFound };
+    return { heartRate, restingHr, sleep, spo2, steps, workouts, hrvSessionsFound };
   }
 }

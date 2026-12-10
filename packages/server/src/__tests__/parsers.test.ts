@@ -4,6 +4,7 @@ import {
   parseRestingHeartRateSamples,
   parseSleepSessions,
   parseSpO2Samples,
+  parseSportRecords,
   parseStepsRecords,
 } from '../miclient/parsers.js';
 
@@ -92,5 +93,44 @@ describe('MiFitnessParsers', () => {
     ]);
     expect(steps).toHaveLength(1);
     expect(steps[0].steps).toBe(1350);
+  });
+
+  it('parses Mi Fitness sport workout records with HR zones and pace', () => {
+    const workouts = parseSportRecords([
+      {
+        key: 'outdoor_running',
+        category: 'running',
+        time: 1796030688,
+        value: JSON.stringify({
+          start_time: 1796030688,
+          end_time: 1796032377,
+          duration: 1689,
+          distance: 2833,
+          calories: 405,
+          avg_hrm: 146,
+          max_hrm: 167,
+          min_hrm: 119,
+          avg_pace: 596,
+          max_speed: 9.86,
+          steps: 3665,
+          avg_cadence: 131,
+          sport_type: 1,
+          hrm_warm_up_duration: 33,
+          hrm_fat_burning_duration: 332,
+          hrm_aerobic_duration: 455,
+          hrm_anaerobic_duration: 850,
+          hrm_extreme_duration: 0,
+        }),
+      },
+    ]);
+    expect(workouts).toHaveLength(1);
+    expect(workouts[0].sportKey).toBe('outdoor_running');
+    expect(workouts[0].durationSec).toBe(1689);
+    expect(workouts[0].distanceM).toBe(2833);
+    expect(workouts[0].avgHr).toBe(146);
+    expect(workouts[0].maxHr).toBe(167);
+    expect(workouts[0].avgPaceSecPerKm).toBe(596);
+    expect(workouts[0].zonesSec.aerobic).toBe(455);
+    expect(workouts[0].zonesSec.anaerobic).toBe(850);
   });
 });

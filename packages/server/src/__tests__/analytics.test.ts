@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calculateCardioFitness } from '../analytics/fitness.js';
 import { calculateRecovery } from '../analytics/recovery.js';
 import { calculateSleepAnalysis } from '../analytics/sleep.js';
 import { calculateDailyStrain } from '../analytics/strain.js';
@@ -20,7 +21,7 @@ describe('Physiology Analytics Engine', () => {
     expect(strain.rawTrimp).toBeGreaterThan(75);
     expect(strain.strainPct).toBeGreaterThan(50);
     expect(strain.strainPct).toBeLessThanOrEqual(100);
-    expect(strain.strainWhoop).toBeGreaterThan(10);
+    expect(strain.strainIndex).toBeGreaterThan(10);
     expect(strain.zones.zone4).toBeGreaterThanOrEqual(40);
 
     // Off-wrist 3-hour gap should NOT inflate strain
@@ -271,5 +272,61 @@ describe('Physiology Analytics Engine', () => {
     ];
     const loadRes = calculateTrainingLoad(withPartialToday);
     expect(loadRes.acuteTrimp7d).toBe(50);
+  });
+
+  it('estimates VO2 max and Fitness Age from resting HR ratio and running calibration', () => {
+    const insufficient = calculateCardioFitness({
+      age: 35,
+      sex: 'male',
+      restingHrBaseline: null,
+      workouts: [],
+    });
+    expect(insufficient.method).toBe('insufficient');
+    expect(insufficient.vo2Max).toBeNull();
+    expect(insufficient.fitnessAge).toBeNull();
+
+    // Uth HR ratio mode (HRmax = 184, RHR = 52 -> ~54.1 -> capped/realistic superior fitness)
+    const hrRatio = calculateCardioFitness({
+      age: 35,
+      sex: 'male',
+      restingHrBaseline: 56,
+      workouts: [],
+    });
+    expect(hrRatio.method).toBe('hr_ratio');
+    expect(hrRatio.vo2Max).toBeGreaterThan(45);
+    expect(hrRatio.fitnessAge).toBeLessThan(35);
+    expect(hrRatio.ageDelta).toBeLessThan(0);
+
+    // Running-calibrated mode using ACSM pace + %HRR
+    const runCalibrated = calculateCardioFitness({
+      age: 35,
+      sex: 'male',
+      restingHrBaseline: 52,
+      workouts: [
+        {
+          startTime: 1796030688,
+          endTime: 1796032377,
+          sportKey: 'outdoor_running',
+          category: 'running',
+          sportType: 1,
+          durationSec: 1800,
+          distanceM: 5000,
+          calories: 420,
+          avgHr: 152,
+          maxHr: 168,
+          minHr: 118,
+          avgPaceSecPerKm: 360,
+          maxSpeedKmh: 12.1,
+          steps: 4500,
+          avgCadence: 150,
+          zonesSec: { warmup: 60, fatBurn: 300, aerobic: 840, anaerobic: 600, extreme: 0 },
+        },
+      ],
+    });
+    expect(runCalibrated.method).toBe('running_calibrated');
+    expect(runCalibrated.calibratedRunsCount).toBe(1);
+    expect(runCalibrated.vo2Max).toBeGreaterThan(40);
+    expect(runCalibrated.vo2Max).toBeLessThan(65);
+    expect(runCalibrated.rating).toBeTruthy();
   });
 });

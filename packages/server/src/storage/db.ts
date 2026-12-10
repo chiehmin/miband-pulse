@@ -10,6 +10,8 @@ import {
   SleepStage,
   SpO2Sample,
   StepsRecord,
+  WorkoutHrZonesSec,
+  WorkoutRecord,
 } from '../miclient/types.js';
 import { formatDateInTz } from '../miclient/parsers.js';
 import { decryptString, encryptString } from './secret.js';
@@ -69,6 +71,10 @@ export interface StoredSleepRow {
   avgHr: number | null;
 }
 
+export interface StoredWorkoutRow extends WorkoutRecord {
+  date: string;
+}
+
 export interface SyncStatusInfo {
   lastSyncAt: number | null;
   lastSyncStatus: 'idle' | 'syncing' | 'ok' | 'error';
@@ -79,6 +85,7 @@ export interface SyncStatusInfo {
     sleep: number;
     spo2: number;
     steps: number;
+    workouts?: number;
   } | null;
 }
 
@@ -141,7 +148,6 @@ export class PulseDatabase {
 
     if (hrCols.length > 0 && !hrCols.some((c) => c.name === 'user_id')) {
       this.migrateLegacyV1ToMultiUser();
-      return;
     }
 
     this.db.exec(`
@@ -206,6 +212,30 @@ export class PulseDatabase {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS idx_steps_user_date ON steps_hourly(user_id, date);
+
+      CREATE TABLE IF NOT EXISTS workouts (
+        user_id TEXT NOT NULL DEFAULT 'default',
+        start_ts INTEGER NOT NULL,
+        end_ts INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        sport_key TEXT NOT NULL,
+        category TEXT NOT NULL,
+        sport_type INTEGER,
+        duration_sec INTEGER NOT NULL,
+        distance_m REAL,
+        calories REAL,
+        avg_hr INTEGER,
+        max_hr INTEGER,
+        min_hr INTEGER,
+        avg_pace REAL,
+        max_speed REAL,
+        steps INTEGER,
+        avg_cadence INTEGER,
+        zones_json TEXT NOT NULL,
+        PRIMARY KEY (user_id, start_ts, sport_key),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date);
     `);
 
     this.setKv('schema_version', '2');
@@ -846,6 +876,63 @@ export class PulseDatabase {
     return records.length;
   }
 
+  upsertWorkouts(records: WorkoutRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
+    if (records.length === 0) return 0;
+    const stmt = this.db.prepare(
+      `INSERT INTO workouts (
+         user_id, start_ts, end_ts, date, sport_key, category, sport_type,
+         duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
+         avg_pace, max_speed, steps, avg_cadence, zones_json
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, start_ts, sport_key) DO UPDATE SET
+         end_ts = excluded.end_ts,
+         date = excluded.date,
+         category = excluded.category,
+         sport_type = excluded.sport_type,
+         duration_sec = excluded.duration_sec,
+         distance_m = excluded.distance_m,
+         calories = excluded.calories,
+         avg_hr = excluded.avg_hr,
+         max_hr = excluded.max_hr,
+         min_hr = excluded.min_hr,
+         avg_pace = excluded.avg_pace,
+         max_speed = excluded.max_speed,
+         steps = excluded.steps,
+         avg_cadence = excluded.avg_cadence,
+         zones_json = excluded.zones_json`,
+    );
+    this.db.exec('BEGIN');
+    try {
+      for (const w of records) {
+        stmt.run(
+          userId,
+          w.startTime,
+          w.endTime,
+          formatDateInTz(w.startTime, timeZone),
+          w.sportKey,
+          w.category,
+          w.sportType,
+          w.durationSec,
+          w.distanceM,
+          w.calories,
+          w.avgHr,
+          w.maxHr,
+          w.minHr,
+          w.avgPaceSecPerKm,
+          w.maxSpeedKmh,
+          w.steps,
+          w.avgCadence,
+          JSON.stringify(w.zonesSec),
+        );
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return records.length;
+  }
+
   // --- Queries ---
 
   getHeartRateByDate(date: string, userId = DEFAULT_USER_ID): HeartRateSample[] {
@@ -982,5 +1069,73 @@ export class PulseDatabase {
     const map = new Map<string, number>();
     for (const r of rows) map.set(r.date, Number(r.total ?? 0));
     return map;
+  }
+
+  getWorkoutsByDateRange(
+    startDate: string,
+    endDate: string,
+    userId = DEFAULT_USER_ID,
+  ): StoredWorkoutRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT start_ts, end_ts, date, sport_key, category, sport_type,
+                duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
+                avg_pace, max_speed, steps, avg_cadence, zones_json
+         FROM workouts
+         WHERE user_id = ? AND date >= ? AND date <= ?
+         ORDER BY start_ts DESC`,
+      )
+      .all(userId, startDate, endDate) as Array<{
+      start_ts: number;
+      end_ts: number;
+      date: string;
+      sport_key: string;
+      category: string;
+      sport_type: number | null;
+      duration_sec: number;
+      distance_m: number | null;
+      calories: number | null;
+      avg_hr: number | null;
+      max_hr: number | null;
+      min_hr: number | null;
+      avg_pace: number | null;
+      max_speed: number | null;
+      steps: number | null;
+      avg_cadence: number | null;
+      zones_json: string;
+    }>;
+
+    return rows.map((r) => ({
+      startTime: r.start_ts,
+      endTime: r.end_ts,
+      date: r.date,
+      sportKey: r.sport_key,
+      category: r.category,
+      sportType: r.sport_type,
+      durationSec: r.duration_sec,
+      distanceM: r.distance_m,
+      calories: r.calories,
+      avgHr: r.avg_hr,
+      maxHr: r.max_hr,
+      minHr: r.min_hr,
+      avgPaceSecPerKm: r.avg_pace,
+      maxSpeedKmh: r.max_speed,
+      steps: r.steps,
+      avgCadence: r.avg_cadence,
+      zonesSec: JSON.parse(r.zones_json) as WorkoutHrZonesSec,
+    }));
+  }
+
+  getSpO2SamplesByTimestampRange(
+    startTs: number,
+    endTs: number,
+    userId = DEFAULT_USER_ID,
+  ): number[] {
+    const rows = this.db
+      .prepare(
+        'SELECT value FROM spo2_samples WHERE user_id = ? AND ts >= ? AND ts <= ? ORDER BY ts ASC',
+      )
+      .all(userId, Math.floor(startTs), Math.floor(endTs)) as Array<{ value: number }>;
+    return rows.map((r) => r.value);
   }
 }

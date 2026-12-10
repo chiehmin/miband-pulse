@@ -1,5 +1,5 @@
 import { buildEncryptedRequest, decryptMiResponse } from './crypto.js';
-import { MiCredentials, miHealthHost, RawFitnessEntry } from './types.js';
+import { MiCredentials, miHealthHost, RawFitnessEntry, RawSportRecord } from './types.js';
 
 const AUTH_KEY = 'rwelJuWBFJxmbMKD';
 const DEFAULT_DATA_UA =
@@ -185,5 +185,59 @@ export class MiDataClient {
       }
     }
     return out;
+  }
+
+  async fetchSportRecords(
+    startSec: number,
+    endSec: number,
+    maxPages = 10,
+  ): Promise<RawSportRecord[]> {
+    const all: RawSportRecord[] = [];
+    let nextKey: string | undefined;
+
+    for (let page = 0; page < maxPages; page++) {
+      const payload: Record<string, unknown> = {
+        start_time: Math.floor(startSec),
+        end_time: Math.floor(endSec),
+        limit: 50,
+      };
+      if (nextKey) payload.next_key = nextKey;
+
+      const res = await this.encryptedPost<{
+        result?: {
+          sport_records?: Array<{
+            key?: string;
+            category?: string;
+            time?: number;
+            value?: string;
+            sid?: string;
+            zone_offset?: number;
+          }>;
+          has_more?: boolean;
+          next_key?: string;
+        };
+      }>('/app/v1/data/get_sport_records_by_time', payload);
+
+      const list = res.result?.sport_records ?? [];
+      for (const item of list) {
+        if (item.value != null) {
+          all.push({
+            key: item.key ?? 'workout',
+            category: item.category,
+            time: Number(item.time ?? 0),
+            value: typeof item.value === 'string' ? item.value : JSON.stringify(item.value),
+            sid: item.sid,
+            zoneOffset: typeof item.zone_offset === 'number' ? item.zone_offset : undefined,
+          });
+        }
+      }
+
+      if (!res.result?.has_more || !res.result?.next_key || res.result.next_key === nextKey) {
+        break;
+      }
+      nextKey = res.result.next_key;
+    }
+
+    return all;
   }
 }

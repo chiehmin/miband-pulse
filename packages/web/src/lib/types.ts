@@ -29,7 +29,7 @@ export interface HrZonesMinutes {
 
 export interface StrainResult {
   strainPct: number;
-  strainWhoop: number;
+  strainIndex: number;
   rawTrimp: number;
   maxHrUsed: number;
   restingHrUsed: number;
@@ -85,8 +85,8 @@ export type TargetAdviceCode =
 export interface TargetStrainGuidance {
   minPct: number;
   maxPct: number;
-  minWhoop: number;
-  maxWhoop: number;
+  minIndex: number;
+  maxIndex: number;
   currentPct: number;
   progressStatus: 'below' | 'in_zone' | 'above';
   loadAdjustment: 'none' | 'boost' | 'capped';
@@ -112,6 +112,52 @@ export interface SyncStatusInfo {
   } | null;
 }
 
+export interface WorkoutHrZonesSec {
+  warmup: number;
+  fatBurn: number;
+  aerobic: number;
+  anaerobic: number;
+  extreme: number;
+}
+
+export interface WorkoutSummary {
+  startTime: number;
+  endTime: number;
+  date: string;
+  sportKey: string;
+  category: string;
+  sportType: number | null;
+  durationSec: number;
+  distanceM: number | null;
+  calories: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  minHr: number | null;
+  avgPaceSecPerKm: number | null;
+  maxSpeedKmh: number | null;
+  steps: number | null;
+  avgCadence: number | null;
+  zonesSec: WorkoutHrZonesSec;
+  spo2Avg: number | null;
+  spo2Min: number | null;
+  spo2Max: number | null;
+}
+
+export type CardioFitnessRating = 'superior' | 'excellent' | 'good' | 'fair' | 'poor';
+export type CardioFitnessMethod = 'running_calibrated' | 'hr_ratio' | 'insufficient';
+
+export interface CardioFitnessResult {
+  vo2Max: number | null;
+  rating: CardioFitnessRating | null;
+  fitnessAge: number | null;
+  actualAge: number;
+  ageDelta: number | null;
+  method: CardioFitnessMethod;
+  calibratedRunsCount: number;
+  maxHrUsed: number;
+  restingHrUsed: number | null;
+}
+
 export interface DailyOverview {
   date: string;
   recovery: RecoveryResult;
@@ -119,6 +165,8 @@ export interface DailyOverview {
   sleep: SleepAnalysisResult;
   targetStrain?: TargetStrainGuidance;
   trainingLoad?: TrainingLoadSummary;
+  cardioFitness?: CardioFitnessResult;
+  workouts?: WorkoutSummary[];
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;
@@ -137,7 +185,7 @@ export interface TrendPoint {
   recoveryScore: number | null;
   recoveryZone: RecoveryResult['zone'];
   strainPct: number;
-  strainWhoop: number;
+  strainIndex: number;
   rawTrimp?: number;
   aerobicMin?: number;
   sleepScore: number | null;
@@ -154,6 +202,8 @@ export interface TrendsResponse {
   rhrBaselineMean: number | null;
   rhrBaselineStd: number | null;
   trainingLoad?: TrainingLoadSummary;
+  cardioFitness?: CardioFitnessResult;
+  workouts?: WorkoutSummary[];
   points: TrendPoint[];
 }
 

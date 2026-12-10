@@ -9,10 +9,10 @@ export interface HrZonesMinutes {
 }
 
 export interface StrainResult {
-  /** Bevel-style percentage scale (0–100) */
+  /** Percentage scale (0–100) */
   strainPct: number;
-  /** WHOOP-equivalent logarithmic scale (0–21) */
-  strainWhoop: number;
+  /** Logarithmic strain index (0–21) */
+  strainIndex: number;
   /** Raw Banister TRIMP score */
   rawTrimp: number;
   maxHrUsed: number;
@@ -67,7 +67,7 @@ export function calculateDailyStrain(
   if (samples.length === 0) {
     return {
       strainPct: 0,
-      strainWhoop: 0,
+      strainIndex: 0,
       rawTrimp: 0,
       maxHrUsed: maxHr,
       restingHrUsed: restingHr,
@@ -118,11 +118,11 @@ export function calculateDailyStrain(
     totalTrimp <= 0
       ? 0
       : Math.min(100, Math.round((Math.log(1 + totalTrimp / 14) / Math.log(1 + 240 / 14)) * 100));
-  const strainWhoop = Math.round((strainPct / 100) * 21 * 10) / 10;
+  const strainIndex = Math.round((strainPct / 100) * 21 * 10) / 10;
 
   return {
     strainPct,
-    strainWhoop,
+    strainIndex,
     rawTrimp: Math.round(totalTrimp * 10) / 10,
     maxHrUsed: maxHr,
     restingHrUsed: restingHr,

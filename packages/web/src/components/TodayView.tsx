@@ -15,6 +15,7 @@ import { HeartRateLineChart } from './Charts';
 import { DatePickerPopover } from './DatePickerPopover';
 import { GaugeRing } from './GaugeRing';
 import { InfoTip } from './InfoTip';
+import { WorkoutsCard } from './WorkoutsCard';
 
 interface TodayViewProps {
   lang: Lang;
@@ -175,7 +176,7 @@ export function TodayView({
             <GaugeRing
               value={data ? data.strain.strainPct : null}
               label={t.strain}
-              sublabel={data ? `${data.strain.strainWhoop.toFixed(1)} / 21` : undefined}
+              sublabel={data ? `${data.strain.strainIndex.toFixed(1)} / 21` : undefined}
               color="#06b6d4"
             />
             <GaugeRing
@@ -327,7 +328,7 @@ export function TodayView({
                 {target.minPct}–{target.maxPct}%
               </strong>{' '}
               <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                ({target.minWhoop.toFixed(1)}–{target.maxWhoop.toFixed(1)} WHOOP)
+                ({target.minIndex.toFixed(1)}–{target.maxIndex.toFixed(1)} / 21)
               </span>
               <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
               {t.targetCurrentLabel}:{' '}
@@ -544,6 +545,10 @@ export function TodayView({
             </div>
           )}
         </div>
+      )}
+
+      {(data?.workouts?.length ?? 0) > 0 && (
+        <WorkoutsCard lang={lang} workouts={data?.workouts ?? []} compact />
       )}
     </div>
   );
