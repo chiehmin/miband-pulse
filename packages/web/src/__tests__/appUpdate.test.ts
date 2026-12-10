@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkForAppUpdate,
+  compareSemver,
+  formatApkSize,
+  parseGitHubRelease,
+  resolveUpdateDownloadUrl,
+} from '../lib/appUpdate';
+
+describe('appUpdate semver & GitHub Release parsing', () => {
+  it('compares stable and prerelease SemVer strings accurately', () => {
+    expect(compareSemver('0.1.2', '0.1.1')).toBeGreaterThan(0);
+    expect(compareSemver('v1.0.0', '0.9.9')).toBeGreaterThan(0);
+    expect(compareSemver('0.1.1', '0.1.1')).toBe(0);
+    expect(compareSemver('0.1.0', '0.1.2')).toBeLessThan(0);
+    // Stable release beats prerelease dev build of same or earlier core version
+    expect(compareSemver('0.1.2', '0.1.2-dev.42')).toBeGreaterThan(0);
+    expect(compareSemver('0.1.2', '0.1.0-dev.99')).toBeGreaterThan(0);
+    expect(compareSemver('0.1.2-dev.10', '0.1.2-dev.2')).toBeGreaterThan(0);
+  });
+
+  it('extracts APK download metadata from trusted GitHub release payload', () => {
+    const info = parseGitHubRelease({
+      tag_name: 'v0.1.2',
+      html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.2',
+      published_at: '2026-12-10T12:00:00Z',
+      body: 'Swipe date & PayPal support',
+      assets: [
+        {
+          name: 'miband-pulse-0.1.2-android.apk',
+          size: 26_100_000,
+          browser_download_url:
+            'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.2/miband-pulse-0.1.2-android.apk',
+        },
+      ],
+    });
+
+    expect(info).not.toBeNull();
+    expect(info?.version).toBe('0.1.2');
+    expect(info?.apkName).toBe('miband-pulse-0.1.2-android.apk');
+    expect(formatApkSize(info?.apkSizeBytes ?? null)).toBe('24.9 MB');
+    expect(resolveUpdateDownloadUrl(info!, 'android')).toContain('miband-pulse-0.1.2-android.apk');
+    expect(resolveUpdateDownloadUrl(info!, 'ios')).toBe(info?.releaseUrl);
+    expect(resolveUpdateDownloadUrl(info!, null)).toBe(info?.releaseUrl);
+  });
+
+  it('ignores untrusted external asset download URLs', () => {
+    const info = parseGitHubRelease({
+      tag_name: 'v0.2.0',
+      html_url: 'https://evil.example.com/phish',
+      assets: [
+        {
+          name: 'malware.apk',
+          size: 12345,
+          browser_download_url: 'https://evil.example.com/malware.apk',
+        },
+      ],
+    });
+
+    expect(info).not.toBeNull();
+    expect(info?.apkUrl).toBeNull();
+    expect(info?.releaseUrl).toBe('https://github.com/chiehmin/miband-pulse/releases/tag/v0.2.0');
+  });
+
+  it('detects available updates via injected fetch implementation', async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: 'v0.1.3',
+          html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.3',
+          published_at: '2026-12-12T00:00:00Z',
+          body: 'Bug fixes',
+          assets: [
+            {
+              name: 'miband-pulse-0.1.3-android.apk',
+              size: 25_000_000,
+              browser_download_url:
+                'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-android.apk',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const newer = await checkForAppUpdate({
+      force: true,
+      currentVersionOverride: '0.1.2',
+      fetchImpl: mockFetch,
+    });
+    expect(newer.hasUpdate).toBe(true);
+    expect(newer.latest.version).toBe('0.1.3');
+    expect(newer.fromCache).toBe(false);
+
+    const upToDate = await checkForAppUpdate({
+      force: true,
+      currentVersionOverride: '0.1.3',
+      fetchImpl: mockFetch,
+    });
+    expect(upToDate.hasUpdate).toBe(false);
+  });
+});

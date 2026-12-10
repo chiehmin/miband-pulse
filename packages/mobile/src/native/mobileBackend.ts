@@ -25,6 +25,7 @@ export interface CreateMobileBackendOptions {
   getTimeZone?: () => string;
   platform?: MobilePlatform;
   onThemeChange?: (theme: Theme) => void;
+  getAppVersion?: () => Promise<string>;
 }
 
 export function detectDeviceTimeZone(): string {
@@ -59,7 +60,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
   adapter: LocalApiAdapter;
   syncManager: MobileSyncManager;
 } {
-  const { store, credentials, transport, onThemeChange } = options;
+  const { store, credentials, transport, onThemeChange, getAppVersion } = options;
   const getTimeZone = options.getTimeZone ?? detectDeviceTimeZone;
   const platform = options.platform ?? detectPlatform();
   const syncManager =
@@ -71,6 +72,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
     onThemeChange,
     subscribeDataUpdated: (listener) => syncManager.subscribe(listener),
     getSyncState: () => syncManager.getSyncState(),
+    getAppVersion,
     clearLocalData: async () => {
       syncManager.cancelPending();
       await store.clearHealthMetrics();

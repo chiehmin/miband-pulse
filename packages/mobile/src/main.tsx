@@ -6,6 +6,7 @@ import { createCapacitorHttpTransport } from './native/capacitorHttpTransport';
 import { createMobileBackendAdapter } from './native/mobileBackend';
 import {
   attachNativeBackButtonHandler,
+  getNativeAppVersion,
   hideNativeSplashScreen,
   syncNativeStatusBar,
 } from './native/nativeChrome';
@@ -39,6 +40,7 @@ async function bootstrapMobileApp(): Promise<void> {
     credentials,
     transport,
     onThemeChange: syncNativeStatusBar,
+    getAppVersion: getNativeAppVersion,
   });
 
   registerLocalApiAdapter(adapter);

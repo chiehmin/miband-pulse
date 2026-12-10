@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Coffee,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -19,6 +20,14 @@ import {
   Users,
 } from 'lucide-react';
 import { PulseApiClient } from '../lib/api';
+import {
+  checkForAppUpdate,
+  formatApkSize,
+  getCachedUpdateResult,
+  getCurrentAppVersion,
+  resolveUpdateDownloadUrl,
+  UpdateCheckResult,
+} from '../lib/appUpdate';
 import { copy, Lang } from '../lib/i18n';
 import { getLocalApiAdapter } from '../lib/localAdapter';
 import {
@@ -35,6 +44,8 @@ interface SettingsViewProps {
   authRequired: boolean;
   api: PulseApiClient;
   currentUser: AuthUser | null;
+  updateCheck?: UpdateCheckResult | null;
+  onUpdateChecked?: (result: UpdateCheckResult) => void;
   onLock: () => void;
   onDataChanged: () => void;
   onMiConnected?: () => void;
@@ -58,6 +69,8 @@ export function SettingsView({
   authRequired,
   api,
   currentUser,
+  updateCheck: externalUpdateCheck,
+  onUpdateChecked,
   onLock,
   onDataChanged,
   onMiConnected,
@@ -92,6 +105,12 @@ export function SettingsView({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>('');
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(
+    externalUpdateCheck ?? null,
+  );
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   // Account & Personal Shortcuts Token state
   const [accountUser, setAccountUser] = useState<AuthUser | null>(currentUser);
@@ -172,6 +191,42 @@ export function SettingsView({
   useEffect(() => {
     setProfile((prev) => (prev ? { ...prev, language: lang } : prev));
   }, [lang]);
+
+  useEffect(() => {
+    if (externalUpdateCheck) {
+      setUpdateResult(externalUpdateCheck);
+    }
+  }, [externalUpdateCheck]);
+
+  useEffect(() => {
+    let active = true;
+    void getCurrentAppVersion().then((ver) => {
+      if (!active) return;
+      setAppVersion(ver);
+      if (!externalUpdateCheck) {
+        const cached = getCachedUpdateResult(ver);
+        if (cached) setUpdateResult(cached);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [externalUpdateCheck]);
+
+  async function handleCheckUpdate() {
+    setUpdateError(null);
+    setUpdateBusy(true);
+    try {
+      const res = await checkForAppUpdate({ force: true });
+      setAppVersion(res.currentVersion);
+      setUpdateResult(res);
+      onUpdateChecked?.(res);
+    } catch {
+      setUpdateError(t.updateCheckFailed);
+    } finally {
+      setUpdateBusy(false);
+    }
+  }
 
   async function handleRegionChange(newRegion: string) {
     setError(null);
@@ -1404,6 +1459,115 @@ export function SettingsView({
               )}
             </button>
           </form>
+        )}
+      </div>
+
+      {/* App Version & Auto-Update Card */}
+      <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <Download className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+              {t.updateSectionTitle}
+            </h3>
+            {appVersion && (
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                v{appVersion}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={updateBusy}
+            onClick={() => void handleCheckUpdate()}
+            className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${updateBusy ? 'animate-spin text-cyan-600 dark:text-cyan-400' : ''}`} />
+            <span>{updateBusy ? t.checkingUpdate : t.checkUpdateBtn}</span>
+          </button>
+        </div>
+
+        <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+          {t.autoUpdateHint}
+        </p>
+
+        {updateError && (
+          <div className="mt-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+            {updateError}
+          </div>
+        )}
+
+        {updateResult && !updateError && (
+          <div
+            className={`mt-2.5 rounded-xl border px-3 py-2.5 text-xs ${
+              updateResult.hasUpdate
+                ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-900 dark:border-cyan-400/25 dark:bg-cyan-500/12 dark:text-cyan-100'
+                : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200'
+            }`}
+          >
+            {updateResult.hasUpdate ? (
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="font-semibold">
+                    {t.updateFoundMsg.replace('{version}', updateResult.latest.version)}
+                    {formatApkSize(updateResult.latest.apkSizeBytes) && (
+                      <span className="ml-1.5 font-normal opacity-75">
+                        ({formatApkSize(updateResult.latest.apkSizeBytes)})
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] opacity-85">
+                    {localAdapter?.platform === 'android' && updateResult.latest.apkUrl
+                      ? t.updateBannerAndroidHint
+                      : t.updateBannerGenericHint}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <a
+                    href={resolveUpdateDownloadUrl(
+                      updateResult.latest,
+                      localAdapter?.platform ?? null,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white transition active:scale-95 hover:bg-cyan-500 dark:bg-cyan-400 dark:text-zinc-950 dark:hover:bg-cyan-300"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {localAdapter?.platform === 'android' && updateResult.latest.apkUrl
+                        ? t.updateDownloadApkBtn
+                        : t.updateOpenReleaseBtn}
+                    </span>
+                  </a>
+                  <a
+                    href={updateResult.latest.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-cyan-600/30 px-2.5 py-1.5 text-[11px] font-medium text-cyan-800 hover:bg-cyan-500/15 dark:border-cyan-400/30 dark:text-cyan-200 dark:hover:bg-cyan-400/15"
+                  >
+                    <span>{t.releaseNotesLink}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  {t.upToDateMsg.replace('{version}', updateResult.currentVersion)}
+                </span>
+                <a
+                  href={updateResult.latest.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium underline underline-offset-2 opacity-80 hover:opacity-100"
+                >
+                  {t.releaseNotesLink}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            )}
+          </div>
         )}
       </div>
 

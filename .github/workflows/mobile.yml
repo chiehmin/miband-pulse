@@ -40,11 +40,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build standalone mobile bundle & sync Android
-        run: |
-          npm run build:mobile
-          npm run cap:sync:android -w @miband-pulse/mobile
-
       - name: Resolve version metadata
         id: meta
         run: |
@@ -55,6 +50,13 @@ jobs:
           fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Build standalone mobile bundle & sync Android
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version_name }}
+        run: |
+          npm run build:mobile
+          npm run cap:sync:android -w @miband-pulse/mobile
 
       - name: Prepare Android release signing keystore
         id: sign

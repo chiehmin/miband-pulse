@@ -19,6 +19,7 @@ export interface LocalApiAdapter {
   onThemeChange?(theme: Theme): void;
   subscribeDataUpdated?(listener: () => void): () => void;
   getSyncState?(): MobileSyncState;
+  getAppVersion?(): Promise<string>;
   clearLocalData?(): Promise<void>;
 }
 

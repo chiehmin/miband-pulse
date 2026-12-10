@@ -37,3 +37,14 @@ export function hideNativeSplashScreen(): void {
   if (!Capacitor.isNativePlatform()) return;
   void SplashScreen.hide({ fadeOutDuration: 200 }).catch(() => undefined);
 }
+
+export async function getNativeAppVersion(): Promise<string> {
+  const fallback = import.meta.env.VITE_APP_VERSION || '0.1.0';
+  if (!Capacitor.isNativePlatform()) return fallback;
+  try {
+    const info = await App.getInfo();
+    return info.version?.trim() || fallback;
+  } catch {
+    return fallback;
+  }
+}
