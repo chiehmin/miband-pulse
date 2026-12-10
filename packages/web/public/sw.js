@@ -1,4 +1,4 @@
-const CACHE_NAME = 'miband-pulse-shell-v2';
+const CACHE_NAME = 'miband-pulse-shell-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -24,8 +24,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never cache API calls — always hit live backend
-  if (url.pathname.includes('/api/') || event.request.method !== 'GET') {
+  // Never intercept cross-origin requests (e.g. GitHub Releases API) or live backend API calls
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.includes('/api/') ||
+    event.request.method !== 'GET'
+  ) {
     return;
   }
   event.respondWith(
