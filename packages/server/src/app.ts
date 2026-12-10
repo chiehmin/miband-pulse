@@ -320,6 +320,18 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     if (rawPassword && rawPassword.length < 4) {
       return c.json({ error: 'Password must be at least 4 characters.' }, 400);
     }
+    if (rawPassword && !auth.isAuthRequired()) {
+      const adminRow = db.getUserById(c.get('userId'));
+      if (!adminRow?.passwordHash && !auth.hasEnvPassword()) {
+        return c.json(
+          {
+            error:
+              'Set a password on your own Admin account first (or configure API_AUTH_PASSWORD) before setting passwords on family members.',
+          },
+          400,
+        );
+      }
+    }
 
     try {
       const created = db.createUser({
@@ -338,6 +350,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     if (c.get('userRole') !== 'admin') {
       return c.json({ error: 'Admin permission required.' }, 403);
     }
+    const userId = c.get('userId');
     const targetId = c.req.param('id');
     const body = (await c.req.json().catch(() => ({}))) as {
       username?: string;
@@ -351,6 +364,18 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       if (typeof body.password !== 'string' || body.password.length < 4) {
         return c.json({ error: 'Password must be at least 4 characters.' }, 400);
       }
+      if (!auth.isAuthRequired() && targetId !== userId) {
+        const adminRow = db.getUserById(userId);
+        if (!adminRow?.passwordHash && !auth.hasEnvPassword()) {
+          return c.json(
+            {
+              error:
+                'Set a password on your own Admin account first (or configure API_AUTH_PASSWORD) before setting passwords on family members.',
+            },
+            400,
+          );
+        }
+      }
       passwordHash = hashPassword(body.password);
     }
 
@@ -361,7 +386,13 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
         ...(body.role !== undefined ? { role: body.role } : {}),
         ...(passwordHash !== undefined ? { passwordHash } : {}),
       });
-      return c.json({ ok: true, user: updated });
+      const updatedRow = targetId === userId && passwordHash !== undefined ? db.getUserById(targetId) : null;
+      const issued = updatedRow ? auth.issueSessionToken(updatedRow) : null;
+      return c.json({
+        ok: true,
+        user: updated,
+        ...(issued ? { token: issued.token, expiresAt: issued.expiresAt } : {}),
+      });
     } catch (err) {
       const message = (err as Error).message;
       return c.json({ error: message }, message === 'User not found.' ? 404 : 400);

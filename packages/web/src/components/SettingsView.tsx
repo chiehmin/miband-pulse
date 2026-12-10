@@ -286,8 +286,9 @@ export function SettingsView({
       if (res.token) {
         onSessionTokenChanged(res.token, res.user);
       }
+      const activeApi = res.token ? new PulseApiClient(res.token) : api;
       if (res.user.role === 'admin') {
-        const usersRes = await api.listUsers();
+        const usersRes = await activeApi.listUsers();
         setMembers(usersRes.users);
       }
       onUsersChanged();
@@ -354,7 +355,7 @@ export function SettingsView({
     setFamilyMessage(null);
     setFamilyBusy(true);
     try {
-      await api.updateUser(memberId, {
+      const res = await api.updateUser(memberId, {
         displayName: editName,
         username: editUsername,
         role: editRole,
@@ -363,7 +364,15 @@ export function SettingsView({
       setEditingMemberId(null);
       setEditPassword('');
       setFamilyMessage(t.memberUpdatedMsg);
-      const usersRes = await api.listUsers();
+      if (res.user.id === activeUser?.id) {
+        setAccountUser(res.user);
+        onUserUpdated(res.user);
+      }
+      if (res.token) {
+        onSessionTokenChanged(res.token, res.user);
+      }
+      const activeApi = res.token ? new PulseApiClient(res.token) : api;
+      const usersRes = await activeApi.listUsers();
       setMembers(usersRes.users);
       onUsersChanged();
     } catch (err) {
@@ -483,13 +492,14 @@ export function SettingsView({
                     />
                   </div>
                 </div>
-                {authRequired && (
+                {authRequired && accNewPass.length > 0 && (
                   <div>
                     <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
                       {t.currentPasswordLabel}
                     </label>
                     <input
                       type="password"
+                      required
                       value={accCurrentPass}
                       onChange={(e) => setAccCurrentPass(e.target.value)}
                       className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100"

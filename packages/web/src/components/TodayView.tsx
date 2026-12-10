@@ -378,7 +378,7 @@ export function TodayView({
                 ))}
               </div>
             </div>
-            {data.recovery.notes.includes('no_hrv') && (
+            {data.recovery.score != null && data.recovery.notes.includes('no_hrv') && (
               <p className="mt-3 text-[11px] text-zinc-500 dark:text-zinc-400">{t.noHrvNote}</p>
             )}
           </div>

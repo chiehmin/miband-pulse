@@ -369,4 +369,70 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
 
     db.close();
   });
+
+  it('prevents open-mode Admin lockout and refreshes session token when editing own password via /api/users/:id', async () => {
+    const { app, db } = createTestServer({ password: '', staticToken: '' });
+
+    // 1. In open mode before Admin has a password, creating a password-protected member is blocked
+    const blockedCreate = await app.request('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'kid',
+        displayName: 'Kid',
+        password: 'kid-password',
+      }),
+    });
+    expect(blockedCreate.status).toBe(400);
+
+    // 2. Admin sets own password via /api/account and receives a valid session token
+    const setAdminPass = await app.request('/api/account', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newPassword: 'admin-first-pass' }),
+    });
+    expect(setAdminPass.status).toBe(200);
+    const adminAcc = (await setAdminPass.json()) as { token: string };
+    expect(adminAcc.token).toBeTruthy();
+
+    // 3. Now Admin can safely create a password-protected member
+    const allowedCreate = await app.request('/api/users', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAcc.token}`,
+      },
+      body: JSON.stringify({
+        username: 'kid',
+        displayName: 'Kid',
+        password: 'kid-password',
+      }),
+    });
+    expect(allowedCreate.status).toBe(201);
+
+    // 4. Updating own password via PUT /api/users/default returns a fresh token and revokes the old one
+    const selfEdit = await app.request(`/api/users/${DEFAULT_USER_ID}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAcc.token}`,
+      },
+      body: JSON.stringify({ password: 'admin-second-pass' }),
+    });
+    expect(selfEdit.status).toBe(200);
+    const selfJson = (await selfEdit.json()) as { token: string };
+    expect(selfJson.token).toBeTruthy();
+
+    const staleReq = await app.request('/api/users', {
+      headers: { Authorization: `Bearer ${adminAcc.token}` },
+    });
+    expect(staleReq.status).toBe(401);
+
+    const freshReq = await app.request('/api/users', {
+      headers: { Authorization: `Bearer ${selfJson.token}` },
+    });
+    expect(freshReq.status).toBe(200);
+
+    db.close();
+  });
 });

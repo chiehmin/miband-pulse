@@ -225,7 +225,7 @@ export class PulseApiClient {
       password?: string;
       role?: UserRole;
     },
-  ): Promise<{ ok: boolean; user: AuthUser }> {
+  ): Promise<{ ok: boolean; user: AuthUser; token?: string }> {
     return this.request(`/api/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
