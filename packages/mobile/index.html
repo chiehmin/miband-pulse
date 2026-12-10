@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#09090b" />
+    <title>MiBand Pulse — Recovery, Strain & Sleep</title>
+    <script>
+      (() => {
+        try {
+          const s = localStorage.getItem('miband_pulse_theme_v1');
+          const chosen = s === 'light' || s === 'dark' ? s : null;
+          const isDark = chosen
+            ? chosen === 'dark'
+            : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.classList.toggle('dark', isDark);
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#09090b' : '#f4f4f5');
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body class="bg-zinc-100 text-zinc-900 antialiased selection:bg-emerald-500/30 dark:bg-zinc-950 dark:text-zinc-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

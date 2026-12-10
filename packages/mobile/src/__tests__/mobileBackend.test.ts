@@ -1,0 +1,300 @@
+import { describe, expect, it } from 'vitest';
+import {
+  base64ToBytes,
+  bytesToBase64,
+  bytesToUtf8,
+  computeSignedNonce,
+  DailyOverview,
+  formatDateInTz,
+  MiHttpRequest,
+  MiHttpResponse,
+  MiHttpTransport,
+  rc4Transform,
+  TrendsResponse,
+  utf8ToBytes,
+} from '@miband-pulse/core';
+import { createMobileBackendAdapter } from '../native/mobileBackend.js';
+import { InMemoryCredentialStore } from '../native/secureCredentials.js';
+import { InMemoryHealthStore } from '../native/sqliteStore.js';
+
+function createMockMiTransport(nowSec: number): MiHttpTransport {
+  const ssecurity = bytesToBase64(utf8ToBytes('mobile-test-ssecurity-key-01'));
+  const bedtime = nowSec - 9 * 3600;
+  const wakeTime = nowSec - 1 * 3600;
+
+  return {
+    async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+      if (req.url.includes('/pass/serviceLogin?')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: ['sdkRev=1; Domain=.xiaomi.com; Path=/'],
+          text: '&&&START&&&{"_sign":"sig_m","qs":"?sid=miothealth","callback":"https://sts-hlth.io.mi.com/healthapp/sts"}',
+        };
+      }
+
+      if (req.url.includes('/pass/serviceLoginAuth2')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [
+            'passToken=mobile_pass_tok; Domain=.xiaomi.com; Expires=Fri, 10 Dec 2027 00:00:00 GMT; Path=/, userId=880011; Domain=.xiaomi.com; Path=/',
+          ],
+          text:
+            '&&&START&&&' +
+            JSON.stringify({
+              code: 0,
+              userId: '880011',
+              ssecurity,
+              nonce: 1077953830783154176,
+              location: 'https://sts-hlth.io.mi.com/healthapp/sts?p_idc=Singapore',
+              cUserId: 'enc_880011',
+            }),
+        };
+      }
+
+      if (req.url.startsWith('https://sts-hlth.io.mi.com/healthapp/sts')) {
+        return {
+          status: 302,
+          ok: false,
+          headers: { location: 'https://sg.hlth.io.mi.com/healthapp/sts' },
+          setCookies: ['miothealth_serviceToken=mobile_svc_tok; Domain=.io.mi.com; Path=/'],
+          text: '',
+        };
+      }
+
+      // Encrypted Mi Health API calls
+      if (req.url.includes('.hlth.io.mi.com') || req.url.includes('hlth.io.mi.com')) {
+        const isSg = req.url.startsWith('https://sg.hlth.io.mi.com');
+        const params = new URLSearchParams(req.body ?? '');
+        const nonce = params.get('_nonce')!;
+        const data = params.get('data')!;
+        const signedNonce = computeSignedNonce(ssecurity, nonce);
+        const payload = JSON.parse(bytesToUtf8(rc4Transform(signedNonce, base64ToBytes(data)))) as {
+          key?: string;
+        };
+
+        let resultObj: Record<string, unknown> = { data_list: [], has_more: false };
+
+        if (isSg) {
+          if (req.url.includes('get_latest_fitness_data')) {
+            resultObj = {
+              data_list: [
+                {
+                  key: 'resting_heart_rate',
+                  time: wakeTime,
+                  value: JSON.stringify({ bpm: 51, date_time: wakeTime }),
+                },
+              ],
+            };
+          } else if (req.url.includes('get_sport_records_by_time')) {
+            resultObj = {
+              sport_records: [
+                {
+                  key: 'outdoor_running',
+                  category: 'outdoor_running',
+                  time: nowSec - 3600,
+                  value: JSON.stringify({
+                    start_time: nowSec - 3600,
+                    end_time: nowSec - 1200,
+                    duration: 2400,
+                    distance: 6200,
+                    calories: 420,
+                    avg_hrm: 152,
+                    max_hrm: 171,
+                    avg_pace: 387,
+                  }),
+                },
+              ],
+              has_more: false,
+            };
+          } else if (payload.key === 'sleep') {
+            resultObj = {
+              data_list: [
+                {
+                  key: 'sleep',
+                  time: wakeTime,
+                  sid: 'xiaomi.watch.miband11',
+                  value: JSON.stringify({
+                    bedtime,
+                    wake_up_time: wakeTime,
+                    duration: 460,
+                    sleep_deep_duration: 100,
+                    sleep_light_duration: 250,
+                    sleep_rem_duration: 110,
+                    sleep_awake_duration: 15,
+                    sleep_efficiency: 96,
+                    avg_hrv: 66,
+                    min_hrv: 49,
+                    max_hrv: 85,
+                    avg_hr: 51,
+                  }),
+                },
+              ],
+              has_more: false,
+            };
+          } else if (payload.key === 'heart_rate') {
+            resultObj = {
+              data_list: Array.from({ length: 30 }, (_, idx) => ({
+                key: 'heart_rate',
+                time: nowSec - 3600 + idx * 60,
+                value: JSON.stringify({ bpm: 150, time: nowSec - 3600 + idx * 60 }),
+              })),
+              has_more: false,
+            };
+          } else if (payload.key === 'spo2') {
+            resultObj = {
+              data_list: [
+                { key: 'spo2', time: wakeTime, value: JSON.stringify({ spo2: 98, time: wakeTime }) },
+              ],
+              has_more: false,
+            };
+          } else if (payload.key === 'steps') {
+            resultObj = {
+              data_list: [
+                { key: 'steps', time: nowSec - 1800, value: JSON.stringify({ steps: 6400, time: nowSec - 1800 }) },
+              ],
+              has_more: false,
+            };
+          } else if (payload.key === 'calories') {
+            resultObj = {
+              data_list: [
+                {
+                  key: 'calories',
+                  time: nowSec - 1800,
+                  value: JSON.stringify({ calories: 480, time: nowSec - 1800 }),
+                },
+              ],
+              has_more: false,
+            };
+          }
+        }
+
+        const respPlain = JSON.stringify({ code: 0, result: resultObj });
+        const encryptedResp = bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain)));
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: encryptedResp,
+        };
+      }
+
+      throw new Error(`Unexpected request: ${req.url}`);
+    },
+  };
+}
+
+describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
+  it('signs into Xiaomi, persists tokens securely, syncs metrics locally, and computes Today & Trends', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tz = 'Asia/Taipei';
+    const store = new InMemoryHealthStore();
+    const credentials = new InMemoryCredentialStore();
+    const transport = createMockMiTransport(nowSec);
+
+    const { adapter, syncManager } = createMobileBackendAdapter({
+      store,
+      credentials,
+      transport,
+      getTimeZone: () => tz,
+      platform: 'android',
+    });
+
+    // 1. Ping boots directly into standalone mode without password gate
+    const ping = await adapter.ping();
+    expect(ping.ok).toBe(true);
+    expect(ping.authRequired).toBe(false);
+    expect(ping.authenticated).toBe(true);
+
+    // 2. Initially disconnected
+    const beforeStatus = await adapter.request<{ connected: boolean }>('/api/mi/status');
+    expect(beforeStatus.connected).toBe(false);
+
+    // 3. Sign in to Mi Fitness directly via native HTTP transport
+    const loginRes = await adapter.request<{ ok: boolean; userId: string; region: string }>(
+      '/api/mi/login/password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email: 'runner@example.com', password: 'pw123' }),
+      },
+    );
+    expect(loginRes.ok).toBe(true);
+    expect(loginRes.userId).toBe('880011');
+    expect(loginRes.region).toBe('sg');
+
+    // Verify credentials stored in secure credential store
+    const storedCreds = await credentials.loadCredentials();
+    expect(storedCreds?.serviceToken).toBe('mobile_svc_tok');
+    expect(storedCreds?.passToken).toBe('mobile_pass_tok');
+
+    // 4. Sync now (awaits in-flight initial sync or runs cleanly)
+    const syncRes = await adapter.request<{ ok: boolean; result: Record<string, number> }>(
+      '/api/sync/now',
+      { method: 'POST', body: JSON.stringify({ days: 7 }) },
+    );
+    expect(syncRes.ok).toBe(true);
+    expect(syncRes.result.heartRate).toBe(30);
+    expect(syncRes.result.sleep).toBe(1);
+    expect(syncRes.result.hrvSessionsFound).toBe(1);
+    expect(syncRes.result.workouts).toBe(1);
+
+    // 5. Update physiology profile (height/weight for TDEE + sync interval)
+    const settingsRes = await adapter.request<{ ok: boolean; profile: { heightCm: number; weightKg: number } }>(
+      '/api/settings',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ age: 30, sex: 'male', heightCm: 176, weightKg: 70, syncIntervalMinutes: 30 }),
+      },
+    );
+    expect(settingsRes.ok).toBe(true);
+    expect(settingsRes.profile.heightCm).toBe(176);
+
+    // 6. Query Today dashboard directly from on-device store
+    const today = await adapter.request<DailyOverview & { miConnected: boolean }>('/api/dashboard/today');
+    expect(today.miConnected).toBe(true);
+    expect(today.date).toBe(formatDateInTz(nowSec, tz));
+    expect(today.hrvMs).toBe(66);
+    expect(today.restingHrBpm).toBe(51);
+    expect(today.spo2Avg).toBe(98);
+    expect(today.steps).toBe(6400);
+    expect(today.activeCalories).toBe(480);
+    expect(today.bmrCalories).toBeGreaterThan(1500);
+    expect(today.totalCalories).toBe((today.bmrCalories ?? 0) + 480);
+    expect(today.workouts).toHaveLength(1);
+    expect(today.recovery.score).toBeGreaterThan(0);
+    expect(today.strain.strainPct).toBeGreaterThan(0);
+
+    // 7. Query Trends directly from on-device store
+    const trends = await adapter.request<TrendsResponse>('/api/dashboard/trends?days=14');
+    expect(trends.days).toBe(14);
+    expect(trends.points).toHaveLength(14);
+    expect(trends.workouts).toHaveLength(1);
+
+    // 8. Auto-sync should be throttled immediately after a successful sync
+    expect(await syncManager.isSyncDue(nowSec)).toBe(false);
+    expect(await syncManager.isSyncDue(nowSec + 35 * 60)).toBe(true);
+
+    // 9. Region override updates secure credential store
+    const regRes = await adapter.request<{ ok: boolean; region: string; healthHost: string }>(
+      '/api/mi/region',
+      { method: 'PUT', body: JSON.stringify({ region: 'de' }) },
+    );
+    expect(regRes.region).toBe('de');
+    expect(regRes.healthHost).toBe('de.hlth.io.mi.com');
+
+    // 10. Clearing local cache removes health metrics while keeping Mi account connected
+    await adapter.clearLocalData?.();
+    const afterClear = await adapter.request<DailyOverview & { miConnected: boolean }>('/api/dashboard/today');
+    expect(afterClear.miConnected).toBe(true);
+    expect(afterClear.steps).toBe(0);
+    expect(afterClear.hrvMs).toBeNull();
+
+    // 11. Logout removes tokens from secure credential store
+    await adapter.request('/api/mi/logout', { method: 'POST' });
+    expect(await credentials.loadCredentials()).toBeNull();
+  });
+});

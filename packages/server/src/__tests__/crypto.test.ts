@@ -1,24 +1,27 @@
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { extractRawNonce } from '../miclient/auth.js';
 import {
+  base64ToBytes,
   buildEncryptedRequest,
+  bytesToUtf8,
   computeClientSign,
-  decryptMiResponse,
+  decryptMiResponseText,
+  extractRawNonce,
   md5HexUpper,
   rc4Transform,
   SkippedRC4,
-} from '../miclient/crypto.js';
+  utf8ToBytes,
+} from '@miband-pulse/core';
 import { decryptString, encryptString } from '../storage/secret.js';
 
 describe('MiCloud crypto & SkippedRC4', () => {
   it('round-trips plaintext through SkippedRC4 (1024-byte keystream skip)', () => {
-    const key = Buffer.from('0123456789abcdef', 'utf8');
-    const plaintext = Buffer.from('{"key":"sleep","start_time":1700000000}', 'utf8');
+    const key = utf8ToBytes('0123456789abcdef');
+    const plaintext = utf8ToBytes('{"key":"sleep","start_time":1700000000}');
     const cipher = new SkippedRC4(key).process(plaintext);
-    expect(cipher.equals(plaintext)).toBe(false);
+    expect(Buffer.from(cipher).equals(Buffer.from(plaintext))).toBe(false);
     const decrypted = new SkippedRC4(key).process(cipher);
-    expect(decrypted.toString('utf8')).toBe(plaintext.toString('utf8'));
+    expect(bytesToUtf8(decrypted)).toBe(bytesToUtf8(plaintext));
   });
 
   it('builds encrypted Mi request and decrypts server response', () => {
@@ -38,17 +41,15 @@ describe('MiCloud crypto & SkippedRC4', () => {
     expect(req.signature.length).toBeGreaterThan(0);
 
     // Decrypt data back using signedNonce
-    const decryptedReq = rc4Transform(req.signedNonce, Buffer.from(req.data, 'base64')).toString(
-      'utf8',
-    );
+    const decryptedReq = bytesToUtf8(rc4Transform(req.signedNonce, base64ToBytes(req.data)));
     expect(decryptedReq).toBe(payload);
 
     // Simulate encrypted server response
     const serverPlain = '{"code":0,"result":{"data_list":[]}}';
-    const serverEnc = rc4Transform(req.signedNonce, Buffer.from(serverPlain, 'utf8')).toString(
-      'base64',
-    );
-    expect(decryptMiResponse(req.signedNonce, serverEnc).toString('utf8')).toBe(serverPlain);
+    const serverEnc = Buffer.from(
+      rc4Transform(req.signedNonce, utf8ToBytes(serverPlain)),
+    ).toString('base64');
+    expect(decryptMiResponseText(req.signedNonce, serverEnc)).toBe(serverPlain);
   });
 
   it('computes uppercase MD5 password hash, STS clientSign, and preserves 64-bit nonce precision', () => {

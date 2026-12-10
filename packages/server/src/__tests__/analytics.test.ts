@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { calculateCardioFitness } from '../analytics/fitness.js';
-import { calculateRecovery } from '../analytics/recovery.js';
-import { calculateSleepAnalysis } from '../analytics/sleep.js';
-import { calculateDailyStrain } from '../analytics/strain.js';
 import {
+  calculateCardioFitness,
+  calculateDailyStrain,
+  calculateRecovery,
+  calculateSleepAnalysis,
   calculateTargetStrain,
   calculateTrainingLoad,
   DailyLoadEntry,
-} from '../analytics/trainingLoad.js';
+} from '@miband-pulse/core';
 
 describe('Physiology Analytics Engine', () => {
   it('computes Banister TRIMP strain accurately and ignores >15m off-wrist gaps', () => {

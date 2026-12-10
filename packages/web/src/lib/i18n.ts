@@ -245,6 +245,16 @@ export const copy = {
     avgDailyActiveLabel: '日均活動',
     estTotalShort: '估計總消耗',
     tipCaloriesTrend: '顯示每日由小米手環記錄的活動熱量消耗（含運動與日常走動），虛線為區間平均值；滑過長條可看單日活動消耗與估計總消耗。',
+    standaloneSection: '本機獨立模式（零後端伺服器）',
+    standaloneBadge: '本機 SQLite',
+    standaloneStorageHint:
+      '近 60 天健康與運動紀錄皆直接儲存在手機本機 SQLite，小米登入憑證加密存放於系統 Keychain / Keystore，無須自架伺服器。',
+    standaloneSyncHint:
+      '開啟 App 或切回前景時會依同步間隔自動更新，並啟用系統背景重新整理（盡力同步）。',
+    clearLocalCacheBtn: '清除本機健康快取',
+    clearLocalCacheConfirm:
+      '確定要清除手機上快取的健康資料嗎？（小米帳號會保持連線，可隨時重新同步）',
+    clearLocalCacheDone: '已清除本機健康資料快取。',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -497,6 +507,16 @@ export const copy = {
     avgDailyActiveLabel: 'Avg active',
     estTotalShort: 'Est. total',
     tipCaloriesTrend: 'Daily active calories recorded by your Mi Band (workouts + daily movement). Dashed line marks the period average; hover bars for daily active and estimated total burn.',
+    standaloneSection: 'Standalone On-Device Mode',
+    standaloneBadge: 'On-Device SQLite',
+    standaloneStorageHint:
+      '60 days of health & workout history are stored locally in on-device SQLite, and Xiaomi session tokens are encrypted in Keychain / Keystore — zero backend server needed.',
+    standaloneSyncHint:
+      'Syncs automatically on app launch and resume (throttled by your sync interval), plus best-effort OS background refresh.',
+    clearLocalCacheBtn: 'Clear Local Health Cache',
+    clearLocalCacheConfirm:
+      'Clear all locally cached health records on this device? (Your Mi account stays signed in and can re-sync anytime.)',
+    clearLocalCacheDone: 'Local health cache cleared.',
   },
 } as const;
 

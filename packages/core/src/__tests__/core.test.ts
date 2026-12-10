@@ -1,0 +1,295 @@
+import nodeCrypto from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  AsyncPulseDataReader,
+  base64ToBytes,
+  buildDailyOverview,
+  buildDailyOverviewAsync,
+  buildEncryptedRequest,
+  buildTrends,
+  buildTrendsAsync,
+  bytesToBase64,
+  bytesToHex,
+  bytesToUtf8,
+  computeClientSign,
+  computeSignedNonce,
+  DEFAULT_USER_PROFILE,
+  loginWithPassword,
+  md5,
+  md5HexUpper,
+  MiDataClient,
+  MiHttpRequest,
+  MiHttpResponse,
+  MiHttpTransport,
+  PulseDataReader,
+  rc4Transform,
+  sha1,
+  sha256,
+  SimpleCookieJar,
+  splitSetCookieHeaders,
+  utf8ToBytes,
+} from '../index.js';
+
+describe('@miband-pulse/core pure-JS crypto parity with node:crypto', () => {
+  const vectors = [
+    '',
+    'a',
+    'abc',
+    'hello',
+    'message digest',
+    'abcdefghijklmnopqrstuvwxyz',
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+    'POST&/app/v1/data/get_fitness_data_by_time&data={"key":"sleep","start_time":1700000000}&signedNonce123',
+    'a'.repeat(55),
+    'a'.repeat(56),
+    'a'.repeat(64),
+    'a'.repeat(128),
+    '繁體中文小米手環測試數據 🚀 1234567890',
+  ];
+
+  it('matches node:crypto SHA-1 byte-for-byte on all vectors', () => {
+    for (const v of vectors) {
+      const expected = nodeCrypto.createHash('sha1').update(v, 'utf8').digest('hex');
+      expect(bytesToHex(sha1(v))).toBe(expected);
+    }
+  });
+
+  it('matches node:crypto SHA-256 byte-for-byte on all vectors', () => {
+    for (const v of vectors) {
+      const expected = nodeCrypto.createHash('sha256').update(v, 'utf8').digest('hex');
+      expect(bytesToHex(sha256(v))).toBe(expected);
+    }
+  });
+
+  it('matches node:crypto MD5 byte-for-byte on all vectors', () => {
+    for (const v of vectors) {
+      const expected = nodeCrypto.createHash('md5').update(v, 'utf8').digest('hex');
+      expect(bytesToHex(md5(v))).toBe(expected);
+      expect(md5HexUpper(v)).toBe(expected.toUpperCase());
+    }
+  });
+
+  it('round-trips Base64 identically to Node Buffer for lengths 0..64', () => {
+    for (let len = 0; len <= 64; len++) {
+      const raw = new Uint8Array(len);
+      for (let i = 0; i < len; i++) raw[i] = (i * 37 + 11) & 0xff;
+      const b64 = bytesToBase64(raw);
+      expect(b64).toBe(Buffer.from(raw).toString('base64'));
+      expect(Array.from(base64ToBytes(b64))).toEqual(Array.from(raw));
+    }
+  });
+
+  it('matches legacy signedNonce, clientSign, and buildEncryptedRequest outputs', () => {
+    const ssec = Buffer.from('0123456789abcdef', 'utf8').toString('base64');
+    const nonce = Buffer.from('abcdef012345', 'utf8').toString('base64');
+
+    const expectedSignedNonce = nodeCrypto
+      .createHash('sha256')
+      .update(Buffer.concat([Buffer.from(ssec, 'base64'), Buffer.from(nonce, 'base64')]))
+      .digest('base64');
+    expect(computeSignedNonce(ssec, nonce)).toBe(expectedSignedNonce);
+
+    const expectedClientSign = nodeCrypto
+      .createHash('sha1')
+      .update(`nonce=987654321&${ssec}`, 'utf8')
+      .digest('base64');
+    expect(computeClientSign('987654321', ssec)).toBe(expectedClientSign);
+
+    const req = buildEncryptedRequest('/app/v1/data/test', ssec, '{"ok":true}', nonce);
+    expect(req.signedNonce).toBe(expectedSignedNonce);
+  });
+});
+
+describe('@miband-pulse/core HTTP cookie splitting & pluggable transport', () => {
+  it('splits combined Set-Cookie headers while preserving commas inside Expires dates', () => {
+    const combined =
+      'passToken=tok_123; Domain=.xiaomi.com; Expires=Fri, 10 Dec 2027 03:00:00 GMT; Path=/, ' +
+      'userId=998877; Domain=.xiaomi.com; Expires=Sat, 11 Dec 2027 03:00:00 GMT; Path=/, ' +
+      'miothealth_serviceToken="svc_xyz"; Path=/; Secure';
+
+    const parts = splitSetCookieHeaders(combined);
+    expect(parts).toHaveLength(3);
+
+    const jar = new SimpleCookieJar();
+    jar.ingestSetCookies([combined], 'sts-hlth.io.mi.com');
+    expect(jar.find('passToken')).toBe('tok_123');
+    expect(jar.find('userId')).toBe('998877');
+    expect(jar.findServiceToken()).toBe('svc_xyz');
+  });
+
+  it('executes full Xiaomi Passport login + STS redirect over a custom MiHttpTransport', async () => {
+    const seenUrls: string[] = [];
+    const ssec = bytesToBase64(utf8ToBytes('mock-ssecurity-16'));
+
+    const mockTransport: MiHttpTransport = {
+      async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        seenUrls.push(req.url);
+        if (req.url.includes('/pass/serviceLogin?')) {
+          return {
+            status: 200,
+            ok: true,
+            headers: {},
+            setCookies: ['sdkRev=1; Domain=.xiaomi.com; Path=/'],
+            text: '&&&START&&&{"_sign":"sig1","qs":"?sid=miothealth","callback":"https://sts-hlth.io.mi.com/healthapp/sts"}',
+          };
+        }
+        if (req.url.includes('/pass/serviceLoginAuth2')) {
+          return {
+            status: 200,
+            ok: true,
+            headers: {},
+            setCookies: [
+              'passToken=pt_long_lived; Domain=.xiaomi.com; Expires=Thu, 10 Dec 2027 00:00:00 GMT; Path=/, userId=123456; Domain=.xiaomi.com; Path=/',
+            ],
+            text:
+              '&&&START&&&' +
+              JSON.stringify({
+                code: 0,
+                userId: '123456',
+                ssecurity: ssec,
+                nonce: 1077953830783154176,
+                location: 'https://sts-hlth.io.mi.com/healthapp/sts?p_idc=Singapore',
+                cUserId: 'enc_user_1',
+              }),
+          };
+        }
+        if (req.url.startsWith('https://sts-hlth.io.mi.com/healthapp/sts')) {
+          expect(req.redirect).toBe('manual');
+          expect(req.url).toContain('clientSign=');
+          return {
+            status: 302,
+            ok: false,
+            headers: { location: 'https://sg.hlth.io.mi.com/healthapp/done' },
+            setCookies: ['miothealth_serviceToken=svc_token_final; Domain=.io.mi.com; Path=/'],
+            text: '',
+          };
+        }
+        throw new Error(`Unexpected URL: ${req.url}`);
+      },
+    };
+
+    const outcome = await loginWithPassword(
+      'runner@example.com',
+      'secret123',
+      'wb_fixed_device',
+      undefined,
+      mockTransport,
+    );
+    expect(outcome.status).toBe('success');
+    if (outcome.status === 'success') {
+      expect(outcome.credentials.userId).toBe('123456');
+      expect(outcome.credentials.serviceToken).toBe('svc_token_final');
+      expect(outcome.credentials.passToken).toBe('pt_long_lived');
+      expect(outcome.credentials.region).toBe('sg');
+      expect(outcome.credentials.cUserId).toBe('enc_user_1');
+    }
+    expect(seenUrls).toHaveLength(3);
+  });
+
+  it('encrypts requests and decrypts responses in MiDataClient via custom MiHttpTransport', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('ssec-key-32-bytes-0123456789abcd'));
+    const mockTransport: MiHttpTransport = {
+      async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        const params = new URLSearchParams(req.body ?? '');
+        const nonce = params.get('_nonce')!;
+        const data = params.get('data')!;
+        const signedNonce = computeSignedNonce(ssecurity, nonce);
+        const decodedReq = JSON.parse(bytesToUtf8(rc4Transform(signedNonce, base64ToBytes(data))));
+        expect(decodedReq.key).toBe('heart_rate');
+
+        const respPlain = JSON.stringify({
+          code: 0,
+          result: {
+            data_list: [{ key: 'heart_rate', time: 1765200000, value: '{"bpm":68,"time":1765200000}' }],
+            has_more: false,
+          },
+        });
+        const encryptedResp = bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain)));
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: encryptedResp,
+        };
+      },
+    };
+
+    const client = new MiDataClient(
+      {
+        userId: '123',
+        ssecurity,
+        serviceToken: 'svc',
+        passToken: 'pt',
+        deviceId: 'wb_1',
+        region: 'sg',
+      },
+      mockTransport,
+    );
+
+    const rows = await client.fetchAllByTime('heart_rate', 1765100000, 1765210000);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].time).toBe(1765200000);
+  });
+});
+
+describe('@miband-pulse/core sync & async dashboard parity', () => {
+  it('produces identical DailyOverview and TrendsResponse across sync and async readers', async () => {
+    const date = '2026-12-09';
+    const sleepRow = {
+      startTime: 1765209600,
+      endTime: 1765236600,
+      date,
+      durationMin: 440,
+      deepMin: 95,
+      lightMin: 240,
+      remMin: 105,
+      awakeMin: 10,
+      efficiency: 96,
+      stages: [],
+      avgHrvMs: 64,
+      minHrvMs: 48,
+      maxHrvMs: 82,
+      hrvAnalysisTimeSec: 1765236000,
+      avgHr: 52,
+    };
+    const hrSamples = Array.from({ length: 30 }, (_, i) => ({
+      timestamp: 1765240000 + i * 60,
+      bpm: 142,
+      source: 'heart_rate',
+    }));
+
+    const syncReader: PulseDataReader = {
+      getUserProfile: () => ({ ...DEFAULT_USER_PROFILE, heightCm: 175, weightKg: 70 }),
+      getSleepSessionsByDateRange: () => [sleepRow],
+      getRestingHrRange: () => new Map([[date, 52]]),
+      getHeartRateByDateRange: () => new Map([[date, hrSamples]]),
+      getSpO2ByDateRange: () => new Map([[date, [97, 98]]]),
+      getSpO2SamplesByTimestampRange: () => [97, 98],
+      getStepsByDateRange: () => new Map([[date, 8420]]),
+      getCaloriesByDateRange: () => new Map([[date, 410]]),
+      getWorkoutsByDateRange: () => [],
+    };
+
+    const asyncReader: AsyncPulseDataReader = {
+      getUserProfile: async () => syncReader.getUserProfile(),
+      getSleepSessionsByDateRange: async (s, e, u) => syncReader.getSleepSessionsByDateRange(s, e, u),
+      getRestingHrRange: async (s, e, u) => syncReader.getRestingHrRange(s, e, u),
+      getHeartRateByDateRange: async (s, e, u) => syncReader.getHeartRateByDateRange(s, e, u),
+      getSpO2ByDateRange: async (s, e, u) => syncReader.getSpO2ByDateRange(s, e, u),
+      getSpO2SamplesByTimestampRange: async (s, e, u) =>
+        syncReader.getSpO2SamplesByTimestampRange(s, e, u),
+      getStepsByDateRange: async (s, e, u) => syncReader.getStepsByDateRange(s, e, u),
+      getCaloriesByDateRange: async (s, e, u) => syncReader.getCaloriesByDateRange(s, e, u),
+      getWorkoutsByDateRange: async (s, e, u) => syncReader.getWorkoutsByDateRange(s, e, u),
+    };
+
+    const syncOverview = buildDailyOverview(syncReader, date, 'Asia/Taipei');
+    const asyncOverview = await buildDailyOverviewAsync(asyncReader, date, 'Asia/Taipei');
+    expect(asyncOverview).toEqual(syncOverview);
+
+    const syncTrends = buildTrends(syncReader, 14, date, 'default', 'Asia/Taipei');
+    const asyncTrends = await buildTrendsAsync(asyncReader, 14, date, 'default', 'Asia/Taipei');
+    expect(asyncTrends).toEqual(syncTrends);
+  });
+});

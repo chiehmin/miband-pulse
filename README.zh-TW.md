@@ -75,7 +75,7 @@
 
 ## 這些指標是怎麼算出來的？（完整公式透明公開）
 
-所有分析邏輯都在 [`packages/server/src/analytics/`](packages/server/src/analytics) 中以無副作用純函式實作，沒有任何商業黑箱。
+所有分析邏輯都在 [`packages/core/src/analytics/`](packages/core/src/analytics) 中以無副作用純函式實作，沒有任何商業黑箱。
 
 ### 1. Recovery 恢復度（`0–100%`）
 
@@ -253,6 +253,31 @@ npm start
 
 ---
 
+### 方式三：獨立手機 App（Android / iOS — 免自架伺服器）
+
+沒有 NAS、家用主機或 Docker 環境？`packages/mobile` 以 **Capacitor 8** 封裝共用前端與 `@miband-pulse/core` 生理運算核心，直接於手機本機 SQLite 保存近 60 天健康與運動資料，並將小米登入憑證加密存放於 **Android Keystore / iOS Keychain**，零後端伺服器即可運作。
+
+- **Android（`.apk`）：** 直接從 [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases) 下載由 `.github/workflows/mobile.yml` 自動建置的 `.apk` 安裝，或於本機編譯：
+  ```bash
+  npm install
+  npm run build:mobile
+  npm run cap:sync:android -w @miband-pulse/mobile
+  cd packages/mobile/android && ./gradlew assembleRelease
+  ```
+  > 若要在 GitHub Actions 產出可覆蓋升級的正式簽章 APK，請於儲存庫 Secrets 設定 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
+- **iOS（Xcode / TestFlight）：** 在 macOS（需安裝 Xcode 與 CocoaPods）同步並開啟生成的 Xcode Workspace：
+  ```bash
+  npm install
+  npm run build:mobile
+  npm run cap:sync:ios -w @miband-pulse/mobile
+  open packages/mobile/ios/App/App.xcworkspace
+  ```
+  於 Xcode 的 **Signing & Capabilities** 選擇你的 Apple Developer Team，即可安裝至實機或打包上傳 TestFlight。
+  > **iOS 說明：** 免費 Apple ID 側載每 7 天需重新簽署，且 App Store 審核可能對第三方小米帳號登入有風險；長期而言在 iPhone 上搭配 Docker/Node 自架 + Safari PWA 仍是最省心的方案。
+- **同步行為：** 開啟 App 或返回前景時依設定的同步間隔自動更新，並搭配系統背景重新整理（盡力同步）。
+
+---
+
 ### 在 iPhone 安裝為 PWA App
 
 1. 若要在外面也能連回家，建議把 port `3000` 透過 **HTTPS** 開放（Tailscale Serve、Cloudflare Tunnel、Caddy、Nginx 或 Synology 反向代理），並於 `.env` / Compose 設定 `API_AUTH_PASSWORD`。
@@ -317,10 +342,13 @@ npm start
 ## 開發指令
 
 ```bash
-npm run dev        # 同時啟動後端 API (:3000) 與 Vite 前端 (:5173) 熱重載
-npm test           # 執行 Vitest 單元測試與 API 整合測試
-npm run typecheck  # 前後端 TypeScript 型別檢查
-npm run build      # 編譯正式版 PWA 靜態檔與後端程式
+npm run dev          # 同時啟動後端 API (:3000) 與 Vite 前端 (:5173) 熱重載
+npm run dev:mobile   # 於瀏覽器預覽獨立手機版介面 (:5174)
+npm test             # 執行 Vitest 單元與整合測試（core / server / mobile）
+npm run typecheck    # 全工作區 TypeScript 型別檢查（core / server / web / mobile）
+npm run build        # 編譯正式版 core、PWA 靜態檔與後端程式
+npm run build:mobile # 編譯 core 與 Capacitor 手機版前端資源
+npm run cap:sync     # 編譯手機版並同步至 Android / iOS 原生專案
 ```
 
 ## 致謝

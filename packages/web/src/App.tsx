@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
 import { IS_DEMO_MODE } from './lib/demoData';
+import { getLocalApiAdapter, isStandaloneMobile } from './lib/localAdapter';
 import {
   clearSession,
   loadSavedLang,
@@ -189,7 +190,7 @@ export function App() {
   );
 
   const refreshFamilyMeta = useCallback(async () => {
-    if (!api || !session) return;
+    if (!api || !session || isStandaloneMobile()) return;
     try {
       const acc = await api.getAccount();
       setCurrentUser(acc.user);
@@ -211,6 +212,28 @@ export function App() {
     void loadTrends(trendDays);
     void refreshFamilyMeta();
   }, [api, loadDashboard, loadTrends, refreshFamilyMeta, trendDays]);
+
+  // Refresh dashboard when standalone mobile background/foreground auto-sync completes
+  useEffect(() => {
+    const adapter = getLocalApiAdapter();
+    if (!adapter?.subscribeDataUpdated || !api) return;
+    return adapter.subscribeDataUpdated(() => {
+      void loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined);
+      void loadTrends(trendDays);
+    });
+  }, [api, loadDashboard, loadTrends, selectedDate, todayDate, trendDays]);
+
+  // Handle native hardware back button (Android): return to Today tab before exiting
+  useEffect(() => {
+    function onNativeBack(e: Event) {
+      if (tab !== 'today') {
+        e.preventDefault();
+        setTab('today');
+      }
+    }
+    window.addEventListener('miband-pulse:back', onNativeBack);
+    return () => window.removeEventListener('miband-pulse:back', onNativeBack);
+  }, [tab]);
 
   async function handleSyncNow() {
     if (!api) return;
@@ -461,7 +484,7 @@ export function App() {
         </div>
       </header>
 
-      {!IS_DEMO_MODE && <InstallBanner lang={lang} />}
+      {!IS_DEMO_MODE && !isStandaloneMobile() && <InstallBanner lang={lang} />}
 
       {/* Main Content */}
       <main className="pb-24 md:pb-10">

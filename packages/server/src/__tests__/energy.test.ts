@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateBmrKcal, calculateHrEnergy, keytelKcalPerMin } from '../analytics/energy.js';
+import { calculateBmrKcal, calculateHrEnergy, keytelKcalPerMin } from '@miband-pulse/core';
 
 const profile = { age: 35, sex: 'male' as const, heightCm: 175, weightKg: 75 };
 

@@ -1,3 +1,5 @@
+import { getLocalApiAdapter } from './localAdapter';
+
 export type Theme = 'light' | 'dark';
 
 const THEME_KEY = 'miband_pulse_theme_v1';
@@ -22,6 +24,7 @@ export function applyTheme(theme: Theme, persist = true): void {
   if (meta) {
     meta.setAttribute('content', isDark ? '#09090b' : '#f4f4f5');
   }
+  getLocalApiAdapter()?.onThemeChange?.(theme);
   if (persist) {
     try {
       localStorage.setItem(THEME_KEY, theme);

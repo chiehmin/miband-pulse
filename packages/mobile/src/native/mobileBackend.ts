@@ -1,0 +1,260 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  ALL_MI_REGIONS,
+  buildDailyOverviewAsync,
+  buildTrendsAsync,
+  discoverRegion,
+  formatDateInTz,
+  loginWithPassword,
+  miHealthHost,
+  MiHttpTransport,
+  sendEmailOtp,
+  UserProfileSettings,
+  verifyEmailOtp,
+} from '@miband-pulse/core';
+import type { LocalApiAdapter, MobilePlatform, Theme } from '@miband-pulse/web';
+import type { MobileCredentialStore } from './secureCredentials';
+import type { MobileHealthStore } from './sqliteStore';
+import { MobileSyncManager } from './mobileSync';
+
+export interface CreateMobileBackendOptions {
+  store: MobileHealthStore;
+  credentials: MobileCredentialStore;
+  transport: MiHttpTransport;
+  syncManager?: MobileSyncManager;
+  getTimeZone?: () => string;
+  platform?: MobilePlatform;
+  onThemeChange?: (theme: Theme) => void;
+}
+
+export function detectDeviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Taipei';
+  } catch {
+    return 'Asia/Taipei';
+  }
+}
+
+function detectPlatform(): MobilePlatform {
+  const p = Capacitor.getPlatform();
+  if (p === 'android' || p === 'ios') return p;
+  return 'web';
+}
+
+function parseJsonBody(init?: RequestInit): Record<string, unknown> {
+  if (!init?.body || typeof init.body !== 'string') return {};
+  try {
+    return JSON.parse(init.body) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * On-device LocalApiAdapter replacing the HTTP backend for standalone Capacitor apps.
+ * Every `/api/*` request executes locally against on-device SQLite + Keychain/Keystore +
+ * direct native HTTPS to Xiaomi Mi Fitness Cloud.
+ */
+export function createMobileBackendAdapter(options: CreateMobileBackendOptions): {
+  adapter: LocalApiAdapter;
+  syncManager: MobileSyncManager;
+} {
+  const { store, credentials, transport, onThemeChange } = options;
+  const getTimeZone = options.getTimeZone ?? detectDeviceTimeZone;
+  const platform = options.platform ?? detectPlatform();
+  const syncManager =
+    options.syncManager ?? new MobileSyncManager(store, credentials, transport, getTimeZone);
+
+  const adapter: LocalApiAdapter = {
+    mode: 'mobile',
+    platform,
+    onThemeChange,
+    subscribeDataUpdated: (listener) => syncManager.subscribe(listener),
+    clearLocalData: () => store.clearHealthMetrics(),
+
+    async ping() {
+      await store.init();
+      return {
+        ok: true,
+        service: 'miband-pulse',
+        authRequired: false,
+        hasPasswordAuth: false,
+        authenticated: true,
+        multiUser: false,
+        userCount: 1,
+        user: null,
+      };
+    },
+
+    async request<T>(rawPath: string, init: RequestInit = {}): Promise<T> {
+      await store.init();
+      const method = (init.method ?? 'GET').toUpperCase();
+      const url = new URL(rawPath, 'https://miband-pulse.local');
+      const path = url.pathname;
+      const body = parseJsonBody(init);
+      const timeZone = getTimeZone();
+      const today = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
+
+      // --- Dashboard & Analytics ---
+      if (method === 'GET' && path === '/api/dashboard/today') {
+        const [overview, creds, syncStatus] = await Promise.all([
+          buildDailyOverviewAsync(store, today, timeZone),
+          credentials.loadCredentials(),
+          store.getSyncStatus(),
+        ]);
+        return {
+          ...overview,
+          miConnected: creds !== null,
+          syncStatus,
+          syncing: syncManager.isSyncing(),
+        } as T;
+      }
+
+      if (method === 'GET' && path.startsWith('/api/dashboard/day/')) {
+        const date = decodeURIComponent(path.slice('/api/dashboard/day/'.length));
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          throw new Error('Invalid date format. Expected YYYY-MM-DD.');
+        }
+        return (await buildDailyOverviewAsync(store, date, timeZone)) as T;
+      }
+
+      if (method === 'GET' && path === '/api/dashboard/trends') {
+        const days = Number(url.searchParams.get('days') ?? 30) || 30;
+        return (await buildTrendsAsync(store, days, today, 'default', timeZone)) as T;
+      }
+
+      // --- Mi Fitness Account ---
+      if (method === 'GET' && path === '/api/mi/status') {
+        const [creds, syncStatus] = await Promise.all([
+          credentials.loadCredentials(),
+          store.getSyncStatus(),
+        ]);
+        return {
+          connected: creds !== null,
+          userId: creds?.userId ?? null,
+          region: creds?.region ?? null,
+          healthHost: creds ? miHealthHost(creds.region) : null,
+          syncing: syncManager.isSyncing(),
+          syncStatus,
+        } as T;
+      }
+
+      if (method === 'PUT' && path === '/api/mi/region') {
+        const creds = await credentials.loadCredentials();
+        if (!creds) {
+          throw new Error('Mi Fitness account is not connected.');
+        }
+        const region = String(body.region ?? '').trim().toLowerCase();
+        if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
+          throw new Error(`Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}`);
+        }
+        const updated = { ...creds, region };
+        await credentials.saveCredentials(updated);
+        return {
+          ok: true,
+          region: updated.region,
+          healthHost: miHealthHost(updated.region),
+        } as T;
+      }
+
+      if (method === 'POST' && path === '/api/mi/login/password') {
+        const email = typeof body.email === 'string' ? body.email : '';
+        const password = typeof body.password === 'string' ? body.password : '';
+        const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
+        const captchaCode = typeof body.captchaCode === 'string' ? body.captchaCode : '';
+
+        if (!challengeId && (!email.trim() || !password)) {
+          throw new Error('Email/phone and password are required.');
+        }
+
+        const stableDeviceId = (await credentials.getStableDeviceId()) ?? undefined;
+        const outcome = await loginWithPassword(
+          email,
+          password,
+          stableDeviceId,
+          challengeId && captchaCode ? { challengeId, code: captchaCode } : undefined,
+          transport,
+        );
+
+        if (outcome.status === 'challenge') {
+          return { ok: false, challenge: outcome.challenge } as T;
+        }
+
+        const region = await discoverRegion(outcome.credentials, transport);
+        const saved = { ...outcome.credentials, region };
+        await credentials.saveCredentials(saved);
+        void syncManager.syncNow(60).catch((err) => {
+          console.error('[MiBand Pulse Mobile] Initial 60-day sync failed:', (err as Error).message);
+        });
+        return {
+          ok: true,
+          userId: saved.userId,
+          region: saved.region,
+          healthHost: miHealthHost(saved.region),
+        } as T;
+      }
+
+      if (method === 'POST' && path === '/api/mi/login/otp') {
+        const challengeId = typeof body.challengeId === 'string' ? body.challengeId.trim() : '';
+        const code = typeof body.code === 'string' ? body.code.trim() : '';
+        if (!challengeId || !code) {
+          throw new Error('challengeId and code are required.');
+        }
+        const creds = await verifyEmailOtp(challengeId, code, transport);
+        const region = await discoverRegion(creds, transport);
+        const saved = { ...creds, region };
+        await credentials.saveCredentials(saved);
+        void syncManager.syncNow(60).catch((err) => {
+          console.error('[MiBand Pulse Mobile] Initial 60-day sync failed:', (err as Error).message);
+        });
+        return {
+          ok: true,
+          userId: saved.userId,
+          region: saved.region,
+          healthHost: miHealthHost(saved.region),
+        } as T;
+      }
+
+      if (method === 'POST' && path === '/api/mi/login/otp/resend') {
+        const challengeId = typeof body.challengeId === 'string' ? body.challengeId.trim() : '';
+        if (!challengeId) {
+          throw new Error('challengeId is required.');
+        }
+        const result = await sendEmailOtp(challengeId, transport);
+        return { ok: true, maskedTarget: result.maskedTarget } as T;
+      }
+
+      if (method === 'POST' && path === '/api/mi/logout') {
+        await credentials.clearCredentials();
+        return { ok: true } as T;
+      }
+
+      // --- Sync ---
+      if (method === 'POST' && path === '/api/sync/now') {
+        const days = typeof body.days === 'number' ? body.days : 7;
+        const result = await syncManager.syncNow(days);
+        const syncStatus = await store.getSyncStatus();
+        return { ok: true, result, syncStatus } as T;
+      }
+
+      // --- Profile Settings ---
+      if (method === 'GET' && path === '/api/settings') {
+        const profile = await store.getUserProfile();
+        return {
+          profile,
+          timeZone,
+          authRequired: false,
+        } as T;
+      }
+
+      if (method === 'PUT' && path === '/api/settings') {
+        const updated = await store.saveUserProfile(body as Partial<UserProfileSettings>);
+        return { ok: true, profile: updated } as T;
+      }
+
+      throw new Error(`Unsupported standalone mobile route: ${method} ${path}`);
+    },
+  };
+
+  return { adapter, syncManager };
+}
