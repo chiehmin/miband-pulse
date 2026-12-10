@@ -4,17 +4,17 @@
 
 # MiBand Pulse
 
-**Unlock the full physiology potential of your Xiaomi Mi Band — a self-hosted Recovery, Strain, Sleep, Workout & Cardio Fitness engine built directly on your band's raw cloud data, with transparent sports science and zero subscriptions.**
+**Unlock the full physiology potential of your Xiaomi Mi Band — available as a zero-server Standalone Mobile App (Android APK / iOS) or a Self-Hosted Server (Docker / Node.js + PWA), with transparent sports science and zero subscriptions.**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-🌐 **[Project Website → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[Try Live Demo (No Login Required) → cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
+📱 **[Download Android APK (Latest Release)](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🌐 **[Project Website → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[Try Live Demo → cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
 
+[![Download Android APK](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=android&logoColor=white&label=Android%20APK&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
 [![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-06b6d4?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
 [![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
-[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#option-1-docker--docker-compose-recommended)
-[![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B%20%2F%2024%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](#option-2-run-directly-with-nodejs-no-docker)
+[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#option-2-self-hosted-with-docker--docker-compose)
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=for-the-badge)](LICENSE)
 
 </div>
@@ -32,7 +32,7 @@
 <p align="center">
   <img src="docs/screenshots/readme-mobile.png" alt="MiBand Pulse — Mobile App &amp; PWA (Today, Trends &amp; Settings)" width="100%" />
   <br />
-  <sub><b>Mobile App &amp; PWA (Android / iOS)</b> · Today (Dark), 30-Day Trends &amp; VO₂ max (Light), and Mi Cloud Sync &amp; Apple Health Shortcuts (Dark)</sub>
+  <sub><b>Standalone Mobile App &amp; PWA (Android / iOS)</b> · Today (Dark), 30-Day Trends &amp; VO₂ max (Light), and Mi Cloud Sync &amp; Settings (Dark)</sub>
 </p>
 
 <p align="center">
@@ -50,10 +50,12 @@ Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi wat
 1. **Missing Recovery & Training Load insights:** Official Mi Fitness focuses on basic daily step/sleep summaries and lacks baseline-driven HRV readiness, Banister TRIMP strain, ACWR weekly load balance, and estimated VO₂ max / Fitness Age.
 2. **Restricted Apple Health bridge on iOS:** Official Mi Fitness does not export overnight HRV and complete readiness metrics to Apple Health, preventing iPhone users from feeding their band's data directly into third-party analytics apps.
 
-**MiBand Pulse** bridges these gaps by analyzing your Mi Band's raw cloud data directly in a **single all-in-one container**:
-- Syncs directly with Mi Fitness Cloud (`*.hlth.io.mi.com`) — including continuous HR, sleep/HRV, SpO₂, steps, and structured workout records (`get_sport_records_by_time`).
-- An open-source physiology engine computes transparent **Recovery**, **Strain**, **Sleep Need**, and **Estimated VO₂ max / Fitness Age** from your personal 30–60 day baseline.
-- Serves the built-in **Light & Dark Theme PWA** directly on port `3000` — open your server URL on iPhone Safari and add it to your Home Screen: **free forever, zero lock-in, and 100% private**.
+**MiBand Pulse** bridges these gaps with **two flexible deployment modes** sharing the exact same open-source physiology engine (`@miband-pulse/core`) and UI:
+
+| Mode | Best For | Where Data Lives | Highlights |
+|---|---|---|---|
+| 📱 **[Standalone Mobile App](#option-1-standalone-mobile-app-android--ios--zero-server)** | Individual Android / iOS users with **no server or NAS** | On-device **SQLite** + **Android Keystore / iOS Keychain** | [Direct Android APK download](https://github.com/chiehmin/miband-pulse/releases/latest), pull-to-refresh, swipe-to-change-day, built-in auto-update alerts |
+| 🐳 **[Self-Hosted Server](#option-2-self-hosted-with-docker--docker-compose)** | NAS / Raspberry Pi / Home Lab, **iPhone PWA** & **Family multi-user** | Self-hosted **SQLite** (`AES-256-GCM` credentials) | 24/7 background sync scheduler, multi-user family isolation, optional password lock, iOS Shortcuts → Apple Health HRV export |
 
 ---
 
@@ -164,29 +166,56 @@ flowchart LR
     Band["Xiaomi Mi Band\n(e.g. Mi Band 11)"] -->|Bluetooth| MiApp["Mi Fitness App"]
     MiApp -->|Sync| MiCloud["Mi Health Cloud\n(*.hlth.io.mi.com)"]
 
-    subgraph Server["All-in-One Self-Hosted Container (Docker / Node.js)"]
-        Scheduler["Auto-Sync Scheduler\n+ passToken Refresh"]
-        MiClient["MiClient (TypeScript)\nPassport Auth + SkippedRC4"]
-        Engine["Analytics Engine\nRecovery · TRIMP · Sleep"]
-        API["Hono API (Optional Bearer Lock)\n+ Built-in Static PWA (:3000)"]
-        DB[("SQLite (node:sqlite)\nCredentials AES-256-GCM")]
-        Scheduler --> MiClient <-->|HTTPS| MiCloud
-        MiClient --> DB --> Engine --> API
+    subgraph Mobile["Mode 1: Standalone Mobile App (Zero Server)"]
+        CapApp["Android APK / iOS App\n@miband-pulse/core + On-Device SQLite\nKeystore / Keychain"]
     end
 
-    PWA["iPhone PWA / Browser\n(Same-Origin)"] <-->|"HTTP / HTTPS"| API
-    Shortcuts["Optional: iOS Shortcuts\nLog Health Sample"] -.->|"GET /api/export/hrv"| API
+    subgraph Server["Mode 2: Self-Hosted Server (Docker / Node.js)"]
+        Backend["Hono API + Auto-Sync Scheduler\n@miband-pulse/core + SQLite (AES-256-GCM)\nBuilt-in Static PWA (:3000)"]
+    end
+
+    CapApp <-->|"Direct Native HTTPS"| MiCloud
+    Backend <-->|"HTTPS"| MiCloud
+    PWA["Browser / iPhone PWA\n+ Family Multi-User"] <-->|"HTTP / HTTPS"| Backend
+    Shortcuts["Optional: iOS Shortcuts\nApple Health HRV"] -.->|"GET /api/export/hrv"| Backend
 ```
 
 ---
 
 ## Quick Start
 
-One command gives you the backend, database, scheduler, and web PWA together — **no native compiler, no paid cloud, and no manual data exports required**.
+Choose **Standalone Mobile App** if you want zero setup on Android/iOS, or **Self-Hosted Server** if you want a 24/7 Docker/Node backend with family multi-user accounts, iPhone Safari PWA, and Apple Health Shortcuts export.
 
-### Option 1: Docker / Docker Compose (Recommended)
+### Option 1: Standalone Mobile App (Android / iOS — Zero Server)
 
-Works out of the box on Linux, macOS, Synology NAS, QNAP, and Raspberry Pi (`linux/amd64` & `linux/arm64` image on GHCR):
+Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**. `packages/mobile` bundles the shared UI and `@miband-pulse/core` engine with **Capacitor 8**, keeping 60 days of history in on-device SQLite and Xiaomi tokens encrypted in **Android Keystore / iOS Keychain**.
+
+- **Android (`.apk`) — Direct Download:**
+  - 👉 **[Download Latest Signed Android APK (GitHub Releases)](https://github.com/chiehmin/miband-pulse/releases/latest)**
+  - Signed with a persistent release key so future versions upgrade cleanly in place without losing local history or your Xiaomi login — and the app automatically notifies you when a new version is released.
+  - Or build locally:
+    ```bash
+    npm install
+    npm run build:mobile
+    npm run cap:sync:android -w @miband-pulse/mobile
+    cd packages/mobile/android && ./gradlew assembleRelease
+    ```
+- **iOS (Xcode / TestFlight):** Open the generated CocoaPods Xcode workspace on macOS (requires Xcode + CocoaPods):
+  ```bash
+  npm install
+  npm run build:mobile
+  npm run cap:sync:ios -w @miband-pulse/mobile
+  open packages/mobile/ios/App/App.xcworkspace
+  ```
+  Select your Apple Developer Team in **Signing & Capabilities** and run on your iPhone or archive for TestFlight.
+  > **iOS note:** Free Apple ID sideloads expire every 7 days; for hassle-free long-term iPhone use, Option 2 (Docker/Node self-hosting + Safari PWA) remains the smoothest path.
+- **Native mobile touches:** Pull-to-refresh sync, horizontal swipe between days on Today, pinned App Bar, foreground/background auto-sync, and automatic GitHub Releases update alerts.
+
+---
+
+### Option 2: Self-Hosted with Docker / Docker Compose
+
+Best for **24/7 scheduled sync**, **Family Multi-User accounts**, **iPhone Safari PWA**, and **iOS Shortcuts → Apple Health**. Works out of the box on Linux, macOS, Synology NAS, QNAP, and Raspberry Pi (`linux/amd64` & `linux/arm64` image on GHCR):
 
 ```yaml
 services:
@@ -220,7 +249,7 @@ Open **`http://localhost:3000`** (or `http://<your-server-ip>:3000`) and jump to
 
 ---
 
-### Option 2: Run Directly with Node.js (No Docker)
+### Option 3: Run Directly with Node.js (No Docker)
 
 Requires **Node.js `22.13+` or `24 LTS`** on macOS, Linux, or Windows:
 
@@ -237,32 +266,7 @@ Open **`http://localhost:3000`** in your browser.
 
 ---
 
-### Option 3: Standalone Mobile App (Android / iOS — Zero Server)
-
-Want to run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**? `packages/mobile` wraps the shared web UI and `@miband-pulse/core` physiology engine with **Capacitor 8**, keeping 60 days of health & workout history in on-device SQLite and Xiaomi tokens encrypted in **Android Keystore / iOS Keychain**.
-
-- **Android (`.apk`):** Download the latest release APK from [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases) (automatically built by `.github/workflows/mobile.yml` on `v*` tags), or build locally:
-  ```bash
-  npm install
-  npm run build:mobile
-  npm run cap:sync:android -w @miband-pulse/mobile
-  cd packages/mobile/android && ./gradlew assembleRelease
-  ```
-  > For persistent upgradeable release signing in GitHub Actions, set repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
-- **iOS (Xcode / TestFlight):** Open the generated CocoaPods Xcode workspace on macOS (requires Xcode + CocoaPods):
-  ```bash
-  npm install
-  npm run build:mobile
-  npm run cap:sync:ios -w @miband-pulse/mobile
-  open packages/mobile/ios/App/App.xcworkspace
-  ```
-  Select your Apple Developer Team in **Signing & Capabilities** and run on your iPhone or archive for TestFlight.
-  > **iOS note:** Free Apple ID sideloads expire every 7 days and App Store review may flag third-party Xiaomi account sign-in; Docker/Node self-hosting + Safari PWA remains the smoothest long-term path on iOS.
-- **Sync behavior:** Automatically syncs on app launch and foreground resume (throttled by your configured sync interval), plus best-effort OS background refresh.
-
----
-
-### Install on iPhone as a PWA
+### Install Self-Hosted Mode on iPhone as a PWA
 
 1. If accessing from outside your home network, put port `3000` behind **HTTPS** (Tailscale Serve, Cloudflare Tunnel, Caddy, Nginx, or Synology Reverse Proxy) and set `API_AUTH_PASSWORD` in `.env` / Compose.
 2. Open your own server URL in **iPhone Safari**.
@@ -274,15 +278,15 @@ Want to run MiBand Pulse directly on your phone with **no home server, NAS, or D
 ## First-Time Mi Account Setup
 
 1. Go to the **Settings** tab inside MiBand Pulse.
-2. Under **Mi Fitness Account**, enter your **Xiaomi Account (Email / Phone / ID)** and **Password**, then click **Sign In & Sync 60 Days**.
+2. Under **Mi Fitness Account**, enter your **Xiaomi Account (Email / Phone / ID)** and **Password**, then click **Sign In to Mi Account**.
    - If Xiaomi triggers **2FA**, MiBand Pulse automatically requests the **6-digit Email OTP** — check your inbox, enter the code, and click **Verify OTP & Sign In**.
    - If Xiaomi requests a **Captcha**, solve the displayed image right inside the form.
-3. MiBand Pulse **automatically probes all 6 Mi regional shards** (`cn`, `sg`, `us`, `de`, `ru`, `i2`) and selects the shard holding your newest data (you can also manually override the region anytime in Settings).
-4. Initial **60-day backfill** runs automatically to establish your personal HRV & RHR baselines. Afterwards, the scheduler increments every `SYNC_INTERVAL_MINUTES` (default `60m`) and auto-rotates `passToken` sessions.
+3. MiBand Pulse **fast-probes your Xiaomi login region first** (e.g. `sg`, `cn`, `us`, `de`, `ru`, `i2`) and falls back across other shards only if needed (you can also override the region anytime in Settings).
+4. Once connected, MiBand Pulse immediately fetches recent days so **Today** appears in seconds, then quietly completes a **60-day background backfill** to establish your personal HRV & RHR baselines. Afterwards, auto-sync keeps your metrics fresh and rotates `passToken` sessions automatically.
 
 ### Optional: Sync HRV to Apple Health via iOS Shortcuts
 
-If you also want Mi Band overnight HRV inside Apple Health on iOS:
+If you run Self-Hosted Mode and also want Mi Band overnight HRV inside Apple Health on iOS:
 1. Open **Settings → iOS Shortcuts → Apple Health** to copy your **Personal Shortcuts Bearer Token** (or set `API_ACCESS_TOKEN` in `.env` for the default admin).
 2. In Apple's built-in **Shortcuts** app, create an automation that calls `GET https://your-server/api/export/hrv?days=3` with header `Authorization: Bearer <YOUR_TOKEN>`.
 3. Loop over `samples` and pass each `hrvMs` (`ms`) + `isoTime` into Apple's native **Log Health Sample → Heart Rate Variability** action.
