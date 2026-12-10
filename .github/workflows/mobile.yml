@@ -66,9 +66,16 @@ jobs:
         run: |
           KEYSTORE_FILE="${RUNNER_TEMP}/miband-pulse-release.jks"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set, but one or more of ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, or ANDROID_KEY_PASSWORD is missing."
+              exit 1
+            fi
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$KEYSTORE_FILE"
             echo "keystore_path=${KEYSTORE_FILE}" >> "$GITHUB_OUTPUT"
             echo "signing_mode=release-secret" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "::error::Release tag ${GITHUB_REF_NAME} requires ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD repository secrets so users can upgrade APKs across releases."
+            exit 1
           else
             echo "::notice::ANDROID_KEYSTORE_BASE64 secret not set; generating ephemeral CI keystore so APK remains installable."
             keytool -genkeypair -v \
