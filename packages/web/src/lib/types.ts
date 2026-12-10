@@ -183,8 +183,10 @@ export interface DailyOverview {
   spo2Avg: number | null;
   steps: number;
   activeCalories?: number;
+  caloriesSource?: 'heart_rate' | 'device' | 'none';
   bmrCalories?: number | null;
   totalCalories?: number | null;
+  stepGoal?: number;
   sleepStages: SleepStage[];
   sleepWindow: { startTime: number; endTime: number } | null;
   heartRateSeries: Array<{ ts: number; bpm: number }>;
@@ -239,6 +241,7 @@ export interface UserProfileSettings {
   heightCm?: number | null;
   weightKg?: number | null;
   baseSleepNeedMin: number;
+  stepGoal?: number;
   syncIntervalMinutes: number;
   language: 'zh-TW' | 'en';
 }

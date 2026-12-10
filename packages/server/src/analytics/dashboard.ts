@@ -7,6 +7,7 @@ import {
   StoredWorkoutRow,
   UserProfileSettings,
 } from '../storage/db.js';
+import { calculateBmrKcal, calculateHrEnergy } from './energy.js';
 import { calculateCardioFitness, CardioFitnessResult } from './fitness.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
 import { calculateSleepAnalysis, SleepAnalysisResult } from './sleep.js';
@@ -40,8 +41,10 @@ export interface DailyOverview {
   spo2Avg: number | null;
   steps: number;
   activeCalories: number;
+  caloriesSource: CaloriesSource;
   bmrCalories: number | null;
   totalCalories: number | null;
+  stepGoal: number;
   sleepStages: SleepStage[];
   sleepWindow: { startTime: number; endTime: number } | null;
   heartRateSeries: Array<{ ts: number; bpm: number }>;
@@ -147,12 +150,25 @@ function downsampleHr(samples: HeartRateSample[], maxPoints = 180): Array<{ ts: 
   return out;
 }
 
-function calculateBmrKcal(profile: UserProfileSettings): number | null {
-  if (profile.heightCm == null || profile.weightKg == null) return null;
-  const base = 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.age;
-  if (profile.sex === 'male') return Math.round(base + 5);
-  if (profile.sex === 'female') return Math.round(base - 161);
-  return Math.round(base - 78);
+export type CaloriesSource = 'heart_rate' | 'device' | 'none';
+
+/**
+ * Active calories: prefer the heart-rate Flex-HR/Keytel estimate (needs weight) so
+ * non-workout days still reflect daily movement; fall back to Mi Fitness active calories
+ * or workout totals. When both exist, take the larger so recorded workouts are never undercounted.
+ */
+function resolveActiveCalories(
+  hr: HeartRateSample[],
+  profile: UserProfileSettings,
+  restingHr: number | null,
+  deviceKcal: number,
+): { kcal: number; source: CaloriesSource } {
+  const est = calculateHrEnergy(hr, profile, restingHr);
+  if (est && est.coverageMinutes >= 30 && est.activeKcal >= deviceKcal) {
+    return { kcal: est.activeKcal, source: 'heart_rate' };
+  }
+  if (deviceKcal > 0) return { kcal: Math.round(deviceKcal), source: 'device' };
+  return { kcal: est?.activeKcal ?? 0, source: est ? 'heart_rate' : 'none' };
 }
 
 function enrichWorkoutsWithSpO2(
@@ -337,7 +353,12 @@ export function buildDailyOverview(
   });
 
   const workoutKcalFallback = todayWorkouts.reduce((sum, w) => sum + (w.calories ?? 0), 0);
-  const activeCalories = Math.round(caloriesMap.get(effectiveDate) || workoutKcalFallback);
+  const { kcal: activeCalories, source: caloriesSource } = resolveActiveCalories(
+    todayHr,
+    profile,
+    todayRhr,
+    caloriesMap.get(effectiveDate) || workoutKcalFallback,
+  );
   const bmrCalories = calculateBmrKcal(profile);
   const totalCalories = bmrCalories != null ? bmrCalories + activeCalories : null;
 
@@ -356,8 +377,10 @@ export function buildDailyOverview(
     spo2Avg,
     steps: stepsMap.get(effectiveDate) ?? 0,
     activeCalories,
+    caloriesSource,
     bmrCalories,
     totalCalories,
+    stepGoal: profile.stepGoal,
     sleepStages: primarySleep?.stages ?? [],
     sleepWindow: primarySleep
       ? { startTime: primarySleep.startTime, endTime: primarySleep.endTime }
@@ -484,7 +507,12 @@ export function buildTrends(
       hrvMs,
       restingHrBpm,
       steps: stepsMap.get(d) ?? 0,
-      activeCalories: Math.round(caloriesMap.get(d) || workoutCalsByDate.get(d) || 0),
+      activeCalories: resolveActiveCalories(
+        hr,
+        profile,
+        restingHrBpm,
+        caloriesMap.get(d) || workoutCalsByDate.get(d) || 0,
+      ).kcal,
     };
   });
 

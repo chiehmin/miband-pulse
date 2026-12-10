@@ -79,6 +79,7 @@ export function TodayView({
     : 0;
 
   const target = data?.targetStrain;
+  const stepGoal = data?.stepGoal && data.stepGoal > 0 ? data.stepGoal : 8000;
   const adviceMap: Record<TargetAdviceCode, string> = {
     green_push: t.adviceGreenPush,
     green_boost: t.adviceGreenBoost,
@@ -310,13 +311,40 @@ export function TodayView({
                 <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                   {data ? data.steps.toLocaleString() : '—'}
                 </span>
+                {data && (
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    / {stepGoal.toLocaleString()}
+                  </span>
+                )}
               </div>
             </div>
             <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-              {data && (data.activeCalories ?? 0) > 0 ? (
-                <span className="text-amber-600 dark:text-amber-400">
-                  {t.activeCaloriesLabel} {(data.activeCalories ?? 0).toLocaleString()} kcal
-                </span>
+              {data ? (
+                <>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                    <div
+                      className={`h-full rounded-full ${
+                        data.steps >= stepGoal ? 'bg-emerald-500' : 'bg-amber-500 dark:bg-amber-400'
+                      }`}
+                      style={{ width: `${Math.min(100, (data.steps / stepGoal) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="mt-1.5">
+                    {data.steps >= stepGoal ? (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        {t.stepGoalReached} · {Math.round((data.steps / stepGoal) * 100)}%
+                      </span>
+                    ) : (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        {Math.round((data.steps / stepGoal) * 100)}% ·{' '}
+                        {t.stepGoalRemaining.replace(
+                          '{n}',
+                          (stepGoal - data.steps).toLocaleString(),
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </>
               ) : (
                 <span>—</span>
               )}
@@ -596,7 +624,7 @@ export function TodayView({
               <span>{t.dailyBurnTitle}</span>
               <InfoTip text={t.tipDailyBurn} align="left" />
             </h3>
-            {data.bmrCalories == null && (
+            {data.bmrCalories == null ? (
               <button
                 type="button"
                 onClick={onGoSettings}
@@ -604,7 +632,11 @@ export function TodayView({
               >
                 {t.setBodyMetricsHint} →
               </button>
-            )}
+            ) : data.caloriesSource === 'heart_rate' || data.caloriesSource === 'device' ? (
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                {data.caloriesSource === 'heart_rate' ? t.caloriesFromHr : t.caloriesFromDevice}
+              </span>
+            ) : null}
           </div>
 
           {data.bmrCalories != null && data.totalCalories != null ? (

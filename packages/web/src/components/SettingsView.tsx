@@ -1207,6 +1207,28 @@ export function SettingsView({
 
             <div>
               <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+                {t.stepGoalLabel}
+              </label>
+              <div className="relative">
+                <select
+                  value={profile.stepGoal ?? 8000}
+                  onChange={(e) =>
+                    setProfile({ ...profile, stepGoal: Number(e.target.value) || 8000 })
+                  }
+                  className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                >
+                  {Array.from({ length: 35 }, (_, idx) => 3000 + idx * 500).map((n) => (
+                    <option key={n} value={n}>
+                      {n.toLocaleString()} {t.stepsUnit}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
                 {t.language}
               </label>
               <div className="relative">

@@ -43,6 +43,7 @@ export interface UserProfileSettings {
   heightCm: number | null;
   weightKg: number | null;
   baseSleepNeedMin: number;
+  stepGoal: number;
   syncIntervalMinutes: number;
   language: 'zh-TW' | 'en';
 }
@@ -54,6 +55,7 @@ export const DEFAULT_USER_PROFILE: UserProfileSettings = {
   heightCm: null,
   weightKg: null,
   baseSleepNeedMin: 450,
+  stepGoal: 8000,
   syncIntervalMinutes: 60,
   language: 'zh-TW',
 };
@@ -718,6 +720,12 @@ export class PulseDatabase {
         partial.baseSleepNeedMin <= 720
           ? Math.round(partial.baseSleepNeedMin)
           : current.baseSleepNeedMin,
+      stepGoal:
+        typeof partial.stepGoal === 'number' &&
+        partial.stepGoal >= 1000 &&
+        partial.stepGoal <= 50000
+          ? Math.round(partial.stepGoal)
+          : current.stepGoal,
       syncIntervalMinutes:
         typeof partial.syncIntervalMinutes === 'number' &&
         partial.syncIntervalMinutes >= 0 &&

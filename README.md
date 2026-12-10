@@ -164,6 +164,7 @@ Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep press
 ### 4. Cardio Fitness (`Est. VO₂ max` & `Fitness Age`) & Workout Logs
 
 - **Workout Sync & Insights:** Pulls structured sport sessions (`/app/v1/data/get_sport_records_by_time`) with duration, distance, pace/avg speed, calories, Avg/Max HR, 5-zone HR distribution, and overlapping SpO₂ readings.
+- **Daily Calorie Burn:** Active burn is estimated from all-day heart rate using the Flex-HR method (Spurr 1988) with the Keytel 2005 HR energy equation (weight, age, sex) — every minute above resting HR + 25% HR reserve counts, so rest days still reflect everyday movement. BMR comes from Mifflin–St Jeor (height & weight); together they give estimated total daily burn.
 - **Estimated $\text{VO}_2\max$ (`mL/kg/min`):** When qualifying outdoor runs ($\ge 15\text{ min}$, $\ge 1.5\text{ km}$) exist, MiBand Pulse calibrates ACSM running oxygen demand ($`0.2 \times v_{\text{m/min}} + 3.5`$) against heart rate reserve ($`\%\text{HRR}`$); otherwise it applies the **Uth heart-rate-ratio equation** ($`15.3 \times \text{HR}_{\max} / \text{RHR}`$).
 - **Fitness Age:** Maps your estimated $\text{VO}_2\max$ against **FRIEND Registry** sex-specific age norms to estimate your biological cardiorespiratory age.
 
