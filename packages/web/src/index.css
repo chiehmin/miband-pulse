@@ -74,3 +74,33 @@
 .animate-sync-slide {
   animation: pulse-sync-slide 1.4s ease-in-out infinite;
 }
+
+@keyframes pulse-day-in-prev {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pulse-day-in-next {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-day-in-prev {
+  animation: pulse-day-in-prev 200ms ease-out;
+}
+
+.animate-day-in-next {
+  animation: pulse-day-in-next 200ms ease-out;
+}

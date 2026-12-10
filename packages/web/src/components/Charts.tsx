@@ -73,7 +73,7 @@ export function HeartRateLineChart({ series }: HrChartProps) {
   }
 
   return (
-    <div className="relative">
+    <div data-no-swipe="true" className="relative">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
           <span className="text-zinc-500 dark:text-zinc-400">{formatTime(activePoint.ts)}</span>
@@ -199,7 +199,7 @@ export function BaselineLineChart({
   }
 
   return (
-    <div className="relative">
+    <div data-no-swipe="true" className="relative">
       {activePoint && activePoint.value != null && (
         <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -314,7 +314,7 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
   }
 
   return (
-    <div className="relative">
+    <div data-no-swipe="true" className="relative">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -442,7 +442,7 @@ export function CaloriesTrendChart({
   const ticks = [0, Math.round(maxVal / 2), maxVal];
 
   return (
-    <div className="relative">
+    <div data-no-swipe="true" className="relative">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>

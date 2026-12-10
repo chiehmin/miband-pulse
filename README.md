@@ -335,6 +335,12 @@ npm run build:mobile # Production build for core + Capacitor mobile web bundle
 npm run cap:sync     # Build mobile bundle and sync Android & iOS native projects
 ```
 
+## Support
+
+MiBand Pulse is 100% free, open-source, and ad-free. If it helps your training, recovery, or sleep tracking, feel free to support ongoing development:
+
+- ☕ **[Buy Me a Coffee via PayPal](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)** *(suggested: S \$3 · M \$5 · L \$10 · XL \$20 USD — or any amount you like)*
+
 ## Acknowledgments
 
 Protocol details for Xiaomi Passport (`SkippedRC4`, `MiCloudSigner`, STS `clientSign`, and Mi Fitness payload keys) were inspired by the open-source [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync) project.
