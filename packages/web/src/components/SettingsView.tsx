@@ -36,6 +36,7 @@ interface SettingsViewProps {
   currentUser: AuthUser | null;
   onLock: () => void;
   onDataChanged: () => void;
+  onMiConnected?: () => void;
   onChangeLang: (lang: Lang) => void;
   onUserUpdated: (user: AuthUser) => void;
   onSessionTokenChanged: (newToken: string, updatedUser?: AuthUser) => void;
@@ -58,6 +59,7 @@ export function SettingsView({
   currentUser,
   onLock,
   onDataChanged,
+  onMiConnected,
   onChangeLang,
   onUserUpdated,
   onSessionTokenChanged,
@@ -82,6 +84,10 @@ export function SettingsView({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [activeSyncDays, setActiveSyncDays] = useState<number | null>(null);
+  const [bgSyncing, setBgSyncing] = useState<boolean>(
+    () => localAdapter?.getSyncState?.().syncing ?? false,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -150,6 +156,19 @@ export function SettingsView({
   }, [api]);
 
   useEffect(() => {
+    if (!localAdapter?.subscribeDataUpdated) return;
+    const update = () => {
+      const syncingNow = localAdapter.getSyncState?.().syncing ?? false;
+      setBgSyncing(syncingNow);
+      if (!syncingNow) {
+        void api.getMiStatus().then(setMiStatus).catch(() => {});
+      }
+    };
+    update();
+    return localAdapter.subscribeDataUpdated(update);
+  }, [api, localAdapter]);
+
+  useEffect(() => {
     setProfile((prev) => (prev ? { ...prev, language: lang } : prev));
   }, [lang]);
 
@@ -159,7 +178,7 @@ export function SettingsView({
     setBusy(true);
     try {
       const res = await api.updateMiRegion(newRegion);
-      setMessage(`Region updated to ${res.healthHost}`);
+      setMessage(t.regionUpdatedMsg.replace('{host}', res.healthHost));
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -179,9 +198,10 @@ export function SettingsView({
         setPassword('');
         setOtpCode('');
         setChallenge(null);
-        setMessage('Connected! Running 60-day initial sync in background.');
+        setMessage(t.loginSuccessQuickSync);
         await refresh();
         onDataChanged();
+        onMiConnected?.();
         return;
       }
 
@@ -199,9 +219,10 @@ export function SettingsView({
       setPassword('');
       setOtpCode('');
       setChallenge(null);
-      setMessage('Connected! Running 60-day initial sync in background.');
+      setMessage(t.loginSuccessQuickSync);
       await refresh();
       onDataChanged();
+      onMiConnected?.();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -245,11 +266,17 @@ export function SettingsView({
     setError(null);
     setMessage(null);
     setSyncBusy(true);
+    setActiveSyncDays(days);
     try {
       const res = await api.syncNow(days);
       const r = res.result;
       setMessage(
-        `Synced: ${r.heartRate ?? 0} HR, ${r.sleep ?? 0} sleep (${r.hrvSessionsFound ?? 0} w/ HRV), ${r.restingHr ?? 0} RHR, ${r.spo2 ?? 0} SpO₂`,
+        t.syncedSummaryMsg
+          .replace('{hr}', String(r.heartRate ?? 0))
+          .replace('{sleep}', String(r.sleep ?? 0))
+          .replace('{hrv}', String(r.hrvSessionsFound ?? 0))
+          .replace('{rhr}', String(r.restingHr ?? 0))
+          .replace('{spo2}', String(r.spo2 ?? 0)),
       );
       await refresh();
       onDataChanged();
@@ -257,6 +284,7 @@ export function SettingsView({
       setError((err as Error).message);
     } finally {
       setSyncBusy(false);
+      setActiveSyncDays(null);
     }
   }
 
@@ -644,7 +672,7 @@ export function SettingsView({
                 </div>
                 {miStatus.syncStatus.lastSyncAt && (
                   <div className="mt-1.5 text-zinc-500 dark:text-zinc-400">
-                    Last sync:{' '}
+                    {t.lastSyncLabel}:{' '}
                     {new Date(miStatus.syncStatus.lastSyncAt * 1000).toLocaleString()}
                   </div>
                 )}
@@ -655,23 +683,64 @@ export function SettingsView({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { days: 7, label: t.syncRange7 },
-                  { days: 30, label: t.syncRange30 },
-                  { days: 60, label: t.syncRange60 },
-                ].map((opt) => (
-                  <button
-                    key={opt.days}
-                    type="button"
-                    disabled={syncBusy}
-                    onClick={() => handleSync(opt.days)}
-                    className="flex items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-zinc-100 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-200 disabled:opacity-50 dark:border-transparent dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${syncBusy ? 'animate-spin' : ''}`} />
-                    {opt.label}
-                  </button>
-                ))}
+              {/* Primary everyday sync action */}
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled={syncBusy || bgSyncing}
+                  onClick={() => handleSync(7)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white shadow-xs transition active:scale-[0.99] hover:bg-emerald-500 disabled:opacity-60 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      (syncBusy && activeSyncDays === 7) || bgSyncing ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>
+                    {bgSyncing && !syncBusy
+                      ? t.syncing
+                      : syncBusy && activeSyncDays === 7
+                        ? t.syncing
+                        : t.syncLatestBtn}
+                  </span>
+                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium dark:bg-zinc-950/20">
+                    {t.syncLatestBadge}
+                  </span>
+                </button>
+                <p className="px-0.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {t.syncLatestHint}
+                </p>
+              </div>
+
+              {/* Secondary historical backfill section */}
+              <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 dark:border-white/8 dark:bg-zinc-950/60">
+                <div className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                  {t.backfillSectionTitle}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { days: 30, label: t.backfill30Btn },
+                    { days: 60, label: t.backfill60Btn },
+                  ].map((opt) => (
+                    <button
+                      key={opt.days}
+                      type="button"
+                      disabled={syncBusy || bgSyncing}
+                      onClick={() => handleSync(opt.days)}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 transition active:scale-[0.98] hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 shrink-0 ${
+                          syncBusy && activeSyncDays === opt.days ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span className="truncate">{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  {t.backfillHint}
+                </p>
               </div>
 
               <button
@@ -777,9 +846,18 @@ export function SettingsView({
               <button
                 type="submit"
                 disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
-                className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white transition active:scale-[0.99] hover:bg-emerald-500 disabled:opacity-60 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
               >
-                {challenge?.type === 'otp' ? t.verifyOtpBtn : t.signInMi}
+                {busy && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {busy
+                    ? challenge?.type === 'otp'
+                      ? t.verifyingOtp
+                      : t.signingInMi
+                    : challenge?.type === 'otp'
+                      ? t.verifyOtpBtn
+                      : t.signInMiShort}
+                </span>
               </button>
             </form>
           )}

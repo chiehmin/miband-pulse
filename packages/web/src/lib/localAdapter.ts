@@ -3,6 +3,14 @@ import type { Theme } from './theme';
 
 export type MobilePlatform = 'android' | 'ios' | 'web';
 
+export type MobileSyncPhase = 'quick' | 'backfill' | 'manual' | 'auto';
+
+export interface MobileSyncState {
+  syncing: boolean;
+  phase: MobileSyncPhase | null;
+  days: number | null;
+}
+
 export interface LocalApiAdapter {
   mode: 'mobile';
   platform: MobilePlatform;
@@ -10,6 +18,7 @@ export interface LocalApiAdapter {
   request<T>(path: string, init?: RequestInit): Promise<T>;
   onThemeChange?(theme: Theme): void;
   subscribeDataUpdated?(listener: () => void): () => void;
+  getSyncState?(): MobileSyncState;
   clearLocalData?(): Promise<void>;
 }
 

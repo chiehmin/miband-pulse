@@ -297,4 +297,46 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
     await adapter.request('/api/mi/logout', { method: 'POST' });
     expect(await credentials.loadCredentials()).toBeNull();
   });
+
+  it('runs two-phase initial sync (quick 3d then 60d backfill) and exposes live sync phases', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tz = 'Asia/Taipei';
+    const store = new InMemoryHealthStore();
+    const credentials = new InMemoryCredentialStore();
+    const transport = createMockMiTransport(nowSec);
+
+    const { adapter, syncManager } = createMobileBackendAdapter({
+      store,
+      credentials,
+      transport,
+      getTimeZone: () => tz,
+      platform: 'android',
+    });
+
+    const observedStates: Array<{ syncing: boolean; phase: string | null; days: number | null }> = [];
+    const unsubscribe = adapter.subscribeDataUpdated?.(() => {
+      const state = adapter.getSyncState?.();
+      if (state) observedStates.push(state);
+    });
+
+    await credentials.saveCredentials({
+      userId: '880011',
+      ssecurity: bytesToBase64(utf8ToBytes('mobile-test-ssecurity-key-01')),
+      serviceToken: 'mobile_svc_tok',
+      passToken: 'mobile_pass_tok',
+      deviceId: 'wb_test',
+      region: 'sg',
+    });
+
+    await syncManager.syncInitial();
+    unsubscribe?.();
+
+    expect(observedStates).toEqual([
+      { syncing: true, phase: 'quick', days: 3 },
+      { syncing: false, phase: null, days: null },
+      { syncing: true, phase: 'backfill', days: 60 },
+      { syncing: false, phase: null, days: null },
+    ]);
+    expect(adapter.getSyncState?.()).toEqual({ syncing: false, phase: null, days: null });
+  });
 });

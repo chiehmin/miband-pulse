@@ -7,6 +7,7 @@ import {
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
+import type { MobileSyncPhase, MobileSyncState } from '@miband-pulse/web';
 import type { MobileCredentialStore } from './secureCredentials';
 import type { MobileHealthStore } from './sqliteStore';
 
@@ -14,6 +15,9 @@ const MIN_AUTO_SYNC_GAP_SEC = 5 * 60;
 
 export class MobileSyncManager {
   private inFlight: Promise<SyncResult> | null = null;
+  private activePhase: MobileSyncPhase | null = null;
+  private activeDays: number | null = null;
+  private generation = 0;
   private readonly listeners = new Set<() => void>();
   private lifecycleAttached = false;
 
@@ -26,6 +30,22 @@ export class MobileSyncManager {
 
   isSyncing(): boolean {
     return this.inFlight !== null;
+  }
+
+  getSyncState(): MobileSyncState {
+    return {
+      syncing: this.inFlight !== null,
+      phase: this.activePhase,
+      days: this.activeDays,
+    };
+  }
+
+  /**
+   * Invalidates any in-flight sync or queued backfill phase so stale results are
+   * never written after logout, region switch, or local cache clearing.
+   */
+  cancelPending(): void {
+    this.generation += 1;
   }
 
   subscribe(listener: () => void): () => void {
@@ -45,18 +65,50 @@ export class MobileSyncManager {
     }
   }
 
-  async syncNow(days = 7): Promise<SyncResult> {
+  async syncNow(days = 7, phase: MobileSyncPhase = 'manual'): Promise<SyncResult> {
     if (this.inFlight) return this.inFlight;
     const clampedDays = Math.min(60, Math.max(1, Math.round(days)));
+    const expectedGen = this.generation;
 
-    this.inFlight = this.executeSync(clampedDays).finally(() => {
+    this.activePhase = phase;
+    this.activeDays = clampedDays;
+    this.inFlight = this.executeSync(clampedDays, expectedGen).finally(() => {
       this.inFlight = null;
+      this.activePhase = null;
+      this.activeDays = null;
       this.notify();
     });
+    this.notify();
     return this.inFlight;
   }
 
-  private async executeSync(days: number): Promise<SyncResult> {
+  /**
+   * Two-phase initial sync right after Xiaomi sign-in:
+   * 1. Quick 3-day sync so Today's Recovery, Strain, Sleep & Vitals populate within seconds.
+   * 2. Full 60-day background backfill immediately afterward to establish rolling baselines & Trends.
+   */
+  async syncInitial(): Promise<void> {
+    const expectedGen = this.generation;
+    try {
+      await this.syncNow(3, 'quick');
+    } catch (err) {
+      console.error('[MiBand Pulse Mobile] Quick initial sync failed:', (err as Error).message);
+      return;
+    }
+
+    // Abort backfill if user disconnected, switched region, or cleared cache mid-sync
+    if (this.generation !== expectedGen) return;
+    const stillConnected = await this.credentials.loadCredentials();
+    if (!stillConnected || this.generation !== expectedGen) return;
+
+    try {
+      await this.syncNow(60, 'backfill');
+    } catch (err) {
+      console.error('[MiBand Pulse Mobile] 60-day background backfill failed:', (err as Error).message);
+    }
+  }
+
+  private async executeSync(days: number, expectedGen: number): Promise<SyncResult> {
     const creds = await this.credentials.loadCredentials();
     if (!creds) {
       throw new Error('Mi Fitness account is not connected.');
@@ -73,6 +125,18 @@ export class MobileSyncManager {
     try {
       const { batch, credentials: activeCreds, credentialsUpdated } =
         await pullMiFitnessWithAutoRefresh(creds, days, timeZone, this.transport);
+      if (this.generation !== expectedGen) {
+        return {
+          heartRate: 0,
+          restingHr: 0,
+          sleep: 0,
+          hrvSessionsFound: 0,
+          spo2: 0,
+          steps: 0,
+          calories: 0,
+          workouts: 0,
+        };
+      }
       if (credentialsUpdated) {
         await this.credentials.saveCredentials(activeCreds);
       }
@@ -97,12 +161,14 @@ export class MobileSyncManager {
       await this.store.saveSyncStatus(doneStatus);
       return result;
     } catch (err) {
-      const message = (err as Error).message || 'Sync failed';
-      await this.store.saveSyncStatus({
-        ...prevStatus,
-        lastSyncStatus: 'error',
-        lastSyncError: message,
-      });
+      if (this.generation === expectedGen) {
+        const message = (err as Error).message || 'Sync failed';
+        await this.store.saveSyncStatus({
+          ...prevStatus,
+          lastSyncStatus: 'error',
+          lastSyncError: message,
+        });
+      }
       throw err;
     }
   }
@@ -129,7 +195,7 @@ export class MobileSyncManager {
     const due = await this.isSyncDue();
     if (!due) return false;
     try {
-      await this.syncNow(days);
+      await this.syncNow(days, 'auto');
       return true;
     } catch {
       return false;

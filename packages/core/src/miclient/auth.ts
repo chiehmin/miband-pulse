@@ -841,25 +841,43 @@ export async function refreshSession(
   };
 }
 
+const REGION_PROBE_TIMEOUT_MS = 5_000;
+
+async function probeRegionShard(
+  credentials: MiCredentials,
+  region: string,
+  transport: MiHttpTransport,
+): Promise<{ region: string; reachable: boolean; maxTime: number }> {
+  try {
+    const client = new MiDataClient({ ...credentials, region }, transport, REGION_PROBE_TIMEOUT_MS);
+    const latest = await client.fetchLatest(['sleep', 'heart_rate', 'steps'], 3);
+    const maxTime = latest.reduce((acc, row) => Math.max(acc, row.time || 0), 0);
+    return { region, reachable: true, maxTime };
+  } catch {
+    return { region, reachable: false, maxTime: 0 };
+  }
+}
+
 /**
  * Probes Mi regional shards to find which server holds the user's latest health data.
+ * Fast-paths the region returned by Xiaomi STS login so login does not stall waiting
+ * on distant or blocked shards.
  */
 export async function discoverRegion(
   credentials: MiCredentials,
   transport: MiHttpTransport = fetchHttpTransport,
 ): Promise<string> {
-  const results = await Promise.all(
-    ALL_MI_REGIONS.map(async (region) => {
-      try {
-        const client = new MiDataClient({ ...credentials, region }, transport);
-        const latest = await client.fetchLatest(['sleep', 'heart_rate', 'steps'], 3);
-        const maxTime = latest.reduce((acc, row) => Math.max(acc, row.time || 0), 0);
-        return { region, reachable: true, maxTime };
-      } catch {
-        return { region, reachable: false, maxTime: 0 };
-      }
-    }),
+  const loginRegion = normalizeMiRegion(credentials.region);
+  const primary = await probeRegionShard(credentials, loginRegion, transport);
+  if (primary.reachable && primary.maxTime > 0) {
+    return primary.region;
+  }
+
+  const remaining = ALL_MI_REGIONS.filter((r) => r !== loginRegion);
+  const others = await Promise.all(
+    remaining.map((region) => probeRegionShard(credentials, region, transport)),
   );
+  const results = [primary, ...others];
 
   const withData = results.filter((r) => r.reachable && r.maxTime > 0);
   if (withData.length > 0) {
@@ -867,7 +885,6 @@ export async function discoverRegion(
     return withData[0].region;
   }
 
-  const loginRegion = normalizeMiRegion(credentials.region);
   const loginReachable = results.find((r) => r.region === loginRegion && r.reachable);
   return loginReachable?.region ?? results.find((r) => r.reachable)?.region ?? loginRegion;
 }

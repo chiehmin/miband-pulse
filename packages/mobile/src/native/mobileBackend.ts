@@ -70,7 +70,11 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
     platform,
     onThemeChange,
     subscribeDataUpdated: (listener) => syncManager.subscribe(listener),
-    clearLocalData: () => store.clearHealthMetrics(),
+    getSyncState: () => syncManager.getSyncState(),
+    clearLocalData: async () => {
+      syncManager.cancelPending();
+      await store.clearHealthMetrics();
+    },
 
     async ping() {
       await store.init();
@@ -148,6 +152,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
           throw new Error(`Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}`);
         }
+        syncManager.cancelPending();
         const updated = { ...creds, region };
         await credentials.saveCredentials(updated);
         return {
@@ -183,9 +188,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         const region = await discoverRegion(outcome.credentials, transport);
         const saved = { ...outcome.credentials, region };
         await credentials.saveCredentials(saved);
-        void syncManager.syncNow(60).catch((err) => {
-          console.error('[MiBand Pulse Mobile] Initial 60-day sync failed:', (err as Error).message);
-        });
+        void syncManager.syncInitial();
         return {
           ok: true,
           userId: saved.userId,
@@ -204,9 +207,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         const region = await discoverRegion(creds, transport);
         const saved = { ...creds, region };
         await credentials.saveCredentials(saved);
-        void syncManager.syncNow(60).catch((err) => {
-          console.error('[MiBand Pulse Mobile] Initial 60-day sync failed:', (err as Error).message);
-        });
+        void syncManager.syncInitial();
         return {
           ok: true,
           userId: saved.userId,
@@ -225,6 +226,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       }
 
       if (method === 'POST' && path === '/api/mi/logout') {
+        syncManager.cancelPending();
         await credentials.clearCredentials();
         return { ok: true } as T;
       }
