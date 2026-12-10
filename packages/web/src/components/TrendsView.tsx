@@ -349,13 +349,18 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
 
         {/* Recovery vs Strain (Hero full-width chart on desktop) */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-              {t.recoveryStrainTitle}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <span>{t.recoveryStrainTitle}</span>
+              <InfoTip text={t.tipRecoveryStrain} align="left" />
             </h3>
             <div className="flex items-center gap-3 text-[10px] text-zinc-500 dark:text-zinc-400">
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-emerald-500/80 dark:bg-emerald-400/70" />
+              <span className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500/85 dark:bg-emerald-400/80" />
+                  <span className="h-2 w-2 rounded-full bg-amber-500/85 dark:bg-amber-400/80" />
+                  <span className="h-2 w-2 rounded-full bg-rose-500/85 dark:bg-rose-400/80" />
+                </span>
                 {t.recovery}
               </span>
               <span className="flex items-center gap-1">

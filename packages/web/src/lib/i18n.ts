@@ -220,6 +220,9 @@ export const copy = {
     sportRowing: '划船機',
     vo2NormRangeLabel: '同齡良好參考',
     vo2ScaleCaption: '{age} 歲同齡分級參考',
+    tipRecoveryStrain: '直柱代表當日恢復度，會依分數自動變色：綠 ≥67%（狀態極佳）、黃 34–66%（平穩）、紅 ≤33%（建議休息）；藍色折線代表當日運動負荷（0–100%）。',
+    prevPage: '上一頁',
+    nextPage: '下一頁',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -447,6 +450,9 @@ export const copy = {
     sportRowing: 'Rowing',
     vo2NormRangeLabel: 'Age norm (Good)',
     vo2ScaleCaption: 'Age {age} reference scale',
+    tipRecoveryStrain: 'Vertical bars show daily Recovery colored by zone: green ≥67% (Primed), yellow 34–66% (Steady), red ≤33% (Recover). The cyan line tracks daily Strain (0–100%).',
+    prevPage: 'Prev',
+    nextPage: 'Next',
   },
 } as const;
 
