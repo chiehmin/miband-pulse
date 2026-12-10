@@ -42,6 +42,7 @@ export interface StrainResult {
 export interface SleepAnalysisResult {
   score: number | null;
   durationMin: number;
+  baseSleepNeedMin?: number;
   sleepNeedMin: number;
   efficiency: number;
   deepMin: number;
@@ -181,6 +182,9 @@ export interface DailyOverview {
   restingHrBpm: number | null;
   spo2Avg: number | null;
   steps: number;
+  activeCalories?: number;
+  bmrCalories?: number | null;
+  totalCalories?: number | null;
   sleepStages: SleepStage[];
   sleepWindow: { startTime: number; endTime: number } | null;
   heartRateSeries: Array<{ ts: number; bpm: number }>;
@@ -202,6 +206,7 @@ export interface TrendPoint {
   hrvMs: number | null;
   restingHrBpm: number | null;
   steps: number;
+  activeCalories?: number;
 }
 
 export interface TrendsResponse {
@@ -212,6 +217,7 @@ export interface TrendsResponse {
   rhrBaselineStd: number | null;
   trainingLoad?: TrainingLoadSummary;
   cardioFitness?: CardioFitnessResult;
+  avgActiveCalories?: number | null;
   workouts?: WorkoutSummary[];
   points: TrendPoint[];
 }
@@ -229,6 +235,8 @@ export interface UserProfileSettings {
   age: number;
   sex: 'male' | 'female' | 'other';
   customMaxHr: number | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
   baseSleepNeedMin: number;
   syncIntervalMinutes: number;
   language: 'zh-TW' | 'en';

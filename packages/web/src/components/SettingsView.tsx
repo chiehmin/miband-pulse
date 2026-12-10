@@ -1104,6 +1104,48 @@ export function SettingsView({
               </div>
             </div>
 
+            <div className="grid grid-cols-2 items-end gap-3">
+              <div>
+                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+                  {t.heightCmLabel}
+                </label>
+                <input
+                  type="number"
+                  min={100}
+                  max={250}
+                  value={profile.heightCm ?? ''}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      heightCm: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  placeholder="175 cm"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+                  {t.weightKgLabel}
+                </label>
+                <input
+                  type="number"
+                  min={30}
+                  max={250}
+                  step="0.1"
+                  value={profile.weightKg ?? ''}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      weightKg: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  placeholder="70 kg"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
                 {t.customMaxHr}
@@ -1129,17 +1171,22 @@ export function SettingsView({
                 <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
                   {t.baseSleepNeed}
                 </label>
-                <input
-                  type="number"
-                  min={240}
-                  max={720}
-                  step={15}
-                  value={profile.baseSleepNeedMin}
-                  onChange={(e) =>
-                    setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
-                  }
-                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-                />
+                <div className="relative">
+                  <select
+                    value={profile.baseSleepNeedMin}
+                    onChange={(e) =>
+                      setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
+                    }
+                    className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                  >
+                    {Array.from({ length: 19 }, (_, idx) => 330 + idx * 15).map((min) => (
+                      <option key={min} value={min}>
+                        {Math.floor(min / 60)}h {String(min % 60).padStart(2, '0')}m
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">

@@ -1,4 +1,5 @@
 import {
+  CaloriesRecord,
   HeartRateSample,
   RawFitnessEntry,
   RawSportRecord,
@@ -281,6 +282,33 @@ export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
 
   return [...hourly.entries()]
     .map(([timestamp, steps]) => ({ timestamp, steps }))
+    .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export function parseCaloriesRecords(entries: RawFitnessEntry[]): CaloriesRecord[] {
+  // Like steps, Mi Fitness emits per-interval active calorie deltas.
+  const byTs = new Map<number, number>();
+  for (const entry of entries) {
+    try {
+      const obj = JSON.parse(entry.value) as Record<string, unknown>;
+      const calories = numField(obj, 'calories', 'calorie', 'cal');
+      const ts = numField(obj, 'time') ?? entry.time;
+      if (calories == null || calories < 0 || !ts) continue;
+      const t = Math.floor(ts);
+      byTs.set(t, Math.max(byTs.get(t) ?? 0, Math.round(calories)));
+    } catch {
+      // skip malformed row
+    }
+  }
+
+  const hourly = new Map<number, number>();
+  for (const [ts, calories] of byTs.entries()) {
+    const hourTs = Math.floor(ts / 3600) * 3600;
+    hourly.set(hourTs, (hourly.get(hourTs) ?? 0) + calories);
+  }
+
+  return [...hourly.entries()]
+    .map(([timestamp, calories]) => ({ timestamp, calories }))
     .sort((a, b) => a.timestamp - b.timestamp);
 }
 

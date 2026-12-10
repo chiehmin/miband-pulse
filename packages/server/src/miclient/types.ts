@@ -64,6 +64,11 @@ export interface StepsRecord {
   steps: number;
 }
 
+export interface CaloriesRecord {
+  timestamp: number;
+  calories: number;
+}
+
 export interface RawSportRecord {
   key: string;
   category?: string;

@@ -1,6 +1,12 @@
 import { formatDateInTz } from '../miclient/parsers.js';
 import { HeartRateSample, SleepStage } from '../miclient/types.js';
-import { DEFAULT_USER_ID, PulseDatabase, StoredSleepRow, StoredWorkoutRow } from '../storage/db.js';
+import {
+  DEFAULT_USER_ID,
+  PulseDatabase,
+  StoredSleepRow,
+  StoredWorkoutRow,
+  UserProfileSettings,
+} from '../storage/db.js';
 import { calculateCardioFitness, CardioFitnessResult } from './fitness.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
 import { calculateSleepAnalysis, SleepAnalysisResult } from './sleep.js';
@@ -33,6 +39,9 @@ export interface DailyOverview {
   restingHrBpm: number | null;
   spo2Avg: number | null;
   steps: number;
+  activeCalories: number;
+  bmrCalories: number | null;
+  totalCalories: number | null;
   sleepStages: SleepStage[];
   sleepWindow: { startTime: number; endTime: number } | null;
   heartRateSeries: Array<{ ts: number; bpm: number }>;
@@ -51,6 +60,7 @@ export interface TrendPoint {
   hrvMs: number | null;
   restingHrBpm: number | null;
   steps: number;
+  activeCalories: number;
 }
 
 export interface TrendsResponse {
@@ -61,6 +71,7 @@ export interface TrendsResponse {
   rhrBaselineStd: number | null;
   trainingLoad: TrainingLoadSummary;
   cardioFitness: CardioFitnessResult;
+  avgActiveCalories: number | null;
   workouts: WorkoutSummary[];
   points: TrendPoint[];
 }
@@ -135,6 +146,14 @@ function downsampleHr(samples: HeartRateSample[], maxPoints = 180): Array<{ ts: 
   return out;
 }
 
+function calculateBmrKcal(profile: UserProfileSettings): number | null {
+  if (profile.heightCm == null || profile.weightKg == null) return null;
+  const base = 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.age;
+  if (profile.sex === 'male') return Math.round(base + 5);
+  if (profile.sex === 'female') return Math.round(base - 161);
+  return Math.round(base - 78);
+}
+
 function enrichWorkoutsWithSpO2(
   db: PulseDatabase,
   workouts: StoredWorkoutRow[],
@@ -176,6 +195,7 @@ export function buildDailyOverview(
   const hrByDate = db.getHeartRateByDateRange(loadStart, effectiveDate, userId);
   const spo2Map = db.getSpO2ByDateRange(effectiveDate, effectiveDate, userId);
   const stepsMap = db.getStepsByDateRange(effectiveDate, effectiveDate, userId);
+  const caloriesMap = db.getCaloriesByDateRange(effectiveDate, effectiveDate, userId);
   const allRecentWorkouts = db.getWorkoutsByDateRange(baselineStart, effectiveDate, userId);
   const todayWorkouts = enrichWorkoutsWithSpO2(
     db,
@@ -315,6 +335,11 @@ export function buildDailyOverview(
     workouts: allRecentWorkouts,
   });
 
+  const workoutKcalFallback = todayWorkouts.reduce((sum, w) => sum + (w.calories ?? 0), 0);
+  const activeCalories = Math.round(caloriesMap.get(effectiveDate) || workoutKcalFallback);
+  const bmrCalories = calculateBmrKcal(profile);
+  const totalCalories = bmrCalories != null ? bmrCalories + activeCalories : null;
+
   return {
     date: effectiveDate,
     recovery: todayRecovery,
@@ -329,6 +354,9 @@ export function buildDailyOverview(
     restingHrBpm: todayRhr,
     spo2Avg,
     steps: stepsMap.get(effectiveDate) ?? 0,
+    activeCalories,
+    bmrCalories,
+    totalCalories,
     sleepStages: primarySleep?.stages ?? [],
     sleepWindow: primarySleep
       ? { startTime: primarySleep.startTime, endTime: primarySleep.endTime }
@@ -357,6 +385,7 @@ export function buildTrends(
   const rhrMap = db.getRestingHrRange(fetchStart, endDate, userId);
   const hrByDate = db.getHeartRateByDateRange(hrFetchStart, endDate, userId);
   const stepsMap = db.getStepsByDateRange(dates[0], endDate, userId);
+  const caloriesMap = db.getCaloriesByDateRange(dates[0], endDate, userId);
 
   const sleepByDate = new Map<string, StoredSleepRow[]>();
   for (const row of sleepRows) {
@@ -444,6 +473,7 @@ export function buildTrends(
       hrvMs,
       restingHrBpm,
       steps: stepsMap.get(d) ?? 0,
+      activeCalories: caloriesMap.get(d) ?? 0,
     };
   });
 
@@ -514,6 +544,10 @@ export function buildTrends(
     workouts: allWorkouts.filter((w) => w.date >= fitnessWindowStart),
   });
 
+  const calVals = points.map((p) => p.activeCalories).filter((v) => v > 0);
+  const avgActiveCalories =
+    calVals.length > 0 ? Math.round(calVals.reduce((a, b) => a + b, 0) / calVals.length) : null;
+
   return {
     days: clampedDays,
     hrvBaselineMean,
@@ -522,6 +556,7 @@ export function buildTrends(
     rhrBaselineStd: stdOf(rhrList, rhrBaselineMean),
     trainingLoad,
     cardioFitness,
+    avgActiveCalories,
     workouts: rangeWorkouts,
     points,
   };

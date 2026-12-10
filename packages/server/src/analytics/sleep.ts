@@ -3,6 +3,7 @@ import { StoredSleepRow } from '../storage/db.js';
 export interface SleepAnalysisResult {
   score: number | null;
   durationMin: number;
+  baseSleepNeedMin: number;
   sleepNeedMin: number;
   efficiency: number;
   deepMin: number;
@@ -29,8 +30,9 @@ export function calculateSleepNeed(
 }
 
 /**
- * Evaluates a night's sleep quality (0–100) from duration vs. sleep need (60%),
- * sleep efficiency (20%), and restorative Deep+REM stage ratio (20%).
+ * Evaluates a night's sleep quality (0–100) from duration vs. sleep need (70%),
+ * restorative Deep+REM stage ratio (22%), and continuity/efficiency (8%) with a
+ * duration-anchored cap so short nights are scored realistically.
  */
 export function calculateSleepAnalysis(
   sessions: StoredSleepRow[],
@@ -44,6 +46,7 @@ export function calculateSleepAnalysis(
     return {
       score: null,
       durationMin: 0,
+      baseSleepNeedMin: baseNeedMin,
       sleepNeedMin,
       efficiency: 0,
       deepMin: 0,
@@ -56,15 +59,27 @@ export function calculateSleepAnalysis(
   }
 
   const durationMin = sessions.reduce((acc, s) => acc + s.durationMin, 0);
-  const deepMin = sessions.reduce((acc, s) => acc + s.deepMin, 0);
-  const lightMin = sessions.reduce((acc, s) => acc + s.lightMin, 0);
-  const remMin = sessions.reduce((acc, s) => acc + s.remMin, 0);
-  const awakeMin = sessions.reduce((acc, s) => acc + s.awakeMin, 0);
+  const overnightSessions = sessions.filter((s) => s.durationMin >= 180);
+  const hasOvernight = overnightSessions.length > 0;
+  const qualitySessions = hasOvernight ? overnightSessions : sessions;
+
+  const primaryDurationMin = qualitySessions.reduce((acc, s) => acc + s.durationMin, 0);
+  const napMin = Math.max(0, durationMin - primaryDurationMin);
+  // Naps help trim sleep debt (~35% effective credit) without inflating overnight sleep score to ~98
+  const effectiveDurationMin = hasOvernight
+    ? primaryDurationMin + Math.round(napMin * 0.35)
+    : durationMin;
+
+  const deepMin = qualitySessions.reduce((acc, s) => acc + s.deepMin, 0);
+  const lightMin = qualitySessions.reduce((acc, s) => acc + s.lightMin, 0);
+  const remMin = qualitySessions.reduce((acc, s) => acc + s.remMin, 0);
+  const awakeMin = qualitySessions.reduce((acc, s) => acc + s.awakeMin, 0);
 
   const weightedEff =
-    durationMin > 0
+    primaryDurationMin > 0
       ? Math.round(
-          sessions.reduce((acc, s) => acc + s.efficiency * s.durationMin, 0) / durationMin,
+          qualitySessions.reduce((acc, s) => acc + s.efficiency * s.durationMin, 0) /
+            primaryDurationMin,
         )
       : 0;
 
@@ -73,30 +88,33 @@ export function calculateSleepAnalysis(
   const restorativePct =
     stagedMin > 0
       ? Math.round((restorativeMin / stagedMin) * 100)
-      : durationMin > 0
-        ? Math.round((restorativeMin / durationMin) * 100)
+      : primaryDurationMin > 0
+        ? Math.round((restorativeMin / primaryDurationMin) * 100)
         : 0;
 
-  // Component 1 (65%): Duration achieved vs Sleep Need (concave exponent penalizes sleep deficit)
-  const durationRatio = Math.min(1, durationMin / Math.max(180, sleepNeedMin));
-  const durationScore = Math.pow(durationRatio, 1.35) * 100;
+  // Component 1 (70%): Effective duration achieved vs Sleep Need
+  const durationRatio = Math.min(1, effectiveDurationMin / Math.max(180, sleepNeedMin));
+  const durationScore = Math.pow(durationRatio, 1.85) * 100;
 
-  // Component 2 (20%): Restorative Deep (~18% of need) + REM (~22% of need) actual minutes
+  // Component 2 (22%): Restorative Deep (~20% of need) + REM (~23% of need)
   const hasStages = restorativeMin > 0;
-  const deepScore = Math.min(100, (deepMin / Math.max(1, sleepNeedMin * 0.18)) * 100);
-  const remScore = Math.min(100, (remMin / Math.max(1, sleepNeedMin * 0.22)) * 100);
+  const deepScore = Math.min(100, (deepMin / Math.max(1, sleepNeedMin * 0.2)) * 100);
+  const remScore = Math.min(100, (remMin / Math.max(1, sleepNeedMin * 0.23)) * 100);
   const stageScore = hasStages ? deepScore * 0.5 + remScore * 0.5 : durationScore;
 
-  // Component 3 (15%): Sleep efficiency (75% -> 0, 98%+ -> 100)
-  const efficiencyScore = Math.max(0, Math.min(100, ((weightedEff - 75) / 23) * 100));
+  // Component 3 (8%): Continuity & tight efficiency scale (85% -> 0, 100% -> 100, less awake penalty)
+  const effBase = Math.max(0, Math.min(100, ((weightedEff - 85) / 15) * 100));
+  const awakePenalty = Math.min(40, awakeMin * 1.5);
+  const continuityScore = Math.max(0, effBase - awakePenalty);
 
-  const score = Math.round(
-    Math.max(0, Math.min(100, durationScore * 0.65 + stageScore * 0.2 + efficiencyScore * 0.15)),
-  );
+  const rawScore = durationScore * 0.7 + stageScore * 0.22 + continuityScore * 0.08;
+  const durationCap = Math.min(100, Math.round(durationRatio * 100 + 2));
+  const score = Math.round(Math.max(0, Math.min(durationCap, rawScore)));
 
   return {
     score,
     durationMin,
+    baseSleepNeedMin: baseNeedMin,
     sleepNeedMin,
     efficiency: weightedEff,
     deepMin,
@@ -104,6 +122,6 @@ export function calculateSleepAnalysis(
     remMin,
     awakeMin,
     restorativePct,
-    debtMin: Math.max(0, sleepNeedMin - durationMin),
+    debtMin: Math.max(0, sleepNeedMin - effectiveDurationMin),
   };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseCaloriesRecords,
   parseHeartRateSamples,
   parseRestingHeartRateSamples,
   parseSleepSessions,
@@ -93,6 +94,14 @@ describe('MiFitnessParsers', () => {
     ]);
     expect(steps).toHaveLength(1);
     expect(steps[0].steps).toBe(1350);
+
+    const calories = parseCaloriesRecords([
+      { time: 3600, value: JSON.stringify({ time: 3600, calories: 12 }) },
+      { time: 3600, value: JSON.stringify({ time: 3600, calories: 12 }) }, // duplicate ts
+      { time: 3660, value: JSON.stringify({ time: 3660, calories: 18 }) },
+    ]);
+    expect(calories).toHaveLength(1);
+    expect(calories[0].calories).toBe(30);
   });
 
   it('parses Mi Fitness sport workout records with HR zones and pace', () => {

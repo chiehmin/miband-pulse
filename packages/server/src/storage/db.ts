@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  CaloriesRecord,
   HeartRateSample,
   MiCredentials,
   RestingHrSample,
@@ -39,6 +40,8 @@ export interface UserProfileSettings {
   age: number;
   sex: 'male' | 'female' | 'other';
   customMaxHr: number | null;
+  heightCm: number | null;
+  weightKg: number | null;
   baseSleepNeedMin: number;
   syncIntervalMinutes: number;
   language: 'zh-TW' | 'en';
@@ -48,6 +51,8 @@ export const DEFAULT_USER_PROFILE: UserProfileSettings = {
   age: 30,
   sex: 'male',
   customMaxHr: null,
+  heightCm: null,
+  weightKg: null,
   baseSleepNeedMin: 450,
   syncIntervalMinutes: 60,
   language: 'zh-TW',
@@ -85,6 +90,7 @@ export interface SyncStatusInfo {
     sleep: number;
     spo2: number;
     steps: number;
+    calories?: number;
     workouts?: number;
   } | null;
 }
@@ -236,6 +242,16 @@ export class PulseDatabase {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date);
+
+      CREATE TABLE IF NOT EXISTS calories_hourly (
+        user_id TEXT NOT NULL DEFAULT 'default',
+        ts INTEGER NOT NULL,
+        date TEXT NOT NULL,
+        calories INTEGER NOT NULL,
+        PRIMARY KEY (user_id, ts),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_calories_user_date ON calories_hourly(user_id, date);
     `);
 
     this.setKv('schema_version', '2');
@@ -680,6 +696,22 @@ export class PulseDatabase {
               partial.customMaxHr <= 230
             ? Math.round(partial.customMaxHr)
             : current.customMaxHr,
+      heightCm:
+        partial.heightCm === null
+          ? null
+          : typeof partial.heightCm === 'number' &&
+              partial.heightCm >= 100 &&
+              partial.heightCm <= 250
+            ? Math.round(partial.heightCm)
+            : current.heightCm,
+      weightKg:
+        partial.weightKg === null
+          ? null
+          : typeof partial.weightKg === 'number' &&
+              partial.weightKg >= 30 &&
+              partial.weightKg <= 250
+            ? Math.round(partial.weightKg * 10) / 10
+            : current.weightKg,
       baseSleepNeedMin:
         typeof partial.baseSleepNeedMin === 'number' &&
         partial.baseSleepNeedMin >= 240 &&
@@ -933,6 +965,25 @@ export class PulseDatabase {
     return records.length;
   }
 
+  upsertCalories(records: CaloriesRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
+    if (records.length === 0) return 0;
+    const stmt = this.db.prepare(
+      `INSERT INTO calories_hourly (user_id, ts, date, calories) VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id, ts) DO UPDATE SET calories = MAX(calories_hourly.calories, excluded.calories)`,
+    );
+    this.db.exec('BEGIN');
+    try {
+      for (const r of records) {
+        stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.calories);
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return records.length;
+  }
+
   // --- Queries ---
 
   getHeartRateByDate(date: string, userId = DEFAULT_USER_ID): HeartRateSample[] {
@@ -1137,5 +1188,20 @@ export class PulseDatabase {
       )
       .all(userId, Math.floor(startTs), Math.floor(endTs)) as Array<{ value: number }>;
     return rows.map((r) => r.value);
+  }
+
+  getCaloriesByDateRange(
+    startDate: string,
+    endDate: string,
+    userId = DEFAULT_USER_ID,
+  ): Map<string, number> {
+    const rows = this.db
+      .prepare(
+        'SELECT date, SUM(calories) as total FROM calories_hourly WHERE user_id = ? AND date >= ? AND date <= ? GROUP BY date',
+      )
+      .all(userId, startDate, endDate) as Array<{ date: string; total: number }>;
+    const map = new Map<string, number>();
+    for (const r of rows) map.set(r.date, Number(r.total ?? 0));
+    return map;
   }
 }

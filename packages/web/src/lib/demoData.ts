@@ -82,6 +82,8 @@ const demoMembers: DemoMemberState[] = [
       age: 32,
       sex: 'male',
       customMaxHr: null,
+      heightCm: 175,
+      weightKg: 72,
       baseSleepNeedMin: 450,
       syncIntervalMinutes: 60,
       language: 'zh-TW',
@@ -124,6 +126,8 @@ const demoMembers: DemoMemberState[] = [
       age: 29,
       sex: 'female',
       customMaxHr: null,
+      heightCm: 164,
+      weightKg: 56,
       baseSleepNeedMin: 465,
       syncIntervalMinutes: 60,
       language: 'zh-TW',
@@ -406,6 +410,14 @@ function buildWorkoutsForDay(
   ];
 }
 
+function calcDemoBmr(profile: UserProfileSettings): number | null {
+  if (profile.heightCm == null || profile.weightKg == null) return null;
+  const base = 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.age;
+  if (profile.sex === 'male') return Math.round(base + 5);
+  if (profile.sex === 'female') return Math.round(base - 161);
+  return Math.round(base - 78);
+}
+
 function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: string, dayOffsetFromStart: number): {
   overview: DailyOverview;
   trend: TrendPoint;
@@ -558,6 +570,10 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
 
   const dayWorkouts = buildWorkoutsForDay(member, isoDate, todayIso, dayOffsetFromStart);
   const cardioFitness = buildDemoCardioFitness(member);
+  const workoutCals = dayWorkouts.reduce((s, w) => s + (w.calories ?? 0), 0);
+  const activeCalories = Math.round(workoutCals + Math.round((steps / 1000) * 32) + 120);
+  const bmrCalories = calcDemoBmr(member.profile);
+  const totalCalories = bmrCalories != null ? bmrCalories + activeCalories : null;
 
   const overview: DailyOverview = {
     date: isoDate,
@@ -576,6 +592,7 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
     sleep: {
       score: sleepScore,
       durationMin,
+      baseSleepNeedMin: member.profile.baseSleepNeedMin,
       sleepNeedMin,
       efficiency,
       deepMin,
@@ -612,6 +629,9 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
     restingHrBpm,
     spo2Avg,
     steps,
+    activeCalories,
+    bmrCalories,
+    totalCalories,
     sleepStages,
     sleepWindow,
     heartRateSeries,
@@ -633,6 +653,7 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
     hrvMs,
     restingHrBpm,
     steps,
+    activeCalories,
   };
 
   return { overview, trend, workouts: dayWorkouts };
@@ -683,6 +704,9 @@ function buildPendingDayOverview(member: DemoMemberState, isoDate: string): Dail
     restingHrBpm: null,
     spo2Avg: null,
     steps: 0,
+    activeCalories: 0,
+    bmrCalories: calcDemoBmr(member.profile),
+    totalCalories: calcDemoBmr(member.profile),
     sleepStages: [],
     sleepWindow: null,
     heartRateSeries: [],
@@ -771,6 +795,9 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
     const slice = points.slice(-reqDays);
     const startIso = slice[0]?.date ?? getTodayIsoDate();
     const todayOverview = daysByDate.get(getTodayIsoDate());
+    const calVals = slice.map((p) => p.activeCalories ?? 0).filter((v) => v > 0);
+    const avgActiveCalories =
+      calVals.length > 0 ? Math.round(calVals.reduce((a, b) => a + b, 0) / calVals.length) : null;
     const resp: TrendsResponse = {
       days: reqDays,
       hrvBaselineMean: round1(active.hrvMean),
@@ -779,6 +806,7 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
       rhrBaselineStd: 2.1,
       trainingLoad: todayOverview?.trainingLoad,
       cardioFitness: todayOverview?.cardioFitness,
+      avgActiveCalories,
       workouts: allWorkouts.filter((w) => w.date >= startIso),
       points: slice,
     };

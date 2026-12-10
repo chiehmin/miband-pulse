@@ -252,6 +252,74 @@ describe('Physiology Analytics Engine', () => {
     expect(shortSleep.score).toBeGreaterThanOrEqual(70);
     expect(shortSleep.score).toBeLessThanOrEqual(82);
 
+    // 5h 26m very short night vs 7h30m goal should stay realistically low (< 63), even with 98% Mi efficiency
+    const veryShort = calculateSleepAnalysis(
+      [
+        {
+          startTime: 1000,
+          endTime: 1000 + 326 * 60,
+          date: '2026-12-02',
+          durationMin: 326,
+          deepMin: 31,
+          lightMin: 228,
+          remMin: 67,
+          awakeMin: 1,
+          efficiency: 98,
+          stages: [],
+          avgHrvMs: null,
+          minHrvMs: null,
+          maxHrvMs: null,
+          hrvAnalysisTimeSec: null,
+          avgHr: 56,
+        },
+      ],
+      450,
+    );
+    expect(veryShort.score).toBeLessThan(63);
+
+    // A short 21m nap alongside a 6h57m night should not artificially boost the overnight score above 92
+    const nightWithNap = calculateSleepAnalysis(
+      [
+        {
+          startTime: 1000,
+          endTime: 1000 + 417 * 60,
+          date: '2026-12-09',
+          durationMin: 417,
+          deepMin: 82,
+          lightMin: 220,
+          remMin: 115,
+          awakeMin: 0,
+          efficiency: 98,
+          stages: [],
+          avgHrvMs: 42,
+          minHrvMs: null,
+          maxHrvMs: null,
+          hrvAnalysisTimeSec: null,
+          avgHr: 56,
+        },
+        {
+          startTime: 50000,
+          endTime: 50000 + 21 * 60,
+          date: '2026-12-09',
+          durationMin: 21,
+          deepMin: 0,
+          lightMin: 0,
+          remMin: 0,
+          awakeMin: 0,
+          efficiency: 100,
+          stages: [],
+          avgHrvMs: null,
+          minHrvMs: null,
+          maxHrvMs: null,
+          hrvAnalysisTimeSec: null,
+          avgHr: null,
+        },
+      ],
+      450,
+    );
+    expect(nightWithNap.score).toBeLessThanOrEqual(92);
+    expect(nightWithNap.baseSleepNeedMin).toBe(450);
+
     // Partial today does not drag down 7-day acute load before the user works out
     const withPartialToday: DailyLoadEntry[] = [
       ...Array.from({ length: 8 }, (_, i) => ({

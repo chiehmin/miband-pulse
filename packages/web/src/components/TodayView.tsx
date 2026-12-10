@@ -421,9 +421,20 @@ export function TodayView({
                 <Moon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
                 {t.sleepStages}
               </h3>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                {t.sleepNeed}: {formatMinutes(data.sleep.sleepNeedMin)}
-              </span>
+              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <span>
+                  {t.sleepNeed}: {formatMinutes(data.sleep.sleepNeedMin)}
+                </span>
+                {data.sleep.baseSleepNeedMin != null && (
+                  <button
+                    type="button"
+                    onClick={onGoSettings}
+                    className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                  >
+                    {t.sleepGoalTag} {formatMinutes(data.sleep.baseSleepNeedMin)}
+                  </button>
+                )}
+              </div>
             </div>
 
             {data.sleep.durationMin > 0 ? (
@@ -542,6 +553,76 @@ export function TodayView({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Daily Calorie Burn (Active + optional BMR / TDEE) */}
+      {data && (
+        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <Flame className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
+              <span>{t.dailyBurnTitle}</span>
+              <InfoTip text={t.tipDailyBurn} align="left" />
+            </h3>
+            {data.bmrCalories == null && (
+              <button
+                type="button"
+                onClick={onGoSettings}
+                className="text-[11px] font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+              >
+                {t.setBodyMetricsHint} →
+              </button>
+            )}
+          </div>
+
+          {data.bmrCalories != null && data.totalCalories != null ? (
+            <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
+                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {t.activeCaloriesLabel}
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
+                  <span className="text-lg font-bold leading-none text-amber-600 dark:text-amber-400 sm:text-xl">
+                    {(data.activeCalories ?? 0).toLocaleString()}
+                  </span>
+                  <span className="text-[10px] font-medium text-zinc-500">kcal</span>
+                </div>
+              </div>
+              <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
+                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {t.bmrLabel}
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
+                  <span className="text-lg font-bold leading-none text-zinc-800 dark:text-zinc-200 sm:text-xl">
+                    {data.bmrCalories.toLocaleString()}
+                  </span>
+                  <span className="text-[10px] font-medium text-zinc-500">kcal</span>
+                </div>
+              </div>
+              <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
+                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {t.totalBurnLabel}
+                </div>
+                <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
+                  <span className="text-lg font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-xl">
+                    {data.totalCalories.toLocaleString()}
+                  </span>
+                  <span className="text-[10px] font-medium text-zinc-500">kcal</span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                {t.activeCaloriesLabel}:
+              </span>
+              <span className="text-2xl font-bold leading-none text-amber-600 dark:text-amber-400">
+                {(data.activeCalories ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs font-medium text-zinc-500">kcal</span>
             </div>
           )}
         </div>

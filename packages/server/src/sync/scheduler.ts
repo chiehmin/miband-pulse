@@ -1,6 +1,7 @@
 import { discoverRegion, refreshSession } from '../miclient/auth.js';
 import { MiAuthExpiredError, MiDataClient } from '../miclient/client.js';
 import {
+  parseCaloriesRecords,
   parseHeartRateSamples,
   parseRestingHeartRateSamples,
   parseSleepSessions,
@@ -17,6 +18,7 @@ export interface SyncResult {
   sleep: number;
   spo2: number;
   steps: number;
+  calories: number;
   workouts: number;
   hrvSessionsFound: number;
 }
@@ -133,6 +135,7 @@ export class SyncScheduler {
           sleep: result.sleep,
           spo2: result.spo2,
           steps: result.steps,
+          calories: result.calories,
           workouts: result.workouts,
         },
       };
@@ -213,6 +216,7 @@ export class SyncScheduler {
       restingLatest,
       spo2Raw,
       stepsRaw,
+      caloriesRaw,
       sportRaw,
     ] = await Promise.all([
       this.catchNonAuth(client.fetchAllByTime('heart_rate', startSec, nowSec), []),
@@ -223,6 +227,7 @@ export class SyncScheduler {
       this.catchNonAuth(client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)), []),
       this.catchNonAuth(client.fetchAllByTime('spo2', startSec, nowSec), []),
       this.catchNonAuth(client.fetchAllByTime('steps', startSec, nowSec), []),
+      this.catchNonAuth(client.fetchAllByTime('calories', startSec, nowSec), []),
       this.catchNonAuth(client.fetchSportRecords(startSec, nowSec), []),
     ]);
 
@@ -234,6 +239,7 @@ export class SyncScheduler {
     const sleepSessions = parseSleepSessions([...sleepMain, ...sleepWatch]);
     const spo2Samples = parseSpO2Samples(spo2Raw);
     const stepsRecords = parseStepsRecords(stepsRaw);
+    const caloriesRecords = parseCaloriesRecords(caloriesRaw);
     const workoutRecords = parseSportRecords(sportRaw);
 
     const heartRate = this.db.upsertHeartRateSamples(hrSamples, this.timeZone, userId);
@@ -241,9 +247,10 @@ export class SyncScheduler {
     const sleep = this.db.upsertSleepSessions(sleepSessions, this.timeZone, userId);
     const spo2 = this.db.upsertSpO2(spo2Samples, this.timeZone, userId);
     const steps = this.db.upsertSteps(stepsRecords, this.timeZone, userId);
+    const calories = this.db.upsertCalories(caloriesRecords, this.timeZone, userId);
     const workouts = this.db.upsertWorkouts(workoutRecords, this.timeZone, userId);
     const hrvSessionsFound = sleepSessions.filter((s) => s.avgHrvMs != null).length;
 
-    return { heartRate, restingHr, sleep, spo2, steps, workouts, hrvSessionsFound };
+    return { heartRate, restingHr, sleep, spo2, steps, calories, workouts, hrvSessionsFound };
   }
 }

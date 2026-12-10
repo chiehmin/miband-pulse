@@ -155,7 +155,7 @@ export function WorkoutsCard({ lang, workouts, days, compact = false }: Workouts
               <span className="text-lg font-bold leading-none text-amber-600 dark:text-amber-400 sm:text-xl">
                 {Math.round(totalKcal).toLocaleString()}
               </span>
-              <span className="text-[10px] font-medium text-zinc-500">kcal</span>
+              <span className="text-[10px] font-medium text-zinc-500">{t.activeKcalUnit}</span>
             </div>
           </div>
         </div>
@@ -215,7 +215,9 @@ export function WorkoutsCard({ lang, workouts, days, compact = false }: Workouts
                     {w.calories != null && (
                       <>
                         <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                        <span className="text-amber-600 dark:text-amber-400">{w.calories} kcal</span>
+                        <span className="text-amber-600 dark:text-amber-400">
+                          {w.calories} {t.activeKcalUnit}
+                        </span>
                       </>
                     )}
                   </div>
