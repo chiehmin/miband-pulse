@@ -54,7 +54,9 @@ export function TodayView({
         ? t.zoneYellow
         : data?.recovery.zone === 'red'
           ? t.zoneRed
-          : t.zoneCalibrating;
+          : data?.recovery.zone === 'pending'
+            ? t.zonePending
+            : t.zoneCalibrating;
 
   const totalZoneMin = data
     ? data.strain.zones.zone1 +
@@ -74,6 +76,7 @@ export function TodayView({
     in_zone_done: t.adviceInZoneDone,
     above_target: t.adviceAboveTarget,
     calibrating_moderate: t.adviceCalibratingModerate,
+    awaiting_sleep: t.adviceAwaitingSleep,
   };
 
   return (
@@ -135,7 +138,7 @@ export function TodayView({
             <GaugeRing
               value={data?.recovery.score ?? null}
               label={t.recovery}
-              sublabel={data?.recovery.calibrating ? 'CAL' : undefined}
+              sublabel={data?.recovery.score != null && data.recovery.calibrating ? 'CAL' : undefined}
               color={recoveryColor}
             />
             <GaugeRing

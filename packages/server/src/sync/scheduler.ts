@@ -8,7 +8,7 @@ import {
   parseStepsRecords,
 } from '../miclient/parsers.js';
 import { MiCredentials } from '../miclient/types.js';
-import { PulseDatabase, SyncStatusInfo } from '../storage/db.js';
+import { DEFAULT_USER_ID, PulseDatabase, SyncStatusInfo } from '../storage/db.js';
 
 export interface SyncResult {
   heartRate: number;
@@ -21,7 +21,8 @@ export interface SyncResult {
 
 export class SyncScheduler {
   private timer: NodeJS.Timeout | null = null;
-  private inFlight: Promise<SyncResult> | null = null;
+  private readonly inFlightByUser = new Map<string, Promise<SyncResult>>();
+  private tickBusy = false;
 
   constructor(
     private readonly db: PulseDatabase,
@@ -29,19 +30,18 @@ export class SyncScheduler {
     private intervalMinutes: number,
   ) {}
 
+  private hasAnyScheduledUsers(): boolean {
+    if (this.intervalMinutes > 0) return true;
+    return this.db.listUsers().some((u) => this.db.getUserProfile(u.id).syncIntervalMinutes > 0);
+  }
+
   start(): void {
     this.stop();
-    const profile = this.db.getUserProfile();
-    const minutes =
-      profile.syncIntervalMinutes >= 0 ? profile.syncIntervalMinutes : this.intervalMinutes;
-    if (minutes <= 0) return;
+    if (!this.hasAnyScheduledUsers()) return;
 
     this.timer = setInterval(() => {
-      if (!this.db.loadMiCredentials()) return;
-      void this.syncNow(3).catch((err) => {
-        console.error('[MiBand Pulse] Scheduled sync failed:', (err as Error).message);
-      });
-    }, minutes * 60 * 1000);
+      void this.runDueSyncs();
+    }, 60 * 1000);
     this.timer.unref?.();
   }
 
@@ -53,39 +53,74 @@ export class SyncScheduler {
   }
 
   updateInterval(minutes: number): void {
-    this.intervalMinutes = Math.max(0, Math.round(minutes));
+    if (Number.isFinite(minutes) && minutes >= 0) {
+      this.intervalMinutes = Math.max(this.intervalMinutes, Math.round(minutes));
+    }
     this.start();
   }
 
-  isSyncing(): boolean {
-    return this.inFlight !== null;
+  isSyncing(userId = DEFAULT_USER_ID): boolean {
+    return this.inFlightByUser.has(userId);
   }
 
-  async syncNow(days = 7): Promise<SyncResult> {
-    if (this.inFlight) return this.inFlight;
+  private async runDueSyncs(): Promise<void> {
+    if (this.tickBusy) return;
+    this.tickBusy = true;
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const user of this.db.listUsers()) {
+        if (!this.db.loadMiCredentials(user.id)) continue;
+        if (this.isSyncing(user.id)) continue;
+        const profile = this.db.getUserProfile(user.id);
+        const intervalMin =
+          profile.syncIntervalMinutes >= 0 ? profile.syncIntervalMinutes : this.intervalMinutes;
+        if (intervalMin <= 0) continue;
+
+        const status = this.db.getSyncStatus(user.id);
+        if (!status.lastSyncAt || nowSec - status.lastSyncAt >= intervalMin * 60) {
+          await this.syncNow(3, user.id).catch((err) => {
+            console.error(
+              `[MiBand Pulse] Scheduled sync failed for "${user.username}":`,
+              (err as Error).message,
+            );
+          });
+        }
+      }
+    } finally {
+      this.tickBusy = false;
+    }
+  }
+
+  async syncNow(days = 7, userId = DEFAULT_USER_ID): Promise<SyncResult> {
+    const existing = this.inFlightByUser.get(userId);
+    if (existing) return existing;
     const clampedDays = Math.min(90, Math.max(1, Math.round(days)));
 
-    this.inFlight = this.executeSync(clampedDays).finally(() => {
-      this.inFlight = null;
+    const promise = this.executeSync(clampedDays, userId).finally(() => {
+      this.inFlightByUser.delete(userId);
     });
-    return this.inFlight;
+    this.inFlightByUser.set(userId, promise);
+    return promise;
   }
 
-  private async executeSync(days: number): Promise<SyncResult> {
-    let creds = this.db.loadMiCredentials();
+  private async executeSync(days: number, userId: string): Promise<SyncResult> {
+    const creds = this.db.loadMiCredentials(userId);
     if (!creds) {
       throw new Error('Mi Fitness account is not connected.');
     }
 
-    const prevStatus = this.db.getSyncStatus();
-    this.db.saveSyncStatus({
-      ...prevStatus,
-      lastSyncStatus: 'syncing',
-      lastSyncError: null,
-    });
+    const prevStatus = this.db.getSyncStatus(userId);
+    this.db.saveSyncStatus(
+      {
+        ...prevStatus,
+        lastSyncStatus: 'syncing',
+        lastSyncError: null,
+      },
+      userId,
+    );
 
     try {
-      const result = await this.pullWithAutoRefresh(creds, days);
+      const result = await this.pullWithAutoRefresh(creds, days, userId);
       const doneStatus: SyncStatusInfo = {
         lastSyncAt: Math.floor(Date.now() / 1000),
         lastSyncStatus: 'ok',
@@ -98,15 +133,18 @@ export class SyncScheduler {
           steps: result.steps,
         },
       };
-      this.db.saveSyncStatus(doneStatus);
+      this.db.saveSyncStatus(doneStatus, userId);
       return result;
     } catch (err) {
       const message = (err as Error).message || 'Sync failed';
-      this.db.saveSyncStatus({
-        ...prevStatus,
-        lastSyncStatus: 'error',
-        lastSyncError: message,
-      });
+      this.db.saveSyncStatus(
+        {
+          ...prevStatus,
+          lastSyncStatus: 'error',
+          lastSyncError: message,
+        },
+        userId,
+      );
       throw err;
     }
   }
@@ -120,18 +158,22 @@ export class SyncScheduler {
     }
   }
 
-  private async pullWithAutoRefresh(creds: MiCredentials, days: number): Promise<SyncResult> {
+  private async pullWithAutoRefresh(
+    creds: MiCredentials,
+    days: number,
+    userId: string,
+  ): Promise<SyncResult> {
     let activeCreds = creds;
     let result: SyncResult;
     try {
-      result = await this.pullFromClient(activeCreds, days);
+      result = await this.pullFromClient(activeCreds, days, userId);
     } catch (err) {
       if (err instanceof MiAuthExpiredError && activeCreds.passToken) {
         const refreshed = await refreshSession(activeCreds);
         const region = await discoverRegion(refreshed);
         activeCreds = { ...refreshed, region };
-        this.db.saveMiCredentials(activeCreds);
-        result = await this.pullFromClient(activeCreds, days);
+        this.db.saveMiCredentials(activeCreds, userId);
+        result = await this.pullFromClient(activeCreds, days, userId);
       } else {
         throw err;
       }
@@ -142,14 +184,18 @@ export class SyncScheduler {
       const detected = await discoverRegion(activeCreds);
       if (detected !== activeCreds.region) {
         activeCreds = { ...activeCreds, region: detected };
-        this.db.saveMiCredentials(activeCreds);
-        result = await this.pullFromClient(activeCreds, days);
+        this.db.saveMiCredentials(activeCreds, userId);
+        result = await this.pullFromClient(activeCreds, days, userId);
       }
     }
     return result;
   }
 
-  private async pullFromClient(creds: MiCredentials, days: number): Promise<SyncResult> {
+  private async pullFromClient(
+    creds: MiCredentials,
+    days: number,
+    userId: string,
+  ): Promise<SyncResult> {
     const client = new MiDataClient(creds);
     const nowSec = Math.floor(Date.now() / 1000);
     const startSec = nowSec - days * 24 * 3600;
@@ -176,11 +222,11 @@ export class SyncScheduler {
     const spo2Samples = parseSpO2Samples(spo2Raw);
     const stepsRecords = parseStepsRecords(stepsRaw);
 
-    const heartRate = this.db.upsertHeartRateSamples(hrSamples, this.timeZone);
-    const restingHr = this.db.upsertRestingHr(restingSamples);
-    const sleep = this.db.upsertSleepSessions(sleepSessions, this.timeZone);
-    const spo2 = this.db.upsertSpO2(spo2Samples, this.timeZone);
-    const steps = this.db.upsertSteps(stepsRecords, this.timeZone);
+    const heartRate = this.db.upsertHeartRateSamples(hrSamples, this.timeZone, userId);
+    const restingHr = this.db.upsertRestingHr(restingSamples, userId);
+    const sleep = this.db.upsertSleepSessions(sleepSessions, this.timeZone, userId);
+    const spo2 = this.db.upsertSpO2(spo2Samples, this.timeZone, userId);
+    const steps = this.db.upsertSteps(stepsRecords, this.timeZone, userId);
     const hrvSessionsFound = sleepSessions.filter((s) => s.avgHrvMs != null).length;
 
     return { heartRate, restingHr, sleep, spo2, steps, hrvSessionsFound };

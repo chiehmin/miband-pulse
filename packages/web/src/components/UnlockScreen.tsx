@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, KeyRound, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Activity, KeyRound, Lock, Moon, ShieldCheck, Sun, User } from 'lucide-react';
 import { loginToServer, pingServer } from '../lib/api';
 import { SavedSession } from '../lib/connection';
 import { copy, Lang } from '../lib/i18n';
@@ -10,6 +10,7 @@ interface UnlockScreenProps {
   lang: Lang;
   theme: Theme;
   hasPasswordAuth?: boolean;
+  multiUser?: boolean;
   initialError?: string | null;
   onUnlocked: (session: SavedSession) => void;
   onToggleLang: () => void;
@@ -20,6 +21,7 @@ export function UnlockScreen({
   lang,
   theme,
   hasPasswordAuth = true,
+  multiUser = false,
   initialError = null,
   onUnlocked,
   onToggleLang,
@@ -29,6 +31,7 @@ export function UnlockScreen({
   const [authMode, setAuthMode] = useState<'password' | 'token'>(
     hasPasswordAuth ? 'password' : 'token',
   );
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,7 +44,7 @@ export function UnlockScreen({
     try {
       const probe = await pingServer(authMode === 'token' ? accessToken.trim() : '');
       if (!probe.authRequired) {
-        onUnlocked({ token: '', authRequired: false });
+        onUnlocked({ token: '', authRequired: false, user: probe.user });
         return;
       }
 
@@ -52,15 +55,18 @@ export function UnlockScreen({
         if (!probe.authenticated) {
           throw new Error('Access Token was rejected by the server.');
         }
-        onUnlocked({ token: accessToken.trim(), authRequired: true });
+        onUnlocked({ token: accessToken.trim(), authRequired: true, user: probe.user });
         return;
       }
 
       if (!password) {
         throw new Error('Please enter the server password.');
       }
-      const login = await loginToServer({ password });
-      onUnlocked({ token: login.token, authRequired: true });
+      const login = await loginToServer({
+        username: username.trim() || undefined,
+        password,
+      });
+      onUnlocked({ token: login.token, authRequired: true, user: login.user });
     } catch (err) {
       setError((err as Error).message || 'Could not unlock server.');
     } finally {
@@ -138,19 +144,39 @@ export function UnlockScreen({
           </div>
 
           {authMode === 'password' ? (
-            <div>
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                {t.passwordLabel}
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t.passwordPlaceholder}
-                autoFocus
-                className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-              />
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <User className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {t.usernameLabel}
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={t.usernamePlaceholder}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="username"
+                  autoFocus={multiUser}
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {t.passwordLabel}
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.passwordPlaceholder}
+                  autoComplete="current-password"
+                  autoFocus={!multiUser}
+                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                />
+              </div>
             </div>
           ) : (
             <div>

@@ -24,6 +24,7 @@ function createTestServer(password = 'super-secret-pass', staticToken = 'static-
     password,
     staticAccessToken: staticToken,
     signingKey: key,
+    db,
   });
   const scheduler = new SyncScheduler(db, config.timeZone, 0);
   const app = createApp({ config, db, auth, scheduler });

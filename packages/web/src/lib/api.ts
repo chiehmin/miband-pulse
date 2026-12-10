@@ -1,8 +1,12 @@
 import {
+  AccountInfoResponse,
+  AuthUser,
   DailyOverview,
+  FamilyMemberSummary,
   MiStatusResponse,
   TrendsResponse,
   UserProfileSettings,
+  UserRole,
 } from './types';
 
 export class ApiAuthError extends Error {
@@ -18,6 +22,9 @@ export interface PingResult {
   authRequired: boolean;
   hasPasswordAuth: boolean;
   authenticated: boolean;
+  multiUser: boolean;
+  userCount: number;
+  user: AuthUser | null;
 }
 
 export async function pingServer(token = ''): Promise<PingResult> {
@@ -36,9 +43,10 @@ export async function pingServer(token = ''): Promise<PingResult> {
 }
 
 export async function loginToServer(credentials: {
+  username?: string;
   password?: string;
   token?: string;
-}): Promise<{ token: string; expiresAt: number | null }> {
+}): Promise<{ token: string; expiresAt: number | null; user: AuthUser | null }> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -48,12 +56,17 @@ export async function loginToServer(credentials: {
     ok?: boolean;
     token?: string;
     expiresAt?: number | null;
+    user?: AuthUser | null;
     error?: string;
   };
   if (!res.ok || !data.ok) {
     throw new Error(data.error || `Login failed (HTTP ${res.status})`);
   }
-  return { token: data.token ?? '', expiresAt: data.expiresAt ?? null };
+  return {
+    token: data.token ?? '',
+    expiresAt: data.expiresAt ?? null,
+    user: data.user ?? null,
+  };
 }
 
 export class PulseApiClient {
@@ -165,6 +178,68 @@ export class PulseApiClient {
     return this.request('/api/settings', {
       method: 'PUT',
       body: JSON.stringify(profile),
+    });
+  }
+
+  getAccount(): Promise<AccountInfoResponse> {
+    return this.request('/api/account');
+  }
+
+  updateAccount(patch: {
+    displayName?: string;
+    username?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }): Promise<{ ok: boolean; user: AuthUser; token?: string }> {
+    return this.request('/api/account', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  rotatePersonalToken(): Promise<{ ok: boolean; personalApiToken: string }> {
+    return this.request('/api/account/token/rotate', { method: 'POST' });
+  }
+
+  listUsers(): Promise<{ users: FamilyMemberSummary[] }> {
+    return this.request('/api/users');
+  }
+
+  createUser(payload: {
+    username: string;
+    displayName: string;
+    password?: string;
+    role?: UserRole;
+  }): Promise<{ ok: boolean; user: AuthUser }> {
+    return this.request('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateUser(
+    id: string,
+    payload: {
+      username?: string;
+      displayName?: string;
+      password?: string;
+      role?: UserRole;
+    },
+  ): Promise<{ ok: boolean; user: AuthUser }> {
+    return this.request(`/api/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteUser(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/users/${id}`, { method: 'DELETE' });
+  }
+
+  switchUser(userId: string): Promise<{ ok: boolean; token: string; user: AuthUser }> {
+    return this.request('/api/auth/switch', {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
     });
   }
 }

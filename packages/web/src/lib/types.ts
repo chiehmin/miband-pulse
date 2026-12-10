@@ -6,7 +6,7 @@ export interface BaselineStats {
 
 export interface RecoveryResult {
   score: number | null;
-  zone: 'green' | 'yellow' | 'red' | 'calibrating';
+  zone: 'green' | 'yellow' | 'red' | 'calibrating' | 'pending';
   calibrating: boolean;
   hrvComponent: number | null;
   rhrComponent: number | null;
@@ -79,7 +79,8 @@ export type TargetAdviceCode =
   | 'capped_overreach'
   | 'in_zone_done'
   | 'above_target'
-  | 'calibrating_moderate';
+  | 'calibrating_moderate'
+  | 'awaiting_sleep';
 
 export interface TargetStrainGuidance {
   minPct: number;
@@ -172,4 +173,26 @@ export interface UserProfileSettings {
   baseSleepNeedMin: number;
   syncIntervalMinutes: number;
   language: 'zh-TW' | 'en';
+}
+
+export type UserRole = 'admin' | 'member';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  createdAt: number;
+  hasPassword: boolean;
+}
+
+export interface FamilyMemberSummary extends AuthUser {
+  miConnected: boolean;
+  lastSyncAt: number | null;
+}
+
+export interface AccountInfoResponse {
+  user: AuthUser;
+  personalApiToken: string;
+  authRequired: boolean;
 }

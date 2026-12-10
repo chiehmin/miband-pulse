@@ -1,6 +1,6 @@
 import { formatDateInTz } from '../miclient/parsers.js';
 import { HeartRateSample, SleepStage } from '../miclient/types.js';
-import { PulseDatabase, StoredSleepRow } from '../storage/db.js';
+import { DEFAULT_USER_ID, PulseDatabase, StoredSleepRow } from '../storage/db.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
 import { calculateSleepAnalysis, SleepAnalysisResult } from './sleep.js';
 import { calculateDailyStrain, StrainResult } from './strain.js';
@@ -125,19 +125,20 @@ export function buildDailyOverview(
   db: PulseDatabase,
   targetDate: string,
   timeZone: string,
+  userId = DEFAULT_USER_ID,
 ): DailyOverview {
   const effectiveDate = targetDate || formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
-  const profile = db.getUserProfile();
+  const profile = db.getUserProfile(userId);
 
   const baselineStart = shiftDate(effectiveDate, -60);
   const loadStart = shiftDate(effectiveDate, -27);
   const yesterday = shiftDate(effectiveDate, -1);
 
-  const sleepRows = db.getSleepSessionsByDateRange(baselineStart, effectiveDate);
-  const rhrMap = db.getRestingHrRange(baselineStart, effectiveDate);
-  const hrByDate = db.getHeartRateByDateRange(loadStart, effectiveDate);
-  const spo2Map = db.getSpO2ByDateRange(effectiveDate, effectiveDate);
-  const stepsMap = db.getStepsByDateRange(effectiveDate, effectiveDate);
+  const sleepRows = db.getSleepSessionsByDateRange(baselineStart, effectiveDate, userId);
+  const rhrMap = db.getRestingHrRange(baselineStart, effectiveDate, userId);
+  const hrByDate = db.getHeartRateByDateRange(loadStart, effectiveDate, userId);
+  const spo2Map = db.getSpO2ByDateRange(effectiveDate, effectiveDate, userId);
+  const stepsMap = db.getStepsByDateRange(effectiveDate, effectiveDate, userId);
 
   const sleepByDate = new Map<string, StoredSleepRow[]>();
   for (const row of sleepRows) {
@@ -275,18 +276,19 @@ export function buildTrends(
   db: PulseDatabase,
   days: number,
   endDate: string,
+  userId = DEFAULT_USER_ID,
 ): TrendsResponse {
   const clampedDays = Math.min(90, Math.max(7, Math.round(days)));
-  const profile = db.getUserProfile();
+  const profile = db.getUserProfile(userId);
   const dates = buildDateList(endDate, clampedDays);
   const fetchStart = shiftDate(dates[0], -30);
   const loadStart = shiftDate(endDate, -27);
   const hrFetchStart = loadStart < dates[0] ? loadStart : dates[0];
 
-  const sleepRows = db.getSleepSessionsByDateRange(fetchStart, endDate);
-  const rhrMap = db.getRestingHrRange(fetchStart, endDate);
-  const hrByDate = db.getHeartRateByDateRange(hrFetchStart, endDate);
-  const stepsMap = db.getStepsByDateRange(dates[0], endDate);
+  const sleepRows = db.getSleepSessionsByDateRange(fetchStart, endDate, userId);
+  const rhrMap = db.getRestingHrRange(fetchStart, endDate, userId);
+  const hrByDate = db.getHeartRateByDateRange(hrFetchStart, endDate, userId);
+  const stepsMap = db.getStepsByDateRange(dates[0], endDate, userId);
 
   const sleepByDate = new Map<string, StoredSleepRow[]>();
   for (const row of sleepRows) {
