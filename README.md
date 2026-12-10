@@ -317,8 +317,9 @@ Share a single container with family members — everyone keeps completely isola
 
 ## Privacy & Security
 
-- **Zero third-party servers:** Your container connects **only** to official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`).
-- **Encrypted at rest:** Xiaomi session tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted in SQLite using **AES-256-GCM**. Your Mi password is never persisted to disk.
+- **Zero third-party health servers:** Your Mi credentials and health telemetry connect **only** to official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`) and are never sent to any developer backend.
+- **Encrypted at rest:** Xiaomi session tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted in SQLite using **AES-256-GCM** (or **Android Keystore / iOS Keychain** in the standalone mobile app). Your Mi password is never persisted to disk.
+- **Optional cookieless usage stats:** To understand active platform/version counts, the app sends an anonymous, cookieless launch ping (platform, app version, and UI language only — never any Xiaomi ID or health data) to [Umami](https://umami.is/) and checks GitHub Releases for updates. You can toggle off anonymous analytics anytime in **Settings**.
 - **Brute-force & timing protection:** `/api/auth/login` uses `crypto.timingSafeEqual` and per-IP rate limiting (10 attempts / 15 min).
 
 ---

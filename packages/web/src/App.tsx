@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
+import { trackAppUsage } from './lib/analytics';
 import {
   checkForAppUpdate,
   dismissUpdateVersion,
@@ -116,6 +117,24 @@ export function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  // Quietly send cookieless Umami usage ping (throttled to 30m, opt-out in Settings)
+  useEffect(() => {
+    const sendPing = () => {
+      void trackAppUsage({ lang });
+    };
+    const timer = window.setTimeout(sendPing, 2000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        sendPing();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [lang]);
 
   // Quietly auto-check GitHub Releases on launch & foreground resume (cached 12h)
   useEffect(() => {

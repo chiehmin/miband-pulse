@@ -21,6 +21,11 @@ import {
 } from 'lucide-react';
 import { PulseApiClient } from '../lib/api';
 import {
+  isAnalyticsBuildEnabled,
+  isAnalyticsEnabled,
+  setAnalyticsEnabled,
+} from '../lib/analytics';
+import {
   checkForAppUpdate,
   formatApkSize,
   getCachedUpdateResult,
@@ -111,6 +116,9 @@ export function SettingsView({
   );
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [analyticsEnabled, setAnalyticsEnabledState] = useState<boolean>(() =>
+    isAnalyticsEnabled(),
+  );
 
   // Account & Personal Shortcuts Token state
   const [accountUser, setAccountUser] = useState<AuthUser | null>(currentUser);
@@ -1567,6 +1575,41 @@ export function SettingsView({
                 </a>
               </div>
             )}
+          </div>
+        )}
+
+        {isAnalyticsBuildEnabled() && (
+          <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-zinc-200/80 pt-3 dark:border-white/8">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                {t.analyticsToggleTitle}
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                {t.analyticsToggleHint}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={analyticsEnabled}
+              aria-label={t.analyticsToggleTitle}
+              onClick={() => {
+                const next = !analyticsEnabled;
+                setAnalyticsEnabled(next);
+                setAnalyticsEnabledState(next);
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                analyticsEnabled
+                  ? 'bg-emerald-600 dark:bg-emerald-500'
+                  : 'bg-zinc-300 dark:bg-zinc-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                  analyticsEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
         )}
       </div>
