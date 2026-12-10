@@ -14,6 +14,7 @@ import {
   computeClientSign,
   computeSignedNonce,
   DEFAULT_USER_PROFILE,
+  discoverRegion,
   loginWithPassword,
   md5,
   md5HexUpper,
@@ -230,6 +231,96 @@ describe('@miband-pulse/core HTTP cookie splitting & pluggable transport', () =>
     const rows = await client.fetchAllByTime('heart_rate', 1765100000, 1765210000);
     expect(rows).toHaveLength(1);
     expect(rows[0].time).toBe(1765200000);
+  });
+
+  it('fast-paths discoverRegion on the login hint region with short timeout without probing other shards', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('ssec-region-fast-path-0123456789'));
+    const probedUrls: string[] = [];
+    const seenTimeouts: Array<number | undefined> = [];
+
+    const mockTransport: MiHttpTransport = {
+      async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        probedUrls.push(req.url);
+        seenTimeouts.push(req.timeoutMs);
+        const params = new URLSearchParams(req.body ?? '');
+        const signedNonce = computeSignedNonce(ssecurity, params.get('_nonce')!);
+        const respPlain = JSON.stringify({
+          code: 0,
+          result: {
+            data_list: [{ key: 'resting_heart_rate', time: 1765200000, value: '{"bpm":52}' }],
+          },
+        });
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+        };
+      },
+    };
+
+    const region = await discoverRegion(
+      {
+        userId: '123',
+        ssecurity,
+        serviceToken: 'svc',
+        passToken: 'pt',
+        deviceId: 'wb_1',
+        region: 'sg',
+      },
+      mockTransport,
+    );
+
+    expect(region).toBe('sg');
+    expect(probedUrls).toHaveLength(1);
+    expect(probedUrls[0]).toContain('https://sg.hlth.io.mi.com/');
+    expect(seenTimeouts[0]).toBe(5000);
+  });
+
+  it('falls back to probing remaining shards when the hint region has no data', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('ssec-region-fallback-0123456789a'));
+    const probedHosts: string[] = [];
+
+    const mockTransport: MiHttpTransport = {
+      async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        const host = new URL(req.url).host;
+        probedHosts.push(host);
+        if (host === 'ru.hlth.io.mi.com') {
+          throw new Error('Network unreachable');
+        }
+        const params = new URLSearchParams(req.body ?? '');
+        const signedNonce = computeSignedNonce(ssecurity, params.get('_nonce')!);
+        const dataList =
+          host === 'de.hlth.io.mi.com'
+            ? [{ key: 'resting_heart_rate', time: 1765205000, value: '{"bpm":54}' }]
+            : [];
+        const respPlain = JSON.stringify({ code: 0, result: { data_list: dataList } });
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+        };
+      },
+    };
+
+    const region = await discoverRegion(
+      {
+        userId: '123',
+        ssecurity,
+        serviceToken: 'svc',
+        passToken: 'pt',
+        deviceId: 'wb_1',
+        region: 'sg',
+      },
+      mockTransport,
+    );
+
+    expect(region).toBe('de');
+    expect(probedHosts[0]).toBe('sg.hlth.io.mi.com');
+    expect(probedHosts).toContain('de.hlth.io.mi.com');
   });
 });
 

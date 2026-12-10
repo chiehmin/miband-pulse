@@ -20,6 +20,7 @@ export class MiDataClient {
   constructor(
     private readonly credentials: MiCredentials,
     private readonly transport: MiHttpTransport = fetchHttpTransport,
+    private readonly timeoutMs = 30_000,
   ) {
     this.healthHost = miHealthHost(credentials.region);
   }
@@ -63,7 +64,7 @@ export class MiDataClient {
       body: form.toString(),
       redirect: 'follow',
       responseType: 'text',
-      timeoutMs: 30_000,
+      timeoutMs: this.timeoutMs,
     });
 
     const bodyText = res.text.trim();
