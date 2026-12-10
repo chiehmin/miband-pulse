@@ -4,17 +4,17 @@
 
 # MiBand Pulse
 
-**補足小米手環原廠 App 的進階分析缺口——直接取用你的小米手環原始數據，自架一套公開透明的恢復度、訓練負荷、運動明細與體能年齡分析系統，免訂閱費、資料完全自主。**
+**補足小米手環原廠 App 的進階分析缺口——支援「獨立手機 App（Android APK / iOS，零伺服器免自架）」與「自架伺服器（Docker / Node.js + PWA）」雙模式，公開透明計算恢復度、運動負荷、睡眠與體能年齡，免訂閱、資料完全自主。**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-🌐 **[專案介紹首頁 → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[線上即時預覽 Demo（免登入、內建範例資料）→ cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
+📱 **[下載最新 Android APK（免自架）](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🌐 **[專案介紹首頁 → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[線上試玩 Demo → cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
 
+[![下載 Android APK](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=android&logoColor=white&label=Android%20APK&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
 [![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-06b6d4?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
 [![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
-[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#方式一使用-docker--docker-compose推薦)
-[![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B%20%2F%2024%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](#方式二本機直接以-nodejs-執行免-docker)
+[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#方式二自架伺服器使用-docker--docker-compose)
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=for-the-badge)](LICENSE)
 
 </div>
@@ -32,7 +32,7 @@
 <p align="center">
   <img src="docs/screenshots/readme-mobile.png" alt="MiBand Pulse 手機 App 畫面預覽（今日、趨勢、設定）" width="100%" />
   <br />
-  <sub><b>獨立手機 App &amp; PWA（Android / iOS）</b> · 今日總覽（深色）、30 天趨勢與體能年齡（淺色）、小米雲端同步與 Apple Health 捷徑（深色）</sub>
+  <sub><b>獨立手機 App &amp; PWA（Android / iOS）</b> · 今日總覽（深色）、30 天趨勢與體能年齡（淺色）、小米雲端同步與設定（深色）</sub>
 </p>
 
 <p align="center">
@@ -50,10 +50,12 @@
 1. **原廠 App 缺少長週期生理趨勢與訓練負荷評估**：官方 Mi Fitness 偏重單日步數與簡單睡眠摘要，缺少以個人 30–60 天基準線計算的 HRV 恢復度、Banister TRIMP 心血管負荷、ACWR 每週負荷平衡，以及 VO₂ max／體能年齡推估。
 2. **無法完整接入 iOS Apple Health**：官方 Mi Fitness 並未將夜間 HRV 與完整恢復指標同步至 Apple Health，導致 iPhone 使用者難以直接搭配第三方健康分析 App 使用這些手環數據。
 
-**MiBand Pulse** 直接從你的小米雲端擷取手環原始數據，在**單一自架容器**裡補足這些分析能力：
-- 定時向小米健康雲端（`*.hlth.io.mi.com`）同步連續心率、夜間睡眠與 HRV、血氧 SpO₂、步數，以及每次正式**運動紀錄**（`get_sport_records_by_time`）。
-- 內建公開透明、通過單元測試的運動生理演算法，依個人基準線算出 **恢復度（Recovery）**、**心血管負荷（Strain）**、**動態睡眠需求** 與 **推估最大攝氧量／體能年齡**。
-- 在同一個 port (`3000`) 直接提供 **深／淺色雙主題 PWA 網頁介面**，iPhone Safari 打開自己的伺服器網址「加入主畫面」即可像原生 App 一樣全螢幕操作——**完全免費、健康資料 100% 留在自己手上**。
+**MiBand Pulse** 採用共用開源生理核心（`@miband-pulse/core`），提供 **「獨立手機 App」與「自架伺服器」雙模式**，依你的使用習慣自由選擇：
+
+| 模式 | 最適合對象 | 資料存放位置 | 特色亮點 |
+|---|---|---|---|
+| 📱 **[獨立手機 App（零伺服器）](#方式一獨立手機-appandroid--ios--零伺服器免自架)** | 沒有 NAS／主機的 Android 與 iOS 個人使用者 | 手機本機 **SQLite** + **Android Keystore / iOS Keychain** | [直接下載簽章 Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)、下拉更新同步、今日頁左右滑切日期、內建自動檢查新版更新 |
+| 🐳 **[自架伺服器（Docker / Node.js）](#方式二自架伺服器使用-docker--docker-compose)** | NAS／樹莓派／家用主機、**iPhone PWA** 與 **全家人共用** | 自架主機 **SQLite**（`AES-256-GCM` 憑證加密） | 24 小時背景自動同步、家庭多帳號獨立隔離、選配密碼鎖、iOS 捷徑寫入 Apple Health HRV |
 
 ---
 
@@ -164,29 +166,56 @@ flowchart LR
     Band["小米手環\n(如小米手環 11)"] -->|藍牙| MiApp["官方 Mi Fitness App"]
     MiApp -->|上傳| MiCloud["小米健康雲端\n(*.hlth.io.mi.com)"]
 
-    subgraph Server["All-in-One 自架容器（Docker / Node.js）"]
-        Scheduler["背景定時同步排程\n+ passToken 自動續期"]
-        MiClient["MiClient (TypeScript)\nPassport 登入 + SkippedRC4"]
-        Engine["生理分析引擎\nRecovery · TRIMP · Sleep"]
-        API["Hono API（選配密碼鎖）\n+ 內建靜態 PWA (:3000)"]
-        DB[("SQLite (node:sqlite)\n憑證 AES-256-GCM 加密")]
-        Scheduler --> MiClient <-->|HTTPS| MiCloud
-        MiClient --> DB --> Engine --> API
+    subgraph Mobile["模式一：獨立手機 App（零伺服器）"]
+        CapApp["Android APK / iOS App\n@miband-pulse/core + 本機 SQLite\nKeystore / Keychain 憑證加密"]
     end
 
-    PWA["iPhone PWA / 瀏覽器\n(同源網址)"] <-->|"HTTP / HTTPS"| API
-    Shortcuts["選配：iOS 捷徑\n記錄健康樣本"] -.->|"GET /api/export/hrv"| API
+    subgraph Server["模式二：自架伺服器（Docker / Node.js）"]
+        Backend["Hono API + 背景自動排程\n@miband-pulse/core + SQLite (AES-256-GCM)\n內建靜態 PWA (:3000)"]
+    end
+
+    CapApp <-->|"原生 HTTPS 直連"| MiCloud
+    Backend <-->|"HTTPS"| MiCloud
+    PWA["瀏覽器 / iPhone PWA\n+ 家庭多帳號"] <-->|"HTTP / HTTPS"| Backend
+    Shortcuts["選配：iOS 捷徑\nApple Health HRV"] -.->|"GET /api/export/hrv"| Backend
 ```
 
 ---
 
 ## 快速開始
 
-把 Docker 容器啟動起來，後端、資料庫、排程與網頁 PWA 就全部一次就緒——**不用裝原生編譯工具、不用付費雲端，也不需要手動匯出檔案**。
+想在手機上**免主機一裝即用**，選 **方式一：獨立手機 App**；想跑 **24 小時排程、全家多帳號、iPhone PWA 或 Apple Health 捷徑**，選 **方式二／三：自架伺服器**。
 
-### 方式一：使用 Docker / Docker Compose（推薦）
+### 方式一：獨立手機 App（Android / iOS — 零伺服器免自架）
 
-直接使用多架構映像（支援 `linux/amd64` 與 `linux/arm64`，適用 Linux、Mac、Synology NAS、QNAP、Raspberry Pi）：
+沒有 NAS、家用主機或 Docker 環境？`packages/mobile` 以 **Capacitor 8** 封裝共用介面與 `@miband-pulse/core` 生理運算核心，直接於手機本機 SQLite 保存近 60 天健康與運動資料，並將小米登入憑證加密存放於 **Android Keystore / iOS Keychain**，零後端伺服器即可運作。
+
+- **Android（`.apk`）— 直接下載安裝：**
+  - 👉 **[前往 GitHub Releases 下載最新正式簽章 Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)**
+  - 採用固定正式簽章金鑰，未來新版可直接覆蓋安裝不掉資料與登入狀態，並內建**自動檢查更新**提示。
+  - 或於本機編譯：
+    ```bash
+    npm install
+    npm run build:mobile
+    npm run cap:sync:android -w @miband-pulse/mobile
+    cd packages/mobile/android && ./gradlew assembleRelease
+    ```
+- **iOS（Xcode / TestFlight）：** 在 macOS（需安裝 Xcode 與 CocoaPods）同步並開啟生成的 Xcode Workspace：
+  ```bash
+  npm install
+  npm run build:mobile
+  npm run cap:sync:ios -w @miband-pulse/mobile
+  open packages/mobile/ios/App/App.xcworkspace
+  ```
+  於 Xcode 的 **Signing & Capabilities** 選擇你的 Apple Developer Team，即可安裝至實機或打包上傳 TestFlight。
+  > **iOS 說明：** 免費 Apple ID 側載每 7 天需重新簽署；長期而言在 iPhone 上搭配「方式二：自架伺服器 + Safari PWA」仍是最省心的方案。
+- **手機操作體驗：** 支援下拉更新同步、今日頁左右滑動切換日期、固定頂部列、前景／背景自動同步，以及自動檢查 GitHub Releases 新版更新。
+
+---
+
+### 方式二：自架伺服器（使用 Docker / Docker Compose）
+
+適合需要 **24 小時定時同步**、**全家人多帳號**、**iPhone Safari PWA** 或 **iOS 捷徑寫入 Apple Health** 的使用者。直接使用多架構映像（支援 `linux/amd64` 與 `linux/arm64`，適用 Linux、Mac、Synology NAS、QNAP、Raspberry Pi）：
 
 ```yaml
 services:
@@ -220,7 +249,7 @@ docker compose up -d
 
 ---
 
-### 方式二：本機直接以 Node.js 執行（免 Docker）
+### 方式三：自架伺服器（本機直接以 Node.js 執行，免 Docker）
 
 需要 **Node.js `22.13+` 或 `24 LTS`**（macOS / Linux / Windows 皆可）：
 
@@ -237,32 +266,7 @@ npm start
 
 ---
 
-### 方式三：獨立手機 App（Android / iOS — 免自架伺服器）
-
-沒有 NAS、家用主機或 Docker 環境？`packages/mobile` 以 **Capacitor 8** 封裝共用前端與 `@miband-pulse/core` 生理運算核心，直接於手機本機 SQLite 保存近 60 天健康與運動資料，並將小米登入憑證加密存放於 **Android Keystore / iOS Keychain**，零後端伺服器即可運作。
-
-- **Android（`.apk`）：** 直接從 [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases) 下載由 `.github/workflows/mobile.yml` 自動建置的 `.apk` 安裝，或於本機編譯：
-  ```bash
-  npm install
-  npm run build:mobile
-  npm run cap:sync:android -w @miband-pulse/mobile
-  cd packages/mobile/android && ./gradlew assembleRelease
-  ```
-  > 若要在 GitHub Actions 產出可覆蓋升級的正式簽章 APK，請於儲存庫 Secrets 設定 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
-- **iOS（Xcode / TestFlight）：** 在 macOS（需安裝 Xcode 與 CocoaPods）同步並開啟生成的 Xcode Workspace：
-  ```bash
-  npm install
-  npm run build:mobile
-  npm run cap:sync:ios -w @miband-pulse/mobile
-  open packages/mobile/ios/App/App.xcworkspace
-  ```
-  於 Xcode 的 **Signing & Capabilities** 選擇你的 Apple Developer Team，即可安裝至實機或打包上傳 TestFlight。
-  > **iOS 說明：** 免費 Apple ID 側載每 7 天需重新簽署，且 App Store 審核可能對第三方小米帳號登入有風險；長期而言在 iPhone 上搭配 Docker/Node 自架 + Safari PWA 仍是最省心的方案。
-- **同步行為：** 開啟 App 或返回前景時依設定的同步間隔自動更新，並搭配系統背景重新整理（盡力同步）。
-
----
-
-### 在 iPhone 安裝為 PWA App
+### 在 iPhone 將自架版安裝為 PWA App
 
 1. 若要在外面也能連回家，建議把 port `3000` 透過 **HTTPS** 開放（Tailscale Serve、Cloudflare Tunnel、Caddy、Nginx 或 Synology 反向代理），並於 `.env` / Compose 設定 `API_AUTH_PASSWORD`。
 2. 用 **iPhone Safari** 打開你自己的伺服器網址。
@@ -274,15 +278,15 @@ npm start
 ## 初次連結小米帳號
 
 1. 切換到底部 **「設定」** 分頁。
-2. 在 **小米運動健康（Mi Fitness）帳號** 區塊輸入你的 **小米帳號（Email / 手機 / ID）** 與 **密碼**，點擊 **「登入並同步 60 天資料」**。
+2. 在 **小米運動健康（Mi Fitness）帳號** 區塊輸入你的 **小米帳號（Email / 手機 / ID）** 與 **密碼**，點擊 **「登入小米帳號」**。
    - 若觸發**二階段驗證**，系統會自動觸發寄出 **6 位數 Email 驗證碼**，直接填進黃色輸入框按 **「驗證並完成登入」** 即可。
    - 若出現**圖形驗證碼**，依圖片輸入即可繼續。
-3. 系統會**自動探測全球 6 個小米伺服器節點**（`cn` / `sg` / `us` / `de` / `ru` / `i2`）並自動切到你最新資料所在的區域（台灣帳號通常落在 `sg.hlth.io.mi.com`），登入後也能隨時在設定卡片手動切換區域。
-4. 系統會自動回溯同步 **60 天歷史資料**建立個人基準線，之後每 `SYNC_INTERVAL_MINUTES`（預設 60 分鐘）自動增量同步並續期 `passToken`。
+3. 系統會**優先快速探測登入對應的小米區域節點**（如台灣帳號落在 `sg.hlth.io.mi.com`），無資料時才探測其餘節點（`cn` / `us` / `de` / `ru` / `i2`），登入後也能隨時手動切換區域。
+4. 登入成功後會先快速同步近期資料讓 **「今日」** 總覽幾秒內立刻呈現，隨後於背景自動補齊 **60 天歷史基準線**；之後依設定的自動同步間隔維持更新並自動續期 `passToken`。
 
 ### 選配：用 iOS 內建「捷徑」將 HRV 寫入 Apple Health
 
-如果你想同時把小米手環夜間測量到的 HRV 寫進 iPhone 的 Apple Health：
+如果你使用自架伺服器模式，想同時把小米手環夜間測量到的 HRV 寫進 iPhone 的 Apple Health：
 1. 到 **「設定 → iOS Shortcuts → Apple Health」** 複製你的 **個人 Shortcuts Bearer Token**（或於 `.env` 設定預設管理員用的 `API_ACCESS_TOKEN`）。
 2. 在 iPhone 內建「**捷徑**」建立自動化：每天早上呼叫 `GET https://你的伺服器/api/export/hrv?days=3`（Header 帶 `Authorization: Bearer <你的 TOKEN>`）。
 3. 用迴圈把回傳的 `hrvMs`（單位 `ms`）與 `isoTime` 接進蘋果原生的「**記錄健康樣本 → 心率變異性**」即可。

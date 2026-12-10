@@ -6,25 +6,25 @@
     <title>MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析</title>
     <meta
       name="description"
-      content="MiBand Pulse：自架、開源的小米手環進階分析。用你的手環原始數據計算恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡。"
+      content="MiBand Pulse：開源小米手環進階分析，支援免自架「獨立手機 App（Android APK / iOS）」與「Docker 自架伺服器」雙模式。用原始數據計算恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="MiBand Pulse — Recovery, Strain &amp; Sleep for Mi Band" />
     <meta
       property="og:description"
-      content="Self-hosted Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age analytics for your Xiaomi Mi Band."
+      content="Standalone Mobile App (Android APK / iOS, zero server) &amp; Self-Hosted Docker dashboard for Mi Band Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age."
     />
     <meta property="og:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="MiBand Pulse — Self-hosted Recovery, Strain &amp; Sleep Analytics for Your Mi Band" />
+    <meta property="og:image:alt" content="MiBand Pulse — Standalone Mobile App &amp; Self-Hosted Analytics for Your Mi Band" />
     <meta property="og:url" content="https://cmwang.dev/miband-pulse/" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="MiBand Pulse — Recovery, Strain &amp; Sleep for Mi Band" />
     <meta
       name="twitter:description"
-      content="Self-hosted Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age analytics for your Xiaomi Mi Band."
+      content="Standalone Mobile App (Android APK / iOS, zero server) &amp; Self-Hosted Docker analytics for your Xiaomi Mi Band."
     />
     <meta name="twitter:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -688,8 +688,75 @@
       }
 
       /* Quick start */
+      .app-banner {
+        margin-top: 36px;
+        border-radius: 22px;
+        padding: 26px 28px;
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        background: radial-gradient(420px 180px at 0% 0%, rgba(16, 185, 129, 0.14), transparent 72%),
+          var(--card);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+      }
+      .app-banner .mode-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--emerald);
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        border-radius: 999px;
+        padding: 3px 10px;
+        margin-bottom: 10px;
+      }
+      .app-banner h3 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+      }
+      .app-banner p {
+        margin: 8px 0 0;
+        max-width: 56ch;
+        color: var(--muted);
+        font-size: 14.5px;
+        line-height: 1.6;
+      }
+      .app-banner .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .mode-heading {
+        margin-top: 36px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .mode-heading .mode-pill {
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--cyan);
+        background: rgba(6, 182, 212, 0.12);
+        border: 1px solid rgba(6, 182, 212, 0.28);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      .mode-heading h3 {
+        margin: 0;
+        font-size: 19px;
+        letter-spacing: -0.02em;
+      }
       .qs {
-        margin-top: 40px;
+        margin-top: 18px;
         display: grid;
         grid-template-columns: 1.15fr 1fr;
         gap: 18px;
@@ -830,7 +897,7 @@
         <div class="nav-links">
           <a href="#features"><span lang="zh">功能</span><span lang="en">Features</span></a>
           <a href="#science"><span lang="zh">計算原理</span><span lang="en">The Science</span></a>
-          <a href="#start"><span lang="zh">快速開始</span><span lang="en">Quick Start</span></a>
+          <a href="#start"><span lang="zh">下載與部署</span><span lang="en">Download &amp; Setup</span></a>
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a>
         </div>
         <div class="nav-actions">
@@ -851,8 +918,8 @@
       <div class="wrap">
         <span class="pill"
           ><span class="dot"></span
-          ><span lang="zh">開源 · 自架 · 免訂閱 · 支援小米手環 11</span
-          ><span lang="en">Open source · Self-hosted · No subscription · Mi Band 11 ready</span></span
+          ><span lang="zh">開源 · 手機 App &amp; 自架伺服器 · 免訂閱</span
+          ><span lang="en">Open source · Mobile App &amp; Self-Hosted · Free</span></span
         >
         <h1>
           <span lang="zh">你的小米手環，<br /><span class="grad">其實知道你今天該不該練</span></span>
@@ -860,27 +927,38 @@
         </h1>
         <p class="lead">
           <span lang="zh"
-            >MiBand Pulse 直接取用小米手環的原始心率、HRV、睡眠與運動數據，用公開的運動科學模型算出<strong>恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡</strong>——補足原廠 App 缺少的進階分析。</span
+            >MiBand Pulse 直接取用小米手環的原始心率、HRV、睡眠與運動數據，用公開的運動科學模型算出<strong>恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡</strong>——提供<strong>免自架獨立手機 App</strong> 與 <strong>Docker 自架伺服器</strong>雙模式。</span
           >
           <span lang="en"
             >MiBand Pulse turns your band's raw heart rate, HRV, sleep and workout data into
             <strong>Recovery, Strain, Sleep Score, VO₂ max and Fitness Age</strong> using published
-            sports-science models — the insights the stock app leaves out.</span
+            sports-science models — available as a <strong>zero-server Mobile App</strong> or a
+            <strong>Self-Hosted Docker Server</strong>.</span
           >
         </p>
         <div class="cta">
-          <a class="btn btn-primary" href="./demo/">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
-            <span lang="zh">立即試玩 Demo</span><span lang="en">Try the live demo</span>
+          <a
+            class="btn btn-primary"
+            href="https://github.com/chiehmin/miband-pulse/releases/latest"
+            target="_blank"
+            rel="noopener"
+            data-umami-event="download-apk-hero"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+            <span lang="zh">下載 Android App（免自架）</span><span lang="en">Download Android APK</span>
           </a>
-          <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.2-3.1-.1-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.6.3 2.8.1 3.2.8.8 1.2 1.9 1.2 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z" /></svg>
-            <span lang="zh">在 GitHub 查看</span><span lang="en">View on GitHub</span>
+          <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-hero">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
+            <span lang="zh">立即試玩 Demo</span><span lang="en">Try live demo</span>
+          </a>
+          <a class="btn btn-ghost" href="#start">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2" /><rect x="2" y="14" width="20" height="7" rx="2" /><line x1="6" y1="6.5" x2="6.01" y2="6.5" /><line x1="6" y1="17.5" x2="6.01" y2="17.5" /></svg>
+            <span lang="zh">Docker 自架部署</span><span lang="en">Self-host with Docker</span>
           </a>
         </div>
         <div class="hero-note">
-          <span lang="zh">Demo 使用內建範例資料，免登入即可操作完整介面</span>
-          <span lang="en">The demo runs on sample data — no sign-in required</span>
+          <span lang="zh">Android 可直接下載簽章 APK 零伺服器使用；也支援 Docker / Node.js 自架與免登入線上 Demo</span>
+          <span lang="en">Install the signed Android APK with zero server, self-host with Docker / Node.js, or explore the sample-data demo</span>
         </div>
 
         <div class="rings">
@@ -917,7 +995,7 @@
             </div>
           </div>
           <div class="phone">
-            <div class="screen"><img src="./screenshots/today.png" alt="MiBand Pulse on iPhone" /></div>
+            <div class="screen"><img src="./screenshots/today.png" alt="MiBand Pulse mobile app" /></div>
           </div>
         </div>
       </div>
@@ -948,7 +1026,7 @@
               <li><span lang="zh">直接同步小米雲端的心率、HRV、睡眠、血氧、步數與運動紀錄</span><span lang="en">Syncs HR, HRV, sleep, SpO₂, steps & workouts straight from Mi Cloud</span></li>
               <li><span lang="zh">以你自己 30–60 天的基準線計算每日恢復度與負荷</span><span lang="en">Scores every day against your own 30–60 day baseline</span></li>
               <li><span lang="zh">每一個數字都來自公開、有單元測試的公式</span><span lang="en">Every number comes from open, unit-tested formulas</span></li>
-              <li><span lang="zh">一個 Docker 容器搞定，資料只存在你自己的機器</span><span lang="en">One Docker container — your data never leaves your machine</span></li>
+              <li><span lang="zh">支援「獨立手機 App（免伺服器）」與「Docker 自架伺服器」雙模式，健康資料全程留在自己的裝置</span><span lang="en">Choose Standalone Mobile App (zero server) or Self-Hosted Docker — your health data stays on your own device</span></li>
             </ul>
           </div>
         </div>
@@ -1003,13 +1081,13 @@
           </div>
           <div class="feat reveal" style="--c: var(--cyan)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg></div>
-            <h3><span lang="zh">全家共用</span><span lang="en">Family accounts</span></h3>
-            <p><span lang="zh">一台伺服器多個帳號，每位家人各自連結自己的小米帳號與手環。</span><span lang="en">One server, many accounts — each family member links their own Mi account.</span></p>
+            <h3><span lang="zh">自架多帳號與 Apple Health</span><span lang="en">Self-hosted family &amp; Apple Health</span></h3>
+            <p><span lang="zh">自架模式支援全家人各自連結小米帳號，並可透過 iOS 捷徑將夜間 HRV 寫入 Apple Health。</span><span lang="en">Self-hosted mode supports isolated family accounts and iOS Shortcuts export for overnight HRV to Apple Health.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--indigo)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
-            <h3><span lang="zh">手機 App 體驗</span><span lang="en">Installable PWA</span></h3>
-            <p><span lang="zh">加入主畫面即可全螢幕使用，支援深淺色主題、平板與桌面多欄版面。</span><span lang="en">Add to Home Screen for a full-screen app, with light/dark themes and tablet/desktop layouts.</span></p>
+            <h3><span lang="zh">獨立手機 App &amp; 原生手感</span><span lang="en">Standalone Mobile App &amp; PWA</span></h3>
+            <p><span lang="zh">提供零伺服器 Android APK / iOS App（下拉更新、左右滑切日期、自動檢查更新），也支援 iPhone Safari PWA。</span><span lang="en">Zero-server Android APK / iOS App with pull-to-refresh, swipe-between-days &amp; auto-update checks, plus installable PWA.</span></p>
           </div>
         </div>
       </div>
@@ -1031,8 +1109,8 @@
             <figcaption><span lang="zh">長期趨勢</span><span lang="en">Trends</span></figcaption>
           </figure>
           <figure class="reveal">
-            <div class="frame"><div><img src="./screenshots/settings.png" alt="Settings and family members" /></div></div>
-            <figcaption><span lang="zh">設定與家庭成員</span><span lang="en">Settings & family</span></figcaption>
+            <div class="frame"><div><img src="./screenshots/settings.png" alt="Settings and sync" /></div></div>
+            <figcaption><span lang="zh">同步與設定</span><span lang="en">Sync &amp; settings</span></figcaption>
           </figure>
         </div>
       </div>
@@ -1050,16 +1128,16 @@
             <p><span lang="zh">照常使用小米運動健康 App，數據會自動同步到小米雲端。</span><span lang="en">Keep using Mi Fitness as usual; data syncs to Mi Cloud.</span></p>
           </div>
           <div class="step reveal">
-            <h3><span lang="zh">啟動伺服器</span><span lang="en">Run the server</span></h3>
-            <p><span lang="zh">在 NAS、家用電腦或樹莓派用 Docker 一行啟動。</span><span lang="en">One Docker command on a NAS, home PC or Raspberry Pi.</span></p>
+            <h3><span lang="zh">裝 App 或自架伺服器</span><span lang="en">Install App or self-host</span></h3>
+            <p><span lang="zh">Android 直接裝 APK 零伺服器開用；需要全家共用或 24 小時排程則用 Docker 一行啟動。</span><span lang="en">Install the Android APK directly with zero server, or launch a 24/7 Docker server for family &amp; iPhone PWA.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh">登入小米帳號</span><span lang="en">Link your Mi account</span></h3>
-            <p><span lang="zh">在網頁輸入帳號密碼並選擇地區，憑證以 AES-256-GCM 加密保存。</span><span lang="en">Sign in and pick your region; credentials are stored AES-256-GCM encrypted.</span></p>
+            <p><span lang="zh">輸入帳號密碼自動偵測區域，憑證以 Keystore / Keychain 或 AES-256-GCM 加密保存。</span><span lang="en">Sign in with automatic fast region detection; tokens are encrypted in Keystore / Keychain or AES-256-GCM.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh">每天看結果</span><span lang="en">Check in daily</span></h3>
-            <p><span lang="zh">伺服器定時同步並計算，手機打開就看到今天的恢復度。</span><span lang="en">The server syncs and scores on a schedule — just open the app.</span></p>
+            <p><span lang="zh">開啟自動同步，下拉更新、左右滑快速切換前幾天恢復度與睡眠。</span><span lang="en">Auto-syncs on launch; pull down to refresh and swipe horizontally across days.</span></p>
           </div>
         </div>
       </div>
@@ -1119,13 +1197,64 @@
     <section id="start">
       <div class="wrap">
         <div class="reveal">
-          <div class="eyebrow"><span lang="zh">快速開始</span><span lang="en">Quick start</span></div>
-          <h2><span lang="zh">一個指令，五分鐘上線</span><span lang="en">One command. Live in five minutes.</span></h2>
+          <div class="eyebrow"><span lang="zh">下載與快速開始</span><span lang="en">Download &amp; quick start</span></div>
+          <h2><span lang="zh">兩種模式，任你選擇</span><span lang="en">Two ways to run. Zero lock-in.</span></h2>
           <p class="sub">
-            <span lang="zh">支援 Linux、macOS、Synology、QNAP 與樹莓派（amd64 / arm64 映像檔）。</span>
-            <span lang="en">Runs on Linux, macOS, Synology, QNAP and Raspberry Pi (amd64 / arm64 images).</span>
+            <span lang="zh">想要手機一裝就用？直接下載獨立 App；想要 24 小時排程、iPhone PWA 或全家人共用？用 Docker 一行自架。</span>
+            <span lang="en">Want zero-setup on your phone? Install the Standalone App. Want 24/7 sync, iPhone PWA or family accounts? Self-host with Docker.</span>
           </p>
         </div>
+
+        <!-- Mode 1: Standalone Mobile App -->
+        <div class="app-banner reveal">
+          <div>
+            <div class="mode-tag">
+              <span lang="zh">模式一 · 零伺服器免自架</span>
+              <span lang="en">Mode 1 · Zero Server</span>
+            </div>
+            <h3>
+              <span lang="zh">獨立手機 App（Android APK / iOS）</span>
+              <span lang="en">Standalone Mobile App (Android APK / iOS)</span>
+            </h3>
+            <p>
+              <span lang="zh">免 NAS、免主機、免設定伺服器！近 60 天數據直接保存在手機本機 SQLite，憑證加密存於 Android Keystore / iOS Keychain；內建自動檢查新版更新，一鍵覆蓋升級不掉資料。</span>
+              <span lang="en">No NAS or server required. Stores 60 days of history in on-device SQLite with tokens encrypted in Android Keystore / iOS Keychain, plus automatic GitHub Releases update alerts.</span>
+            </p>
+          </div>
+          <div class="actions">
+            <a
+              class="btn btn-primary"
+              href="https://github.com/chiehmin/miband-pulse/releases/latest"
+              target="_blank"
+              rel="noopener"
+              data-umami-event="download-apk-start"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+              <span lang="zh">下載最新 Android APK</span><span lang="en">Download Android APK</span>
+            </a>
+            <a
+              class="btn btn-ghost"
+              href="https://github.com/chiehmin/miband-pulse#option-1-standalone-mobile-app-android--ios--zero-server"
+              target="_blank"
+              rel="noopener"
+            >
+              <span lang="zh">iOS 編譯教學</span><span lang="en">iOS build guide</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Mode 2: Self-Hosted Server -->
+        <div class="mode-heading reveal">
+          <span class="mode-pill">
+            <span lang="zh">模式二 · 自架伺服器</span>
+            <span lang="en">Mode 2 · Self-Hosted</span>
+          </span>
+          <h3>
+            <span lang="zh">Docker / Node.js 自架（Linux · macOS · NAS · 樹莓派）</span>
+            <span lang="en">Docker / Node.js Server (Linux · macOS · NAS · Raspberry Pi)</span>
+          </h3>
+        </div>
+
         <div class="qs">
           <div class="code reveal">
             <div class="head"><span>docker-compose.yml</span><button class="copy" data-copy="compose">Copy</button></div>
@@ -1145,31 +1274,40 @@
           </div>
           <div class="steps-col">
             <div class="card reveal">
-              <h3><span lang="zh">1. 啟動</span><span lang="en">1. Start it</span></h3>
+              <h3><span lang="zh">1. 啟動伺服器</span><span lang="en">1. Start the server</span></h3>
               <div class="code" style="margin-top: 10px">
                 <div class="head"><span>terminal</span><button class="copy" data-copy="cmd">Copy</button></div>
                 <pre id="cmd">docker compose up -d</pre>
               </div>
             </div>
             <div class="card reveal">
-              <h3><span lang="zh">2. 打開網頁</span><span lang="en">2. Open it</span></h3>
-              <p><span lang="zh">瀏覽 <code>http://&lt;你的伺服器&gt;:3000</code>，建立管理員並登入小米帳號。</span><span lang="en">Visit <code>http://&lt;your-server&gt;:3000</code>, create the admin and link your Mi account.</span></p>
+              <h3><span lang="zh">2. 打開網頁並連結帳號</span><span lang="en">2. Open &amp; link Mi account</span></h3>
+              <p><span lang="zh">瀏覽 <code>http://&lt;你的伺服器&gt;:3000</code>，建立帳號、新增家庭成員並登入小米帳號。</span><span lang="en">Visit <code>http://&lt;your-server&gt;:3000</code>, add optional family members and link your Mi account.</span></p>
             </div>
             <div class="card reveal">
-              <h3><span lang="zh">3. 加入主畫面</span><span lang="en">3. Add to Home Screen</span></h3>
-              <p><span lang="zh">在 iPhone Safari 點「分享 → 加入主畫面」，就像原生 App 一樣使用。</span><span lang="en">In iPhone Safari tap Share → Add to Home Screen for a native-like app.</span></p>
+              <h3><span lang="zh">3. 加入主畫面（iPhone PWA）</span><span lang="en">3. Add to Home Screen (iPhone PWA)</span></h3>
+              <p><span lang="zh">在 iPhone Safari 點「分享 → 加入主畫面」，全螢幕如原生 App，並可用捷徑寫入 Apple Health。</span><span lang="en">In iPhone Safari tap Share → Add to Home Screen for a full-screen app + Apple Health Shortcuts.</span></p>
             </div>
           </div>
         </div>
 
         <div class="final reveal">
-          <h2><span lang="zh">先看看實際長什麼樣子？</span><span lang="en">Want to see it in action first?</span></h2>
+          <h2><span lang="zh">準備好解鎖你的小米手環數據了嗎？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
           <p class="sub" style="margin: 14px auto 0">
-            <span lang="zh">Demo 與正式版共用同一套程式碼，只是換上範例資料。</span>
-            <span lang="en">The demo runs the exact same app code — just with sample data.</span>
+            <span lang="zh">直接下載 Android APK 開始使用，或先免登入點開線上 Demo 試玩完整介面。</span>
+            <span lang="en">Download the Android APK to start right away, or explore the sample-data demo with no sign-in required.</span>
           </p>
           <div class="cta">
-            <a class="btn btn-primary" href="./demo/"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
+            <a
+              class="btn btn-primary"
+              href="https://github.com/chiehmin/miband-pulse/releases/latest"
+              target="_blank"
+              rel="noopener"
+              data-umami-event="download-apk-footer"
+            >
+              <span lang="zh">下載 Android APK</span><span lang="en">Download Android APK</span>
+            </a>
+            <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
             <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse#readme" target="_blank" rel="noopener"><span lang="zh">閱讀完整文件</span><span lang="en">Read the docs</span></a>
           </div>
         </div>
@@ -1185,7 +1323,9 @@
       <div class="wrap">
         <span>© 2026 <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
         <span>
+          <a href="https://github.com/chiehmin/miband-pulse/releases/latest" target="_blank" rel="noopener">Android APK</a> ·
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a> ·
+          <a href="https://www.paypal.com/ncp/payment/9DTDTDPS7HE38" target="_blank" rel="noopener" data-umami-event="donate-paypal">Buy Me a Coffee</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/blob/main/LICENSE" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>
         </span>
       </div>

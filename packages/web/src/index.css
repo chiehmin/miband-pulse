@@ -3,15 +3,43 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  --app-bar-bg: #f4f4f5;
   --chart-grid: rgba(24, 24, 27, 0.09);
   --chart-axis: #71717a;
   --gauge-track: rgba(24, 24, 27, 0.1);
 }
 
 .dark {
+  --app-bar-bg: #09090b;
   --chart-grid: rgba(255, 255, 255, 0.06);
   --chart-axis: #71717a;
   --gauge-track: rgba(255, 255, 255, 0.08);
+}
+
+/* iOS 26/27 Home Screen PWAs apply a system progressive scroll-edge blur across the top
+   ~40pt unless WebKit's top-center hit-test (y=4px) finds a fixed/sticky box taller than
+   10px and >=90% wide with an opaque computed background-color. Clipping to empty text
+   paints zero pixels while supplying the exact theme color to WebKit's color extension. */
+.ios-pwa-top-strip {
+  display: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    .ios-pwa-top-strip {
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: max(env(safe-area-inset-top, 0px), 12px);
+      z-index: 60;
+      pointer-events: none;
+      background-color: var(--app-bar-bg);
+      -webkit-background-clip: text;
+      background-clip: text;
+    }
+  }
 }
 
 @layer base {
@@ -47,6 +75,16 @@
 
 .safe-header-top {
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-header-spacer {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 3.25rem);
+}
+
+@media (min-width: 768px) {
+  .safe-header-spacer {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 3.5rem);
+  }
 }
 
 .safe-status-bar {
