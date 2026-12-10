@@ -317,8 +317,9 @@ npm start
 
 ## 隱私與安全設計
 
-- **零第三方中繼伺服器：** 容器只直接連線至小米官方伺服器（`account.xiaomi.com`、`sts-hlth.io.mi.com`、`*.hlth.io.mi.com`）。
-- **靜態加密儲存：** 小米登入後的 `serviceToken`、`ssecurity`、`passToken` 以 **AES-256-GCM** 加密存入 SQLite；你的小米登入密碼不會寫入硬碟。
+- **健康資料零中繼伺服器：** 你的小米憑證與所有健康／運動數據僅直接連線至小米官方伺服器（`account.xiaomi.com`、`sts-hlth.io.mi.com`、`*.hlth.io.mi.com`），絕不經由任何開發者後端。
+- **靜態加密儲存：** 小米登入後的 `serviceToken`、`ssecurity`、`passToken` 以 **AES-256-GCM** 加密存入 SQLite（獨立手機 App 則存於 **Android Keystore / iOS Keychain**）；你的小米登入密碼不會寫入硬碟。
+- **可關閉的匿名使用統計：** 為了統計各平台與版本活躍使用量，App 啟動時會向 [Umami](https://umami.is/) 傳送無 Cookie 的匿名版本／平台／語系訊號（絕不含任何小米帳號或健康數據），並自動檢查 GitHub Releases 新版；你可隨時於 **「設定」** 中一鍵關閉匿名統計。
 - **防暴力破解：** `/api/auth/login` 採用常數時間比對（`crypto.timingSafeEqual`）與單一 IP 速率限制（每 15 分鐘最多嘗試 10 次）。
 
 ---

@@ -298,6 +298,9 @@ export const copy = {
     updateCheckFailed: '暫時無法連線至 GitHub 檢查更新，請稍後再試。',
     releaseNotesLink: '查看更新日誌',
     autoUpdateHint: '啟動時每 12 小時自動檢查 GitHub Releases；有新版會在頂部提示下載覆蓋升級。',
+    analyticsToggleTitle: '匿名使用統計（Umami）',
+    analyticsToggleHint:
+      '僅於啟動時傳送平台、版本與語系（無 Cookie，絕不含小米帳號或任何健康數據），協助統計各版本使用量。',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -603,6 +606,9 @@ export const copy = {
     updateCheckFailed: 'Could not reach GitHub right now. Please try again later.',
     releaseNotesLink: 'Release Notes',
     autoUpdateHint: 'Automatically checks GitHub Releases every 12 hours on launch and alerts you when an update is ready.',
+    analyticsToggleTitle: 'Anonymous Usage Analytics (Umami)',
+    analyticsToggleHint:
+      'Sends platform, app version, and language on launch (cookieless; never includes Mi account or health data).',
   },
 } as const;
 
