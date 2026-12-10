@@ -17,7 +17,8 @@
     "build": "npm run build -w @miband-pulse/web && npm run build -w @miband-pulse/server",
     "start": "npm run start -w @miband-pulse/server",
     "typecheck": "npm run typecheck -w @miband-pulse/server && npm run typecheck -w @miband-pulse/web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:pages": "npm run build:demo -w @miband-pulse/web && node scripts/build-site.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

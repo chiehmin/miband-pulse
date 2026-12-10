@@ -1,4 +1,4 @@
-name: Deploy Demo to GitHub Pages
+name: Deploy Site & Demo to GitHub Pages
 
 on:
   push:
@@ -24,15 +24,12 @@ jobs:
           node-version: "24"
           cache: "npm"
       - run: npm ci
-      - run: npm run build:demo -w @miband-pulse/web
-      - name: Prepare Pages SPA fallback
-        run: |
-          cp packages/web/dist/index.html packages/web/dist/404.html
-          touch packages/web/dist/.nojekyll
+      - name: Build landing page + demo
+        run: npm run build:pages
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: packages/web/dist
+          path: _site
 
   deploy:
     needs: build

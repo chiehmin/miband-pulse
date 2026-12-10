@@ -8,9 +8,10 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-🚀 **[線上即時預覽 Demo（免登入、內建範例資料）→ cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)**
+🌐 **[專案介紹首頁 → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[線上即時預覽 Demo（免登入、內建範例資料）→ cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-cmwang.dev%2Fmiband--pulse-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/)
+[![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
 [![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
 [![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#方式一使用-docker--docker-compose推薦)
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B%20%2F%2024%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](#方式二本機直接以-nodejs-執行免-docker)
