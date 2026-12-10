@@ -104,17 +104,20 @@ export function calculateDailyStrain(
     else if (pctMax >= 0.5) zones.zone1 += dtMin;
 
     const hrr = Math.max(0, Math.min(1.05, (s.bpm - restingHr) / hrrSpan));
-    if (hrr > 0.25) {
+    if (hrr >= 0.42) {
       totalTrimp += dtMin * hrr * 0.64 * Math.exp(k * hrr);
+    } else if (hrr > 0.25) {
+      // Gentle daily-movement credit (walking / stairs) kept well below structured cardio
+      totalTrimp += dtMin * 0.15 * hrr * 0.64 * Math.exp(k * hrr);
     }
   }
 
   // Logarithmic compression calibrated to physiological daily TRIMP ranges:
-  // TRIMP ~ 20 -> ~25% (5.2), ~60 -> ~49% (10.3), ~120 -> ~69% (14.5), ~250 -> ~91% (19.1)
+  // Quiet office day (~5-10 TRIMP) -> 10-18% (2-4), 45-60m run (~60-120 TRIMP) -> 56-75% (12-16)
   const strainPct =
     totalTrimp <= 0
       ? 0
-      : Math.min(100, Math.round((Math.log(1 + totalTrimp / 18) / Math.log(1 + 320 / 18)) * 100));
+      : Math.min(100, Math.round((Math.log(1 + totalTrimp / 14) / Math.log(1 + 240 / 14)) * 100));
   const strainWhoop = Math.round((strainPct / 100) * 21 * 10) / 10;
 
   return {

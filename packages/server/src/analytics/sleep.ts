@@ -69,21 +69,29 @@ export function calculateSleepAnalysis(
       : 0;
 
   const restorativeMin = deepMin + remMin;
-  const restorativePct = durationMin > 0 ? Math.round((restorativeMin / durationMin) * 100) : 0;
+  const stagedMin = deepMin + lightMin + remMin;
+  const restorativePct =
+    stagedMin > 0
+      ? Math.round((restorativeMin / stagedMin) * 100)
+      : durationMin > 0
+        ? Math.round((restorativeMin / durationMin) * 100)
+        : 0;
 
-  // Component 1 (60%): Duration achieved vs Sleep Need
+  // Component 1 (65%): Duration achieved vs Sleep Need (concave exponent penalizes sleep deficit)
   const durationRatio = Math.min(1, durationMin / Math.max(180, sleepNeedMin));
-  const durationScore = durationRatio * 100;
+  const durationScore = Math.pow(durationRatio, 1.35) * 100;
 
-  // Component 2 (20%): Sleep efficiency (85%+ = 100, <60% = 0)
-  const efficiencyScore = Math.max(0, Math.min(100, ((weightedEff - 60) / 30) * 100));
-
-  // Component 3 (20%): Restorative Deep+REM ratio (ideal >= 40% of total sleep)
+  // Component 2 (20%): Restorative Deep (~18% of need) + REM (~22% of need) actual minutes
   const hasStages = restorativeMin > 0;
-  const stageScore = hasStages ? Math.min(100, (restorativePct / 40) * 100) : durationScore;
+  const deepScore = Math.min(100, (deepMin / Math.max(1, sleepNeedMin * 0.18)) * 100);
+  const remScore = Math.min(100, (remMin / Math.max(1, sleepNeedMin * 0.22)) * 100);
+  const stageScore = hasStages ? deepScore * 0.5 + remScore * 0.5 : durationScore;
+
+  // Component 3 (15%): Sleep efficiency (75% -> 0, 98%+ -> 100)
+  const efficiencyScore = Math.max(0, Math.min(100, ((weightedEff - 75) / 23) * 100));
 
   const score = Math.round(
-    Math.max(0, Math.min(100, durationScore * 0.6 + efficiencyScore * 0.2 + stageScore * 0.2)),
+    Math.max(0, Math.min(100, durationScore * 0.65 + stageScore * 0.2 + efficiencyScore * 0.15)),
   );
 
   return {

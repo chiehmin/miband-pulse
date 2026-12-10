@@ -116,10 +116,10 @@ Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister,
 \%\text{HRR} = \text{clamp}\left(\frac{\text{HR} - \text{RHR}}{\text{HR}_{\max} - \text{RHR}},\ 0,\ 1.05\right)
 ```
 
-**2. Exponential Integration Above Resting Threshold** — For every interval $`\Delta t_{\min}`$ where $`\%\text{HRR} > 0.25`$, with $`k = 1.92`$ (male), $`k = 1.67`$ (female), or $`k = 1.80`$ (neutral):
+**2. Two-Tier Integration Above Resting Threshold** — Full exponential weight applies once $`\%\text{HRR} \ge 0.42`$ (structured brisk walk / run / training), with a gentle `0.15×` daily-movement credit across $`0.25 < \%\text{HRR} < 0.42`$ so sedentary desk heart-rate fluctuations don't inflate workout Strain, using $`k = 1.92`$ (male), $`k = 1.67`$ (female), or $`k = 1.80`$ (neutral):
 
 ```math
-\Delta \text{TRIMP} = \Delta t_{\min} \cdot \%\text{HRR} \cdot 0.64 \cdot e^{k \cdot \%\text{HRR}}
+\Delta \text{TRIMP} = w \cdot \Delta t_{\min} \cdot \%\text{HRR} \cdot 0.64 \cdot e^{k \cdot \%\text{HRR}} \qquad \bigl(w = 1 \text{ for } \%\text{HRR} \ge 0.42,\ w = 0.15 \text{ for } 0.25 < \%\text{HRR} < 0.42\bigr)
 ```
 
 - **Off-wrist protection:** Sensor gaps longer than `15 minutes` are never interpolated (capped to a 1-minute slice) so taking your band off never inflates Strain.
@@ -127,15 +127,15 @@ Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister,
 **3. Logarithmic Strain Scaling** — Just like WHOOP/Bevel, Strain becomes progressively harder to push higher as cumulative fatigue builds:
 
 ```math
-\text{Strain}_{\%} = \min\left(100,\ \text{round}\left(\frac{\ln(1 + \text{TRIMP}/18)}{\ln(1 + 320/18)} \times 100\right)\right), \qquad \text{Strain}_{21} = \frac{\text{Strain}_{\%}}{100} \times 21
+\text{Strain}_{\%} = \min\left(100,\ \text{round}\left(\frac{\ln(1 + \text{TRIMP}/14)}{\ln(1 + 240/14)} \times 100\right)\right), \qquad \text{Strain}_{21} = \frac{\text{Strain}_{\%}}{100} \times 21
 ```
 
 | Daily TRIMP | Strain (`0–100%`) | WHOOP Scale (`0–21`) | Typical Day |
 |---:|---:|---:|---|
-| `10` | `~15%` | `~3.2` | Rest / office day |
-| `40` | `~40%` | `~8.4` | Brisk walk or light mobility |
-| `100` | `~63%` | `~13.2` | 45–60 min tempo run or gym session |
-| `200+` | `~84%+` | `~17.6+` | Long endurance ride or race effort |
+| `5–10` | `10–19%` | `2.1–4.0` | Rest / office day |
+| `35` | `~43%` | `~9.0` | Brisk walk or light 30 min cardio |
+| `60–100` | `58–73%` | `12.2–15.3` | 35–60 min run or structured workout |
+| `160+` | `~87%+` | `~18.3+` | Long endurance ride or race effort |
 
 Heart rate samples are also grouped into **5 training zones** (`Z1: 50–60%`, `Z2: 60–70%`, `Z3: 70–80%`, `Z4: 80–90%`, `Z5: 90%+` of $`\text{HR}_{\max}`$).
 
@@ -152,9 +152,9 @@ Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep press
 ```
 
 **Sleep Score (`0–100%`):**
-- `60%` **Duration vs. Sleep Need**
-- `20%` **Sleep Efficiency** (from Mi Band `sleep_efficiency`, scaled across `60%–90%+`)
-- `20%` **Restorative Sleep Ratio** (Deep + REM share, ideal `≥ 40%` of total sleep)
+- `65%` **Duration vs. Sleep Need** — concave curve $`(\text{duration}/\text{need})^{1.35}`$ so short nights are penalized realistically
+- `20%` **Restorative Sleep Minutes** — actual Deep (~18% of need) and REM (~22% of need) duration vs. personal target
+- `15%` **Sleep Efficiency** (from Mi Band `sleep_efficiency`, scaled tightly across `75%–98%`)
 
 > **Disclaimer:** MiBand Pulse is an open-source wellness and training insight tool, **not a medical device**. Wrist-based optical PPG sensors are reliable during overnight rest and steady aerobic exercise, while high-motion intervals and wrist-inferred sleep stages have inherent wearable tolerances.
 

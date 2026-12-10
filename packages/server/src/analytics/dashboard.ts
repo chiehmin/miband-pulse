@@ -97,9 +97,12 @@ function resolveRestingHr(
 ): number | null {
   const explicit = explicitRhrMap.get(date);
   if (explicit != null) return explicit;
-  const sleepAvgHr = sessions.find((s) => s.avgHr != null)?.avgHr;
-  if (sleepAvgHr != null) return sleepAvgHr;
-  if (hrSamples.length >= 20) {
+  // Only fall back to sleep average HR from an actual overnight sleep (>= 3h), never short naps
+  const overnightAvgHr = sessions.find((s) => s.durationMin >= 180 && s.avgHr != null)?.avgHr;
+  if (overnightAvgHr != null) return overnightAvgHr;
+  // Require ~6h+ of HR samples before inferring 10th-percentile resting HR so partial awake days
+  // (e.g. just after midnight before sleeping) don't fabricate an elevated RHR.
+  if (hrSamples.length >= 360) {
     const sortedBpms = hrSamples.map((s) => s.bpm).sort((a, b) => a - b);
     const p10 = sortedBpms[Math.floor(sortedBpms.length * 0.1)];
     return p10 ?? null;
@@ -177,7 +180,7 @@ export function buildDailyOverview(
   });
   const ySleep = calculateSleepAnalysis(ySessions, profile.baseSleepNeedMin);
 
-  // Today metrics
+  // Today metrics (only carry over sleep debt if yesterday had an actual overnight sleep >= 3h)
   const todaySessions = sleepByDate.get(effectiveDate) ?? [];
   const todayHr = hrByDate.get(effectiveDate) ?? [];
   const todayHrv = extractHrvForDay(todaySessions);
@@ -185,7 +188,7 @@ export function buildDailyOverview(
   const todaySleep = calculateSleepAnalysis(
     todaySessions,
     profile.baseSleepNeedMin,
-    ySleep.durationMin > 0 ? ySleep.debtMin : 0,
+    ySleep.durationMin >= 180 ? ySleep.debtMin : 0,
     yStrain.strainPct,
   );
 
@@ -212,6 +215,7 @@ export function buildDailyOverview(
   });
 
   // 28-day acute/chronic Training Load Balance & Recovery-guided Target Strain
+  const todayInTz = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
   const loadDates = buildDateList(effectiveDate, 28);
   const loadEntries: DailyLoadEntry[] = loadDates.map((d) => {
     if (d === effectiveDate) {
@@ -219,8 +223,13 @@ export function buildDailyOverview(
         date: d,
         rawTrimp: todayStrain.rawTrimp,
         strainPct: todayStrain.strainPct,
-        aerobicMin: todayStrain.zones.zone2 + todayStrain.zones.zone3,
+        aerobicMin:
+          todayStrain.zones.zone2 +
+          todayStrain.zones.zone3 +
+          todayStrain.zones.zone4 +
+          todayStrain.zones.zone5,
         hasHrData: todayHr.length > 0,
+        isPartialDay: d === todayInTz && todayHr.length < 960,
       };
     }
     const dayHr = hrByDate.get(d) ?? [];
@@ -238,8 +247,13 @@ export function buildDailyOverview(
       date: d,
       rawTrimp: dayStrain.rawTrimp,
       strainPct: dayStrain.strainPct,
-      aerobicMin: dayStrain.zones.zone2 + dayStrain.zones.zone3,
+      aerobicMin:
+        dayStrain.zones.zone2 +
+        dayStrain.zones.zone3 +
+        dayStrain.zones.zone4 +
+        dayStrain.zones.zone5,
       hasHrData: true,
+      isPartialDay: d === todayInTz && dayHr.length < 960,
     };
   });
   const trainingLoad = calculateTrainingLoad(loadEntries);
@@ -277,13 +291,16 @@ export function buildTrends(
   days: number,
   endDate: string,
   userId = DEFAULT_USER_ID,
+  timeZone = 'Asia/Taipei',
 ): TrendsResponse {
   const clampedDays = Math.min(90, Math.max(7, Math.round(days)));
   const profile = db.getUserProfile(userId);
   const dates = buildDateList(endDate, clampedDays);
   const fetchStart = shiftDate(dates[0], -30);
   const loadStart = shiftDate(endDate, -27);
-  const hrFetchStart = loadStart < dates[0] ? loadStart : dates[0];
+  const prevStart = shiftDate(dates[0], -1);
+  const hrFetchStart = loadStart < prevStart ? loadStart : prevStart;
+  const todayInTz = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
 
   const sleepRows = db.getSleepSessionsByDateRange(fetchStart, endDate, userId);
   const rhrMap = db.getRestingHrRange(fetchStart, endDate, userId);
@@ -311,6 +328,19 @@ export function buildTrends(
     if (rhr != null) dailyRhr.set(d, rhr);
   }
 
+  // Track previous day's strain & sleep debt so Trends matches Today's dynamic Sleep Need
+  const prev0 = shiftDate(dates[0], -1);
+  const prev0Sess = sleepByDate.get(prev0) ?? [];
+  const prev0Hr = hrByDate.get(prev0) ?? [];
+  const prev0Rhr = dailyRhr.get(prev0) ?? resolveRestingHr(prev0, rhrMap, prev0Sess, prev0Hr);
+  let prevSleep = calculateSleepAnalysis(prev0Sess, profile.baseSleepNeedMin);
+  let prevStrain = calculateDailyStrain(prev0Hr, {
+    age: profile.age,
+    sex: profile.sex,
+    customMaxHr: profile.customMaxHr,
+    restingHr: prev0Rhr,
+  });
+
   const points: TrendPoint[] = dates.map((d) => {
     const baselineStart = shiftDate(d, -45);
     const baseHrv: number[] = [];
@@ -326,7 +356,12 @@ export function buildTrends(
     const hr = hrByDate.get(d) ?? [];
     const hrvMs = dailyHrv.get(d) ?? null;
     const restingHrBpm = dailyRhr.get(d) ?? null;
-    const sleep = calculateSleepAnalysis(sess, profile.baseSleepNeedMin);
+    const sleep = calculateSleepAnalysis(
+      sess,
+      profile.baseSleepNeedMin,
+      prevSleep.durationMin >= 180 ? prevSleep.debtMin : 0,
+      prevStrain.strainPct,
+    );
     const strain = calculateDailyStrain(hr, {
       age: profile.age,
       sex: profile.sex,
@@ -341,6 +376,9 @@ export function buildTrends(
       baselineRhrValues: baseRhr,
     });
 
+    prevSleep = sleep;
+    prevStrain = strain;
+
     return {
       date: d,
       recoveryScore: recovery.score,
@@ -348,7 +386,8 @@ export function buildTrends(
       strainPct: strain.strainPct,
       strainWhoop: strain.strainWhoop,
       rawTrimp: strain.rawTrimp,
-      aerobicMin: strain.zones.zone2 + strain.zones.zone3,
+      aerobicMin:
+        strain.zones.zone2 + strain.zones.zone3 + strain.zones.zone4 + strain.zones.zone5,
       sleepScore: sleep.score,
       sleepDurationMin: sleep.durationMin,
       hrvMs,
@@ -369,6 +408,7 @@ export function buildTrends(
         strainPct: existing.strainPct,
         aerobicMin: existing.aerobicMin,
         hasHrData: hr.length > 0,
+        isPartialDay: d === todayInTz && hr.length < 960,
       };
     }
     if (hr.length === 0) {
@@ -385,8 +425,9 @@ export function buildTrends(
       date: d,
       rawTrimp: s.rawTrimp,
       strainPct: s.strainPct,
-      aerobicMin: s.zones.zone2 + s.zones.zone3,
+      aerobicMin: s.zones.zone2 + s.zones.zone3 + s.zones.zone4 + s.zones.zone5,
       hasHrData: true,
+      isPartialDay: d === todayInTz && hr.length < 960,
     };
   });
   const trainingLoad = calculateTrainingLoad(loadEntries);

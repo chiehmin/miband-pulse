@@ -592,7 +592,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     const userId = c.get('userId');
     const days = Number(c.req.query('days') ?? 30) || 30;
     const today = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
-    return c.json(buildTrends(db, days, today, userId));
+    return c.json(buildTrends(db, days, today, userId, config.timeZone));
   });
 
   // --- Optional iOS Shortcuts HRV Export Endpoint (scoped per user) ---

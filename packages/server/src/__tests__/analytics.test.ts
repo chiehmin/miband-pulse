@@ -210,4 +210,66 @@ describe('Physiology Analytics Engine', () => {
     });
     expect(guidance.adviceCode).toBe('awaiting_sleep');
   });
+
+  it('prevents sedentary desk HR noise from inflating daily strain and calibrates short vs full sleep', () => {
+    const base = 1765200000;
+    // 300 minutes of light office/desk HR ~88 bpm (age 30 -> HRmax 187, RHR 50 -> %HRR ~0.28)
+    const deskSamples = Array.from({ length: 300 }, (_, i) => ({
+      timestamp: base + i * 60,
+      bpm: 88,
+    }));
+    const deskStrain = calculateDailyStrain(deskSamples, {
+      age: 30,
+      sex: 'male',
+      restingHr: 50,
+    });
+    expect(deskStrain.strainPct).toBeLessThan(25);
+
+    // 6h 10m short sleep (370m vs 450m need) should score realistically (~75-82%), NOT ~88%+
+    const shortSleep = calculateSleepAnalysis(
+      [
+        {
+          startTime: 1000,
+          endTime: 1000 + 370 * 60,
+          date: '2026-12-10',
+          durationMin: 370,
+          deepMin: 62,
+          lightMin: 223,
+          remMin: 85,
+          awakeMin: 0,
+          efficiency: 95,
+          stages: [],
+          avgHrvMs: 36,
+          minHrvMs: 28,
+          maxHrvMs: 48,
+          hrvAnalysisTimeSec: null,
+          avgHr: 58,
+        },
+      ],
+      450,
+    );
+    expect(shortSleep.score).toBeGreaterThanOrEqual(70);
+    expect(shortSleep.score).toBeLessThanOrEqual(82);
+
+    // Partial today does not drag down 7-day acute load before the user works out
+    const withPartialToday: DailyLoadEntry[] = [
+      ...Array.from({ length: 8 }, (_, i) => ({
+        date: `2026-12-0${i + 1}`,
+        rawTrimp: 50,
+        strainPct: 50,
+        aerobicMin: 30,
+        hasHrData: true,
+      })),
+      {
+        date: '2026-12-09',
+        rawTrimp: 3,
+        strainPct: 7,
+        aerobicMin: 5,
+        hasHrData: true,
+        isPartialDay: true,
+      },
+    ];
+    const loadRes = calculateTrainingLoad(withPartialToday);
+    expect(loadRes.acuteTrimp7d).toBe(50);
+  });
 });

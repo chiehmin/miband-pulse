@@ -13,6 +13,7 @@ export interface DailyLoadEntry {
   strainPct: number;
   aerobicMin: number;
   hasHrData: boolean;
+  isPartialDay?: boolean;
 }
 
 export interface TrainingLoadSummary {
@@ -83,11 +84,22 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
   const activeSpanDays = activeSlice.length;
   const acuteSlice = activeSlice.slice(-Math.min(7, activeSpanDays));
 
+  const lastIsPartial = activeSlice[activeSlice.length - 1]?.isPartialDay === true && activeSpanDays > 7;
   const acuteSum = acuteSlice.reduce((sum, e) => sum + e.rawTrimp, 0);
   const chronicSum = activeSlice.reduce((sum, e) => sum + e.rawTrimp, 0);
 
-  const acuteTrimp7d = round1(acuteSum / acuteSlice.length);
-  const chronicTrimp28d = round1(chronicSum / activeSpanDays);
+  let acuteTrimp7d = round1(acuteSum / acuteSlice.length);
+  let chronicTrimp28d = round1(chronicSum / activeSpanDays);
+  if (lastIsPartial) {
+    const completedSlice = activeSlice.slice(0, -1);
+    const completedAcute = completedSlice.slice(-7);
+    const completedAcuteAvg =
+      completedAcute.reduce((sum, e) => sum + e.rawTrimp, 0) / completedAcute.length;
+    const completedChronicAvg =
+      completedSlice.reduce((sum, e) => sum + e.rawTrimp, 0) / completedSlice.length;
+    acuteTrimp7d = round1(Math.max(completedAcuteAvg, acuteSum / acuteSlice.length));
+    chronicTrimp28d = round1(Math.max(completedChronicAvg, chronicSum / activeSpanDays));
+  }
   const weeklyTrimpTotal = round1(acuteSum);
   const weeklyAerobicMin = Math.round(acuteSlice.reduce((sum, e) => sum + e.aerobicMin, 0));
 
