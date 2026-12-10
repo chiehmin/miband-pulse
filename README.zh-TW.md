@@ -4,13 +4,14 @@
 
 # MiBand Pulse
 
-**補足小米手環原廠 App 的進階分析缺口——支援「獨立手機 App（Android APK / iOS，零伺服器免自架）」與「自架伺服器（Docker / Node.js + PWA）」雙模式，公開透明計算恢復度、運動負荷、睡眠與體能年齡，免訂閱、資料完全自主。**
+**補足小米手環原廠 App 的進階分析缺口——支援「獨立手機 App（Android APK / iOS IPA，零伺服器免自架）」與「自架伺服器（Docker / Node.js + PWA）」雙模式，公開透明計算恢復度、運動負荷、睡眠與體能年齡，免訂閱、資料完全自主。**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-📱 **[下載最新 Android APK（免自架）](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🌐 **[專案介紹首頁 → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[線上試玩 Demo → cmwang.dev/miband-pulse/demo](https://cmwang.dev/miband-pulse/demo/)**
+📱 **[下載最新 Android APK / iOS IPA（免自架）](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🍎 **[iOS Sideload 安裝指南](docs/ios-sideload.md#繁體中文指南)** · 🌐 **[專案官網 → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[線上試玩 → /demo](https://cmwang.dev/miband-pulse/demo/)**
 
 [![下載 Android APK](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=android&logoColor=white&label=Android%20APK&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
+[![下載 iOS IPA](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=apple&logoColor=white&label=iOS%20IPA%20%28Sideload%29&color=18181b)](docs/ios-sideload.md#繁體中文指南)
 [![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-06b6d4?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
 [![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
@@ -54,7 +55,7 @@
 
 | 模式 | 最適合對象 | 資料存放位置 | 特色亮點 |
 |---|---|---|---|
-| 📱 **[獨立手機 App（零伺服器）](#方式一獨立手機-appandroid--ios--零伺服器免自架)** | 沒有 NAS／主機的 Android 與 iOS 個人使用者 | 手機本機 **SQLite** + **Android Keystore / iOS Keychain** | [直接下載簽章 Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)、下拉更新同步、今日頁左右滑切日期、內建自動檢查新版更新 |
+| 📱 **[獨立手機 App（零伺服器）](#方式一獨立手機-appandroid--ios--零伺服器免自架)** | 沒有 NAS／主機的 Android 與 iOS 個人使用者 | 手機本機 **SQLite** + **Android Keystore / iOS Keychain** | [簽章 Android APK 與未簽章 iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest)（[iOS 側載指南](docs/ios-sideload.md#繁體中文指南)）、下拉更新同步、今日頁左右滑切日期、內建自動檢查新版更新 |
 | 🐳 **[自架伺服器（Docker / Node.js）](#方式二自架伺服器使用-docker--docker-compose)** | NAS／樹莓派／家用主機、**iPhone PWA** 與 **全家人共用** | 自架主機 **SQLite**（`AES-256-GCM` 憑證加密） | 24 小時背景自動同步、家庭多帳號獨立隔離、選配密碼鎖、iOS 捷徑寫入 Apple Health HRV |
 
 ---
@@ -167,7 +168,7 @@ flowchart LR
     MiApp -->|上傳| MiCloud["小米健康雲端\n(*.hlth.io.mi.com)"]
 
     subgraph Mobile["模式一：獨立手機 App（零伺服器）"]
-        CapApp["Android APK / iOS App\n@miband-pulse/core + 本機 SQLite\nKeystore / Keychain 憑證加密"]
+        CapApp["Android APK / iOS IPA\n@miband-pulse/core + 本機 SQLite\nKeystore / Keychain 憑證加密"]
     end
 
     subgraph Server["模式二：自架伺服器（Docker / Node.js）"]
@@ -200,16 +201,19 @@ flowchart LR
     npm run cap:sync:android -w @miband-pulse/mobile
     cd packages/mobile/android && ./gradlew assembleRelease
     ```
-- **iOS（Xcode / TestFlight）：** 在 macOS（需安裝 Xcode 與 CocoaPods）同步並開啟生成的 Xcode Workspace：
-  ```bash
-  npm install
-  npm run build:mobile
-  npm run cap:sync:ios -w @miband-pulse/mobile
-  open packages/mobile/ios/App/App.xcworkspace
-  ```
-  於 Xcode 的 **Signing & Capabilities** 選擇你的 Apple Developer Team，即可安裝至實機或打包上傳 TestFlight。
-  > **iOS 說明：** 免費 Apple ID 側載每 7 天需重新簽署；長期而言在 iPhone 上搭配「方式二：自架伺服器 + Safari PWA」仍是最省心的方案。
-- **手機操作體驗：** 支援下拉更新同步、今日頁左右滑動切換日期、固定頂部列、前景／背景自動同步，以及自動檢查 GitHub Releases 新版更新。
+- **iOS（`.ipa`）— 預先編譯的未簽章 IPA（支援 Sideload 側載）：**
+  - 👉 **[前往 GitHub Releases 下載最新未簽章 iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest)**（`miband-pulse-x.y.z-ios-unsigned.ipa`）
+  - 📖 **[完整 iOS Sideload 安裝指南（SideStore / AltStore / Sideloadly / LiveContainer / TrollStore）](docs/ios-sideload.md#繁體中文指南)**
+  - 不使用任何付費 Apple Developer 專屬權限，直接以免費 Apple ID 透過 **SideStore**（推薦，可在手機上透過 Wi-Fi 自動續簽免接電腦）、**AltStore** 或 **Sideloadly** 重新簽章即可安裝；未來新版以同一工具與同一個 Apple ID 覆蓋安裝不會遺失本機資料與登入狀態。
+  - 或於 macOS（需安裝 Xcode 與 CocoaPods）從原始碼編譯／上架 TestFlight：
+    ```bash
+    npm install
+    npm run build:mobile
+    npm run cap:sync:ios -w @miband-pulse/mobile
+    open packages/mobile/ios/App/App.xcworkspace
+    ```
+  > **iOS 說明：** 免費 Apple ID 側載每 7 天需續簽一次（使用 SideStore 可在手機上 Wi-Fi 自動續簽）；若想在 iPhone 上完全免續簽，「方式二：自架伺服器 + Safari PWA」仍是零維護的最佳選擇。
+- **手機操作體驗：** 支援下拉更新同步、今日頁左右滑動切換日期、固定頂部列、前景／背景自動同步，以及自動檢查 GitHub Releases 新版更新（Android 直接下載 APK、iOS 直接下載 IPA）。
 
 ---
 

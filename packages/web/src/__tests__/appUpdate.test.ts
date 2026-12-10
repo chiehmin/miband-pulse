@@ -4,6 +4,7 @@ import {
   compareSemver,
   formatApkSize,
   parseGitHubRelease,
+  resolveUpdateAssetSizeBytes,
   resolveUpdateDownloadUrl,
 } from '../lib/appUpdate';
 
@@ -19,12 +20,45 @@ describe('appUpdate semver & GitHub Release parsing', () => {
     expect(compareSemver('0.1.2-dev.10', '0.1.2-dev.2')).toBeGreaterThan(0);
   });
 
-  it('extracts APK download metadata from trusted GitHub release payload', () => {
+  it('extracts APK and iOS IPA download metadata from trusted GitHub release payload', () => {
+    const info = parseGitHubRelease({
+      tag_name: 'v0.1.3',
+      html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.3',
+      published_at: '2026-12-10T12:00:00Z',
+      body: 'Unsigned iOS IPA & Android APK',
+      assets: [
+        {
+          name: 'miband-pulse-0.1.3-android.apk',
+          size: 26_100_000,
+          browser_download_url:
+            'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-android.apk',
+        },
+        {
+          name: 'miband-pulse-0.1.3-ios-unsigned.ipa',
+          size: 14_680_064,
+          browser_download_url:
+            'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-ios-unsigned.ipa',
+        },
+      ],
+    });
+
+    expect(info).not.toBeNull();
+    expect(info?.version).toBe('0.1.3');
+    expect(info?.apkName).toBe('miband-pulse-0.1.3-android.apk');
+    expect(info?.ipaName).toBe('miband-pulse-0.1.3-ios-unsigned.ipa');
+    expect(formatApkSize(resolveUpdateAssetSizeBytes(info!, 'android'))).toBe('24.9 MB');
+    expect(formatApkSize(resolveUpdateAssetSizeBytes(info!, 'ios'))).toBe('14.0 MB');
+    expect(resolveUpdateDownloadUrl(info!, 'android')).toContain('miband-pulse-0.1.3-android.apk');
+    expect(resolveUpdateDownloadUrl(info!, 'ios')).toContain(
+      'miband-pulse-0.1.3-ios-unsigned.ipa',
+    );
+    expect(resolveUpdateDownloadUrl(info!, null)).toBe(info?.releaseUrl);
+  });
+
+  it('falls back to releaseUrl on iOS when release has no IPA asset', () => {
     const info = parseGitHubRelease({
       tag_name: 'v0.1.2',
       html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.2',
-      published_at: '2026-12-10T12:00:00Z',
-      body: 'Swipe date & PayPal support',
       assets: [
         {
           name: 'miband-pulse-0.1.2-android.apk',
@@ -36,12 +70,8 @@ describe('appUpdate semver & GitHub Release parsing', () => {
     });
 
     expect(info).not.toBeNull();
-    expect(info?.version).toBe('0.1.2');
-    expect(info?.apkName).toBe('miband-pulse-0.1.2-android.apk');
-    expect(formatApkSize(info?.apkSizeBytes ?? null)).toBe('24.9 MB');
-    expect(resolveUpdateDownloadUrl(info!, 'android')).toContain('miband-pulse-0.1.2-android.apk');
+    expect(info?.ipaUrl).toBeNull();
     expect(resolveUpdateDownloadUrl(info!, 'ios')).toBe(info?.releaseUrl);
-    expect(resolveUpdateDownloadUrl(info!, null)).toBe(info?.releaseUrl);
   });
 
   it('ignores untrusted external asset download URLs', () => {
@@ -54,11 +84,17 @@ describe('appUpdate semver & GitHub Release parsing', () => {
           size: 12345,
           browser_download_url: 'https://evil.example.com/malware.apk',
         },
+        {
+          name: 'malware.ipa',
+          size: 12345,
+          browser_download_url: 'https://evil.example.com/malware.ipa',
+        },
       ],
     });
 
     expect(info).not.toBeNull();
     expect(info?.apkUrl).toBeNull();
+    expect(info?.ipaUrl).toBeNull();
     expect(info?.releaseUrl).toBe('https://github.com/chiehmin/miband-pulse/releases/tag/v0.2.0');
   });
 
