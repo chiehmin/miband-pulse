@@ -22,6 +22,7 @@ const WORKSPACE_PKGS = [
 
 const LOCKFILE = 'package-lock.json';
 const IOS_PBXPROJ = 'packages/mobile/ios/App/App.xcodeproj/project.pbxproj';
+const ANDROID_GRADLE = 'packages/mobile/android/app/build.gradle';
 
 const SEMVER_RE = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
@@ -37,9 +38,17 @@ function parseArgs(argv) {
       check = true;
     } else if (arg === '--ios-only') {
       iosOnly = true;
-    } else if (arg === '--build-number' && argv[i + 1]) {
-      buildNumber = argv[++i];
-    } else if (!arg.startsWith('-')) {
+    } else if (arg === '--build-number') {
+      const next = argv[++i];
+      if (!next || !/^\d+$/.test(next)) {
+        console.error(`Invalid or missing value for --build-number: "${next ?? ''}"`);
+        process.exit(1);
+      }
+      buildNumber = next;
+    } else if (arg.startsWith('-')) {
+      console.error(`Unknown option: "${arg}"`);
+      process.exit(1);
+    } else {
       explicitVersion = arg;
     }
   }
@@ -125,6 +134,30 @@ if (!iosOnly) {
     writeJson(LOCKFILE, lock);
     updated.push(LOCKFILE);
   }
+
+  // Keep Android Gradle fallback version in sync with root package.json
+  const gradleAbs = join(root, ANDROID_GRADLE);
+  const gradleOriginal = readFileSync(gradleAbs, 'utf8');
+  const gradleMatches = [...gradleOriginal.matchAll(/def fallbackPackageVersion = "([^"]+)"/g)];
+  if (gradleMatches.length > 0) {
+    for (const m of gradleMatches) {
+      if (m[1] !== targetVersion) {
+        if (check) {
+          drifts.push(`${ANDROID_GRADLE}: fallbackPackageVersion ${m[1]} !== ${targetVersion}`);
+        }
+      }
+    }
+    if (!check) {
+      const gradleNext = gradleOriginal.replace(
+        /def fallbackPackageVersion = "[^"]+"/g,
+        `def fallbackPackageVersion = "${targetVersion}"`,
+      );
+      if (gradleNext !== gradleOriginal) {
+        writeFileSync(gradleAbs, gradleNext, 'utf8');
+        updated.push(ANDROID_GRADLE);
+      }
+    }
+  }
 }
 
 // Sync iOS MARKETING_VERSION (and optional CURRENT_PROJECT_VERSION) in project.pbxproj
@@ -132,7 +165,7 @@ const pbxAbs = join(root, IOS_PBXPROJ);
 const pbxOriginal = readFileSync(pbxAbs, 'utf8');
 let pbxNext = pbxOriginal;
 
-const marketingMatches = [...pbxOriginal.matchAll(/MARKETING_VERSION = ([^;]+);/g)];
+const marketingMatches = [...pbxOriginal.matchAll(/MARKETING_VERSION = "?([^";]+)"?;/g)];
 if (marketingMatches.length === 0) {
   console.error(`No MARKETING_VERSION entries found in ${IOS_PBXPROJ}`);
   process.exit(1);
@@ -146,12 +179,12 @@ for (const m of marketingMatches) {
 }
 if (!check) {
   pbxNext = pbxNext.replace(
-    /MARKETING_VERSION = [^;]+;/g,
+    /MARKETING_VERSION = "?[^";]+"?;/g,
     `MARKETING_VERSION = ${iosMarketingVersion};`,
   );
   if (buildNumber && /^\d+$/.test(buildNumber)) {
     pbxNext = pbxNext.replace(
-      /CURRENT_PROJECT_VERSION = [^;]+;/g,
+      /CURRENT_PROJECT_VERSION = "?[^";]+"?;/g,
       `CURRENT_PROJECT_VERSION = ${buildNumber};`,
     );
   }

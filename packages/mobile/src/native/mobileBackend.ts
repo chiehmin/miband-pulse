@@ -75,8 +75,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
     getSyncState: () => syncManager.getSyncState(),
     getAppVersion,
     clearLocalData: async () => {
-      syncManager.cancelPending();
-      await store.clearHealthMetrics();
+      await syncManager.clearLocalData();
     },
 
     async ping() {
@@ -122,7 +121,17 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
           throw new Error('Invalid date format. Expected YYYY-MM-DD.');
         }
-        return (await buildDailyOverviewAsync(store, date, timeZone)) as T;
+        const [overview, creds, syncStatus] = await Promise.all([
+          buildDailyOverviewAsync(store, date, timeZone),
+          credentials.loadCredentials(),
+          store.getSyncStatus(),
+        ]);
+        return {
+          ...overview,
+          miConnected: creds !== null,
+          syncStatus,
+          syncing: syncManager.isInitialSyncing(),
+        } as T;
       }
 
       if (method === 'GET' && path === '/api/dashboard/trends') {
@@ -156,9 +165,10 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
           throw new Error(`Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}`);
         }
-        syncManager.cancelPending();
         const updated = { ...creds, region };
         await credentials.saveCredentials(updated);
+        // Reset incremental cursor so next sync fetches the full window from the new shard.
+        await syncManager.resetSyncCursor();
         return {
           ok: true,
           region: updated.region,
@@ -169,11 +179,14 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       if (method === 'POST' && path === '/api/mi/login/password') {
         const email = typeof body.email === 'string' ? body.email : '';
         const password = typeof body.password === 'string' ? body.password : '';
-        const challengeId = typeof body.challengeId === 'string' ? body.challengeId : '';
-        const captchaCode = typeof body.captchaCode === 'string' ? body.captchaCode : '';
+        const challengeId = typeof body.challengeId === 'string' ? body.challengeId.trim() : '';
+        const captchaCode = typeof body.captchaCode === 'string' ? body.captchaCode.trim() : '';
 
         if (!challengeId && (!email.trim() || !password)) {
           throw new Error('Email/phone and password are required.');
+        }
+        if (challengeId && !captchaCode) {
+          throw new Error('Captcha code is required.');
         }
 
         const stableDeviceId = (await credentials.getStableDeviceId()) ?? undefined;
@@ -181,7 +194,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           email,
           password,
           stableDeviceId,
-          challengeId && captchaCode ? { challengeId, code: captchaCode } : undefined,
+          challengeId ? { challengeId, code: captchaCode } : undefined,
           transport,
         );
 
@@ -189,9 +202,15 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           return { ok: false, challenge: outcome.challenge } as T;
         }
 
+        syncManager.cancelPending();
+        const prevMiUserId = await store.getLastMiUserId();
+        if (prevMiUserId && prevMiUserId !== outcome.credentials.userId) {
+          await syncManager.clearLocalData();
+        }
         const region = await discoverRegion(outcome.credentials, transport);
         const saved = { ...outcome.credentials, region };
         await credentials.saveCredentials(saved);
+        await store.setLastMiUserId(saved.userId);
         void syncManager.syncInitial();
         return {
           ok: true,
@@ -208,9 +227,15 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           throw new Error('challengeId and code are required.');
         }
         const creds = await verifyEmailOtp(challengeId, code, transport);
+        syncManager.cancelPending();
+        const prevMiUserId = await store.getLastMiUserId();
+        if (prevMiUserId && prevMiUserId !== creds.userId) {
+          await syncManager.clearLocalData();
+        }
         const region = await discoverRegion(creds, transport);
         const saved = { ...creds, region };
         await credentials.saveCredentials(saved);
+        await store.setLastMiUserId(saved.userId);
         void syncManager.syncInitial();
         return {
           ok: true,
@@ -256,6 +281,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
 
       if (method === 'PUT' && path === '/api/settings') {
         const updated = await store.saveUserProfile(body as Partial<UserProfileSettings>);
+        syncManager.notifySettingsChanged();
         return { ok: true, profile: updated } as T;
       }
 

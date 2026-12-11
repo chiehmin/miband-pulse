@@ -41,7 +41,7 @@ import { applyTheme, resolveInitialTheme, subscribeSystemTheme, Theme } from './
 import { AuthUser, DailyOverview, FamilyMemberSummary, RecoveryResult, TrendsResponse } from './lib/types';
 import { PullToRefresh } from './components/PullToRefresh';
 import { SettingsView } from './components/SettingsView';
-import { InstallBanner } from './components/InstallBanner';
+import { BeforeInstallPromptEvent, InstallBanner } from './components/InstallBanner';
 import { TodayView } from './components/TodayView';
 import { TrendsView } from './components/TrendsView';
 import { UnlockScreen } from './components/UnlockScreen';
@@ -91,8 +91,20 @@ export function App() {
   );
   const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const switcherRef = useRef<HTMLDivElement>(null);
+  const dashReqIdRef = useRef(0);
+  const trendsReqIdRef = useRef(0);
+  const metaReqIdRef = useRef(0);
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const todayDateRef = useRef(todayDate);
+  todayDateRef.current = todayDate;
+  const trendDaysRef = useRef(trendDays);
+  trendDaysRef.current = trendDays;
 
   const api = useMemo(() => (session ? new PulseApiClient(session.token) : null), [session]);
 
@@ -112,6 +124,46 @@ export function App() {
   useEffect(() => {
     applyTheme(theme, false);
     return subscribeSystemTheme(setTheme);
+  }, []);
+
+  // Capture `beforeinstallprompt` early on mount so it isn't missed while UnlockScreen is visible
+  useEffect(() => {
+    if (IS_DEMO_MODE || isStandaloneMobile()) return;
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setDeferredInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  // Hide the fixed mobile bottom tab bar while an on-screen soft keyboard is open
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const updateKeyboard = () => {
+      const active = document.activeElement;
+      const isTextInput =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement;
+      setKeyboardOpen(isTextInput && vv.height < window.innerHeight * 0.78);
+    };
+    vv.addEventListener('resize', updateKeyboard);
+    document.addEventListener('focusin', updateKeyboard);
+    document.addEventListener('focusout', updateKeyboard);
+    return () => {
+      vv.removeEventListener('resize', updateKeyboard);
+      document.removeEventListener('focusin', updateKeyboard);
+      document.removeEventListener('focusout', updateKeyboard);
+    };
   }, []);
 
   useEffect(() => {
@@ -250,11 +302,11 @@ export function App() {
           setCurrentUser(ping.user);
         } else if (saved?.token) {
           clearSession();
-          setUnlockError('Session expired. Please sign in again.');
+          setUnlockError(copy[langRef.current].sessionExpiredError);
         }
       } catch {
         if (!active) return;
-        setUnlockError('Could not reach backend server. Check that MiBand Pulse is running.');
+        setUnlockError(copy[langRef.current].serverUnreachableError);
       } finally {
         if (active) setBooting(false);
       }
@@ -264,13 +316,38 @@ export function App() {
     };
   }, []);
 
+  const handleSessionExpired = useCallback(() => {
+    dashReqIdRef.current++;
+    trendsReqIdRef.current++;
+    metaReqIdRef.current++;
+    clearSession();
+    setUnlockError(copy[langRef.current].sessionExpiredError);
+    setSession(null);
+    setCurrentUser(null);
+    setFamilyUsers([]);
+    setDayData(null);
+    trendsRef.current = null;
+    setTrends(null);
+  }, []);
+
   const loadDashboard = useCallback(
     async (dateOverride?: string) => {
       if (!api) return;
+      const reqId = ++dashReqIdRef.current;
       setLoading(true);
       try {
         const data = dateOverride ? await api.getDay(dateOverride) : await api.getToday();
-        setDayData(data);
+        if (reqId !== dashReqIdRef.current) return;
+        setDayData((prev) =>
+          dateOverride
+            ? {
+                ...data,
+                miConnected: data.miConnected ?? prev?.miConnected,
+                syncStatus: data.syncStatus ?? prev?.syncStatus,
+                syncing: data.syncing ?? prev?.syncing,
+              }
+            : data,
+        );
         if (!dateOverride) {
           setTodayDate(data.date);
           setSelectedDate(data.date);
@@ -283,45 +360,48 @@ export function App() {
           }
         }
       } catch (err) {
+        if (reqId !== dashReqIdRef.current) return;
         if (err instanceof ApiAuthError) {
-          clearSession();
-          setUnlockError('Session expired. Please sign in again.');
-          setSession(null);
-          setCurrentUser(null);
+          handleSessionExpired();
         }
       } finally {
-        setLoading(false);
+        if (reqId === dashReqIdRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [api],
+    [api, handleSessionExpired],
   );
 
   const loadTrends = useCallback(
     async (daysCount: number) => {
       if (!api) return;
+      const reqId = ++trendsReqIdRef.current;
       try {
         const data = await api.getTrends(daysCount);
+        if (reqId !== trendsReqIdRef.current) return;
         trendsRef.current = data;
         setTrends(data);
       } catch (err) {
+        if (reqId !== trendsReqIdRef.current) return;
         if (err instanceof ApiAuthError) {
-          clearSession();
-          setUnlockError('Session expired. Please sign in again.');
-          setSession(null);
-          setCurrentUser(null);
+          handleSessionExpired();
         }
       }
     },
-    [api],
+    [api, handleSessionExpired],
   );
 
   const refreshFamilyMeta = useCallback(async () => {
     if (!api || !session || isStandaloneMobile()) return;
+    const reqId = ++metaReqIdRef.current;
     try {
       const acc = await api.getAccount();
+      if (reqId !== metaReqIdRef.current) return;
       setCurrentUser(acc.user);
       if (acc.user.role === 'admin' || !session.authRequired) {
         const list = await api.listUsers();
+        if (reqId !== metaReqIdRef.current) return;
         setFamilyUsers(list.users);
         setMultiUser(list.users.length > 1);
       } else {
@@ -335,9 +415,13 @@ export function App() {
   useEffect(() => {
     if (!api) return;
     void loadDashboard();
-    void loadTrends(trendDays);
     void refreshFamilyMeta();
-  }, [api, loadDashboard, loadTrends, refreshFamilyMeta, trendDays]);
+  }, [api, loadDashboard, refreshFamilyMeta]);
+
+  useEffect(() => {
+    if (!api) return;
+    void loadTrends(trendDays);
+  }, [api, loadTrends, trendDays]);
 
   // Refresh dashboard & live sync indicator when standalone mobile sync starts or completes
   useEffect(() => {
@@ -352,11 +436,13 @@ export function App() {
     return adapter.subscribeDataUpdated(() => {
       const next = syncSnapshot();
       if (!next.syncing) {
-        void loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined);
-        void loadTrends(trendDays);
+        const curSelected = selectedDateRef.current;
+        const curToday = todayDateRef.current;
+        void loadDashboard(curSelected && curSelected !== curToday ? curSelected : undefined);
+        void loadTrends(trendDaysRef.current);
       }
     });
-  }, [api, loadDashboard, loadTrends, selectedDate, todayDate, trendDays]);
+  }, [api, loadDashboard, loadTrends]);
 
   const isAnySyncing = syncing || mobileSyncState.syncing;
   const effectiveSyncing = isAnySyncing || Boolean(dayData?.syncing);
@@ -401,11 +487,13 @@ export function App() {
   useEffect(() => {
     if (!shouldPollServerSync) return;
     const timer = window.setInterval(() => {
-      void loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined);
-      void loadTrends(trendDays);
+      const curSelected = selectedDateRef.current;
+      const curToday = todayDateRef.current;
+      void loadDashboard(curSelected && curSelected !== curToday ? curSelected : undefined);
+      void loadTrends(trendDaysRef.current);
     }, 2500);
     return () => window.clearInterval(timer);
-  }, [shouldPollServerSync, loadDashboard, loadTrends, selectedDate, todayDate, trendDays]);
+  }, [shouldPollServerSync, loadDashboard, loadTrends]);
 
   // Handle native hardware back button (Android): return to Today tab before exiting
   useEffect(() => {
@@ -505,6 +593,9 @@ export function App() {
   }
 
   function handleLock() {
+    dashReqIdRef.current++;
+    trendsReqIdRef.current++;
+    metaReqIdRef.current++;
     clearSession();
     setSession(null);
     setCurrentUser(null);
@@ -520,6 +611,9 @@ export function App() {
     setSwitcherOpen(false);
     try {
       const switched = await api.switchUser(userId);
+      dashReqIdRef.current++;
+      trendsReqIdRef.current++;
+      metaReqIdRef.current++;
       const nextSession: SavedSession = {
         token: switched.token,
         authRequired: false,
@@ -737,7 +831,13 @@ export function App() {
       {/* Main Content Container */}
       <div className="safe-header-spacer">
         <div className="safe-x mx-auto max-w-6xl pt-3 md:px-6 md:pt-4 lg:px-8">
-          {!IS_DEMO_MODE && !isStandaloneMobile() && <InstallBanner lang={lang} />}
+          {!IS_DEMO_MODE && !isStandaloneMobile() && (
+            <InstallBanner
+              lang={lang}
+              deferredPrompt={deferredInstallPrompt}
+              onClearPrompt={() => setDeferredInstallPrompt(null)}
+            />
+          )}
 
           {/* Non-blocking live sync banner for initial quick sync & 60d background backfill */}
           {showSyncBanner && (
@@ -834,10 +934,7 @@ export function App() {
                   lang={lang}
                   trends={trends}
                   days={trendDays}
-                  onChangeDays={(d) => {
-                    setTrendDays(d);
-                    void loadTrends(d);
-                  }}
+                  onChangeDays={(d) => setTrendDays(d)}
                 />
               )}
               {tab === 'settings' && (
@@ -854,6 +951,7 @@ export function App() {
                     }
                   }}
                   onLock={handleLock}
+                  onUnauthorized={handleSessionExpired}
                   onDataChanged={() => {
                     void loadDashboard();
                     void loadTrends(trendDays);
@@ -884,7 +982,8 @@ export function App() {
         </div>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar (hidden while on-screen soft keyboard is active) */}
+      {!keyboardOpen && (
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/85 bg-white dark:border-white/10 dark:bg-zinc-950 md:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-3 px-2 pt-1.5">
           {navItems.map((item) => {
@@ -914,6 +1013,7 @@ export function App() {
           })}
         </div>
       </nav>
+      )}
     </div>
   );
 }

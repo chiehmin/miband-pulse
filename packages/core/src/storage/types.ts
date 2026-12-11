@@ -123,6 +123,12 @@ export interface SyncStatusInfo {
   lastSyncAt: number | null;
   lastSyncStatus: 'idle' | 'syncing' | 'ok' | 'error';
   lastSyncError: string | null;
+  /** Unix timestamp (seconds) of the last sync attempt (used for failure retry backoff). */
+  lastAttemptAt?: number | null;
+  /** Number of consecutive failed sync attempts since the last success. */
+  consecutiveFailures?: number;
+  /** True when the last failure was MiAuthExpiredError (pauses automatic retries until re-login). */
+  authExpired?: boolean;
   /** Sanitized public Xiaomi wearable model slug (e.g. `miwear.watch.q66gln`), never SN/MAC/DID. */
   deviceModel?: string | null;
   lastCounts: {

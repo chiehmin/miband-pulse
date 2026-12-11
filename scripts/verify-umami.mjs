@@ -71,8 +71,11 @@ async function checkCorsPreflights() {
     );
     assert.ok(allowMethods.includes('POST'), `POST missing from Allow-Methods for ${origin}`);
     assert.ok(
-      allowHeaders === '*' || allowHeaders.includes('x-umami-website-id'),
-      `x-umami-website-id rejected in Allow-Headers for ${origin}: ${allowHeaders}`,
+      allowHeaders === '*' ||
+        (allowHeaders.includes('x-umami-website-id') &&
+          allowHeaders.includes('x-umami-hostname') &&
+          allowHeaders.includes('x-umami-cache')),
+      `Required Umami headers rejected in Allow-Headers for ${origin}: ${allowHeaders}`,
     );
     console.log(`[PASS] CORS preflight OK for ${origin} (HTTP ${res.status})`);
   }
@@ -118,6 +121,16 @@ async function sendUmamiSequence(endpoint, websiteId, hostname, version) {
       data: { mode: 'mobile', platform: 'android', version },
       label: 'monthly_active',
     },
+    {
+      name: 'mi_login_result',
+      data: { mode: 'mobile', platform: 'android', version, status: 'success', step: 'password', region: 'sg' },
+      label: 'mi_login_result',
+    },
+    {
+      name: 'mi_region_changed',
+      data: { mode: 'mobile', platform: 'android', version, from: 'cn', to: 'sg' },
+      label: 'mi_region_changed',
+    },
   ];
 
   let cacheToken;
@@ -151,36 +164,43 @@ async function sendUmamiSequence(endpoint, websiteId, hostname, version) {
 
 async function checkLocalWireContract(version) {
   const seen = [];
+  let handlerError = null;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      const payload = body.payload || {};
-      assert.equal(req.url, '/api/send');
-      assert.equal(req.method, 'POST');
-      assert.equal(body.type, 'event');
-      assert.equal(req.headers['x-umami-website-id'], payload.website);
-      assert.equal(req.headers['x-umami-hostname'], payload.hostname);
-      if (payload.name) {
-        assert.ok(payload.name.length <= 50, `Event name too long: ${payload.name}`);
-      }
-      if (seen.length > 0) {
-        assert.equal(
-          req.headers['x-umami-cache'],
-          `cache-${seen.length}`,
-          'Expected x-umami-cache token from prior event',
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        const payload = body.payload || {};
+        assert.equal(req.url, '/api/send');
+        assert.equal(req.method, 'POST');
+        assert.equal(body.type, 'event');
+        assert.equal(req.headers['x-umami-website-id'], payload.website);
+        assert.equal(req.headers['x-umami-hostname'], payload.hostname);
+        if (payload.name) {
+          assert.ok(payload.name.length <= 50, `Event name too long: ${payload.name}`);
+        }
+        if (seen.length > 0) {
+          assert.equal(
+            req.headers['x-umami-cache'],
+            `cache-${seen.length}`,
+            'Expected x-umami-cache token from prior event',
+          );
+        }
+        seen.push(payload);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            cache: `cache-${seen.length}`,
+            sessionId: 'local-sess',
+            visitId: 'local-visit',
+          }),
         );
+      } catch (err) {
+        handlerError = err;
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
       }
-      seen.push(payload);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          cache: `cache-${seen.length}`,
-          sessionId: 'local-sess',
-          visitId: 'local-visit',
-        }),
-      );
     });
   });
 
@@ -193,13 +213,16 @@ async function checkLocalWireContract(version) {
       DEFAULT_HOSTNAME,
       version,
     );
-    assert.equal(res.length, 4);
+    if (handlerError) throw handlerError;
+    assert.equal(res.length, 6);
     assert.equal(seen[2].data.mi_region, 'sg');
     assert.equal(seen[2].data.device_model, 'Xiaomi Smart Band 11 NFC');
     assert.equal(seen[2].data.workouts_7d, 3);
     assert.equal(seen[2].data.has_hrv, true);
     assert.equal(seen[2].data.mi_connected, undefined);
-    console.log('[PASS] Local Umami wire contract validated (4/4 events, cache chained)');
+    assert.equal(seen[4].name, 'mi_login_result');
+    assert.equal(seen[5].name, 'mi_region_changed');
+    console.log('[PASS] Local Umami wire contract validated (6/6 events, cache chained)');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

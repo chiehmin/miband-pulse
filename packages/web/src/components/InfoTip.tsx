@@ -70,15 +70,21 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
     function handleScroll() {
       setOpen(false);
     }
+    function handleNativeBack(e: Event) {
+      e.preventDefault();
+      setOpen(false);
+    }
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('resize', updatePosition);
+    window.addEventListener('miband-pulse:back', handleNativeBack);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('miband-pulse:back', handleNativeBack);
     };
   }, [open, updatePosition]);
 

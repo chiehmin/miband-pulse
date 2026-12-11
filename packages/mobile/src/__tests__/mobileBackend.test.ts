@@ -538,4 +538,82 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
       }
     }
   });
+
+  it('resets incremental cursor on region switch, rejects empty captcha, and clears metrics when switching Mi accounts', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const store = new InMemoryHealthStore();
+    const credentials = new InMemoryCredentialStore();
+    const transport = createMockMiTransport(nowSec);
+    const { adapter, syncManager } = createMobileBackendAdapter({
+      store,
+      credentials,
+      transport,
+      getTimeZone: () => 'Asia/Taipei',
+      platform: 'ios',
+    });
+
+    // Reject empty captcha when challengeId is present
+    await expect(
+      adapter.request('/api/mi/login/password', {
+        method: 'POST',
+        body: JSON.stringify({ challengeId: 'cap_1', captchaCode: '   ' }),
+      }),
+    ).rejects.toThrow(/Captcha code is required/i);
+
+    // Seed account A and complete sync
+    await store.setLastMiUserId('user_A');
+    await store.upsertBatch(
+      {
+        heartRate: [{ timestamp: nowSec - 60, bpm: 72 }],
+        restingHr: [],
+        sleep: [],
+        spo2: [],
+        steps: [{ timestamp: Math.floor(nowSec / 3600) * 3600, steps: 4500 }],
+        calories: [],
+        workouts: [],
+      },
+      'Asia/Taipei',
+    );
+    await credentials.saveCredentials({
+      userId: 'user_A',
+      ssecurity: 'ssec',
+      serviceToken: 'svc',
+      passToken: 'pt',
+      deviceId: 'dev_a',
+      region: 'sg',
+    });
+    await store.saveSyncStatus({
+      lastSyncAt: nowSec - 60,
+      lastSyncStatus: 'ok',
+      lastSyncError: null,
+      lastCounts: null,
+    });
+
+    // Historical day route includes miConnected & syncStatus
+    const todayIso = formatDateInTz(nowSec, 'Asia/Taipei');
+    const histDay = await adapter.request<DailyOverview & { miConnected?: boolean }>(
+      `/api/dashboard/day/${todayIso}`,
+    );
+    expect(histDay.miConnected).toBe(true);
+    expect(histDay.steps).toBe(4500);
+
+    // Region switch resets incremental cursor (lastSyncAt -> null) so next sync pulls full 7d
+    await adapter.request('/api/mi/region', {
+      method: 'PUT',
+      body: JSON.stringify({ region: 'de' }),
+    });
+    expect((await store.getSyncStatus()).lastSyncAt).toBeNull();
+
+    // Signing in as a different Mi user (880011 != user_A) clears user_A's metrics first
+    await adapter.request('/api/mi/login/password', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'other@example.com', password: 'secret' }),
+    });
+    while (syncManager.isInitialSyncing()) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(await store.getLastMiUserId()).toBe('880011');
+    const afterSwitch = await adapter.request<DailyOverview>('/api/dashboard/today');
+    expect(afterSwitch.steps).not.toBe(4500);
+  });
 });

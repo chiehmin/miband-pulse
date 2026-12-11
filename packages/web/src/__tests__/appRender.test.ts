@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
+import { copy, formatMinutes } from '../lib/i18n';
 
 describe('App render smoke check', () => {
   const prevWindow = (globalThis as { window?: unknown }).window;
@@ -54,5 +55,16 @@ describe('App render smoke check', () => {
     expect(earlyReturnIdx).toBeGreaterThan(0);
     const tail = appSource.slice(earlyReturnIdx);
     expect(tail).not.toMatch(/\buse(State|Effect|Ref|Memo|Callback)\s*\(/);
+  });
+
+  it('keeps zh-TW and en i18n keys in parity and formats minutes without 60m rollover', () => {
+    const zhKeys = Object.keys(copy['zh-TW']).sort();
+    const enKeys = Object.keys(copy.en).sort();
+    expect(zhKeys).toEqual(enKeys);
+
+    expect(formatMinutes(419.6)).toBe('7h 0m');
+    expect(formatMinutes(59.6)).toBe('1h 0m');
+    expect(formatMinutes(0)).toBe('0m');
+    expect(formatMinutes(458)).toBe('7h 38m');
   });
 });

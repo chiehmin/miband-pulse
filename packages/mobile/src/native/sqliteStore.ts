@@ -25,29 +25,73 @@ import {
 } from '@miband-pulse/core';
 
 const DB_NAME = 'miband_pulse';
-const RETENTION_DAYS = 65;
-const BATCH_CHUNK_SIZE = 400;
+const TARGET_SCHEMA_VERSION = 2;
+/** Keep 120d of dense HR/SpO2 samples so 60D Trends + 60d rolling baselines have full server parity. */
+const SAMPLE_RETENTION_DAYS = 120;
+/** Keep 365d of lightweight daily/summary tables (sleep, RHR, workouts, hourly steps/calories). */
+const DAILY_RETENTION_DAYS = 365;
+/** Max SQLite bind parameters per multi-row INSERT statement (SQLite limit is 999). */
+const MAX_SQL_VARS = 850;
+const STATEMENTS_PER_TX = 25;
 
 export interface MobileHealthStore extends AsyncPulseDataReader {
   init(): Promise<void>;
   saveUserProfile(partial: Partial<UserProfileSettings>): Promise<UserProfileSettings>;
   getSyncStatus(): Promise<SyncStatusInfo>;
   saveSyncStatus(status: SyncStatusInfo): Promise<void>;
-  upsertBatch(batch: ParsedSyncBatch, timeZone: string): Promise<SyncResult>;
+  getLastMiUserId(): Promise<string | null>;
+  setLastMiUserId(userId: string | null): Promise<void>;
+  getLatestHeartRateTimestamp(): Promise<number | null>;
+  upsertBatch(
+    batch: ParsedSyncBatch,
+    timeZone: string,
+    shouldCancel?: () => boolean,
+  ): Promise<SyncResult>;
   pruneOldData(timeZone: string, retentionDays?: number): Promise<void>;
   clearHealthMetrics(): Promise<void>;
 }
 
-async function runChunkedSet(db: SQLiteDBConnection, statements: capSQLiteSet[]): Promise<void> {
-  for (let i = 0; i < statements.length; i += BATCH_CHUNK_SIZE) {
-    const chunk = statements.slice(i, i + BATCH_CHUNK_SIZE);
+function buildMultiRowUpsertStatements(
+  prefixSql: string,
+  suffixSql: string,
+  colsPerRow: number,
+  rows: unknown[][],
+): capSQLiteSet[] {
+  if (rows.length === 0) return [];
+  const rowsPerStmt = Math.max(1, Math.floor(MAX_SQL_VARS / colsPerRow));
+  const rowPlaceholder = `(${Array(colsPerRow).fill('?').join(',')})`;
+  const out: capSQLiteSet[] = [];
+  for (let i = 0; i < rows.length; i += rowsPerStmt) {
+    const slice = rows.slice(i, i + rowsPerStmt);
+    const placeholders = Array(slice.length).fill(rowPlaceholder).join(',');
+    const values: unknown[] = [];
+    for (const r of slice) {
+      for (const v of r) values.push(v);
+    }
+    out.push({
+      statement: `${prefixSql} ${placeholders} ${suffixSql}`,
+      values,
+    });
+  }
+  return out;
+}
+
+async function runBatchedStatements(
+  db: SQLiteDBConnection,
+  statements: capSQLiteSet[],
+  shouldCancel?: () => boolean,
+): Promise<boolean> {
+  for (let i = 0; i < statements.length; i += STATEMENTS_PER_TX) {
+    if (shouldCancel?.()) return false;
+    const chunk = statements.slice(i, i + STATEMENTS_PER_TX);
     await db.executeSet(chunk, true);
   }
+  return true;
 }
 
 /**
  * On-device SQLite persistence store backed by `@capacitor-community/sqlite`.
- * Keeps up to 65 days of Mi Fitness health & workout history on Android & iOS.
+ * Uses WAL mode and multi-row parameterized upserts for fast, non-blocking 60-day syncs.
  */
 export class CapacitorSqliteHealthStore implements MobileHealthStore {
   private readonly sqlite = new SQLiteConnection(CapacitorSQLite);
@@ -69,18 +113,40 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     const consistency = await this.sqlite.checkConnectionsConsistency();
     const isConn = (await this.sqlite.isConnection(DB_NAME, false)).result;
 
-    if (consistency.result && isConn) {
-      this.db = await this.sqlite.retrieveConnection(DB_NAME, false);
-    } else {
-      this.db = await this.sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false);
-    }
+    // Hold connection in a local variable and assign `this.db` ONLY after open + schema succeed
+    // so concurrent init() callers or retries after failure never observe an unopened DB.
+    const conn =
+      consistency.result && isConn
+        ? await this.sqlite.retrieveConnection(DB_NAME, false)
+        : await this.sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false);
 
-    const isOpen = (await this.db.isDBOpen()).result;
+    const isOpen = (await conn.isDBOpen()).result;
     if (!isOpen) {
-      await this.db.open();
+      await conn.open();
     }
 
-    await this.db.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
+    // Enable WAL mode & NORMAL sync for non-blocking UI reads and faster batched writes
+    await conn.execute('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;', false);
+    await conn.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
+
+    // Track schema_version in kv_store for clean forward migrations
+    const verRes = await conn.query("SELECT value FROM kv_store WHERE key = 'schema_version'", []);
+    const currentVer = Number((verRes.values?.[0] as { value?: string } | undefined)?.value ?? 0);
+    if (currentVer < TARGET_SCHEMA_VERSION) {
+      await conn.execute(
+        `CREATE INDEX IF NOT EXISTS idx_hr_date_ts ON heart_rate_samples(date, ts);
+         CREATE INDEX IF NOT EXISTS idx_sleep_date_ts ON sleep_sessions(date, start_ts);
+         CREATE INDEX IF NOT EXISTS idx_spo2_date_ts ON spo2_samples(date, ts);
+         CREATE INDEX IF NOT EXISTS idx_workouts_date_ts ON workouts(date, start_ts);`,
+      );
+      await conn.run(
+        `INSERT INTO kv_store (key, value, updated_at) VALUES ('schema_version', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [String(TARGET_SCHEMA_VERSION), Math.floor(Date.now() / 1000)],
+      );
+    }
+
+    this.db = conn;
   }
 
   private async ensureDb(): Promise<SQLiteDBConnection> {
@@ -138,49 +204,66 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     await this.setKv('sync_status', JSON.stringify(status));
   }
 
-  async upsertBatch(batch: ParsedSyncBatch, timeZone: string): Promise<SyncResult> {
+  async getLastMiUserId(): Promise<string | null> {
+    return this.getKv('last_mi_user_id');
+  }
+
+  async setLastMiUserId(userId: string | null): Promise<void> {
+    if (!userId) {
+      const db = await this.ensureDb();
+      await db.run("DELETE FROM kv_store WHERE key = 'last_mi_user_id'", []);
+      return;
+    }
+    await this.setKv('last_mi_user_id', userId);
+  }
+
+  async getLatestHeartRateTimestamp(): Promise<number | null> {
     const db = await this.ensureDb();
+    const res = await db.query('SELECT MAX(ts) AS max_ts FROM heart_rate_samples', []);
+    const row = res.values?.[0] as { max_ts?: number | null } | undefined;
+    return row?.max_ts != null ? Number(row.max_ts) : null;
+  }
 
-    if (batch.heartRate.length > 0) {
-      const hrSet: capSQLiteSet[] = batch.heartRate.map((s) => ({
-        statement: `INSERT INTO heart_rate_samples (ts, date, bpm, source) VALUES (?, ?, ?, ?)
-                    ON CONFLICT(ts) DO UPDATE SET bpm = excluded.bpm, source = excluded.source`,
-        values: [s.timestamp, formatDateInTz(s.timestamp, timeZone), s.bpm, s.source ?? 'heart_rate'],
-      }));
-      await runChunkedSet(db, hrSet);
-    }
-
-    if (batch.restingHr.length > 0) {
-      const rhrSet: capSQLiteSet[] = batch.restingHr.map((s) => ({
-        statement: `INSERT INTO resting_hr_daily (date, ts, bpm) VALUES (?, ?, ?)
-                    ON CONFLICT(date) DO UPDATE SET ts = excluded.ts, bpm = excluded.bpm`,
-        values: [s.date, s.timestamp, s.bpm],
-      }));
-      await runChunkedSet(db, rhrSet);
-    }
-
-    if (batch.sleep.length > 0) {
-      const sleepSet: capSQLiteSet[] = batch.sleep.map((s) => ({
-        statement: `INSERT INTO sleep_sessions (
-                      start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
-                      efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(start_ts) DO UPDATE SET
-                      end_ts = excluded.end_ts,
-                      date = excluded.date,
-                      duration_min = excluded.duration_min,
-                      deep_min = excluded.deep_min,
-                      light_min = excluded.light_min,
-                      rem_min = excluded.rem_min,
-                      awake_min = excluded.awake_min,
-                      efficiency = excluded.efficiency,
-                      stages_json = excluded.stages_json,
-                      avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
-                      min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
-                      max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
-                      hrv_ts = COALESCE(excluded.hrv_ts, sleep_sessions.hrv_ts),
-                      avg_hr = COALESCE(excluded.avg_hr, sleep_sessions.avg_hr)`,
-        values: [
+  async upsertBatch(
+    batch: ParsedSyncBatch,
+    timeZone: string,
+    shouldCancel?: () => boolean,
+  ): Promise<SyncResult> {
+    const db = await this.ensureDb();
+    const allStatements: capSQLiteSet[] = [
+      ...buildMultiRowUpsertStatements(
+        'INSERT INTO heart_rate_samples (ts, date, bpm, source) VALUES',
+        'ON CONFLICT(ts) DO UPDATE SET date = excluded.date, bpm = excluded.bpm, source = excluded.source',
+        4,
+        batch.heartRate.map((s) => [
+          s.timestamp,
+          formatDateInTz(s.timestamp, timeZone),
+          s.bpm,
+          s.source ?? 'heart_rate',
+        ]),
+      ),
+      ...buildMultiRowUpsertStatements(
+        'INSERT INTO resting_hr_daily (date, ts, bpm) VALUES',
+        'ON CONFLICT(date) DO UPDATE SET ts = excluded.ts, bpm = excluded.bpm',
+        3,
+        batch.restingHr.map((s) => [s.date, s.timestamp, s.bpm]),
+      ),
+      ...buildMultiRowUpsertStatements(
+        `INSERT INTO sleep_sessions (
+           start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
+           efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
+         ) VALUES`,
+        `ON CONFLICT(start_ts) DO UPDATE SET
+           end_ts = excluded.end_ts, date = excluded.date, duration_min = excluded.duration_min,
+           deep_min = excluded.deep_min, light_min = excluded.light_min, rem_min = excluded.rem_min,
+           awake_min = excluded.awake_min, efficiency = excluded.efficiency, stages_json = excluded.stages_json,
+           avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
+           min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
+           max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
+           hrv_ts = COALESCE(excluded.hrv_ts, sleep_sessions.hrv_ts),
+           avg_hr = COALESCE(excluded.avg_hr, sleep_sessions.avg_hr)`,
+        15,
+        batch.sleep.map((s) => [
           s.startTime,
           s.endTime,
           formatDateInTz(s.endTime, timeZone),
@@ -196,62 +279,41 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
           s.maxHrvMs,
           s.hrvAnalysisTimeSec,
           s.avgHr,
-        ],
-      }));
-      await runChunkedSet(db, sleepSet);
-    }
-
-    if (batch.spo2.length > 0) {
-      const spo2Set: capSQLiteSet[] = batch.spo2.map((s) => ({
-        statement: `INSERT INTO spo2_samples (ts, date, value) VALUES (?, ?, ?)
-                    ON CONFLICT(ts) DO UPDATE SET value = excluded.value`,
-        values: [s.timestamp, formatDateInTz(s.timestamp, timeZone), s.value],
-      }));
-      await runChunkedSet(db, spo2Set);
-    }
-
-    if (batch.steps.length > 0) {
-      const stepsSet: capSQLiteSet[] = batch.steps.map((r) => ({
-        statement: `INSERT INTO steps_hourly (ts, date, steps) VALUES (?, ?, ?)
-                    ON CONFLICT(ts) DO UPDATE SET steps = MAX(steps_hourly.steps, excluded.steps)`,
-        values: [r.timestamp, formatDateInTz(r.timestamp, timeZone), r.steps],
-      }));
-      await runChunkedSet(db, stepsSet);
-    }
-
-    if (batch.calories.length > 0) {
-      const calSet: capSQLiteSet[] = batch.calories.map((r) => ({
-        statement: `INSERT INTO calories_hourly (ts, date, calories) VALUES (?, ?, ?)
-                    ON CONFLICT(ts) DO UPDATE SET calories = MAX(calories_hourly.calories, excluded.calories)`,
-        values: [r.timestamp, formatDateInTz(r.timestamp, timeZone), r.calories],
-      }));
-      await runChunkedSet(db, calSet);
-    }
-
-    if (batch.workouts.length > 0) {
-      const workoutSet: capSQLiteSet[] = batch.workouts.map((w) => ({
-        statement: `INSERT INTO workouts (
-                      start_ts, end_ts, date, sport_key, category, sport_type,
-                      duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
-                      avg_pace, max_speed, steps, avg_cadence, zones_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(start_ts, sport_key) DO UPDATE SET
-                      end_ts = excluded.end_ts,
-                      date = excluded.date,
-                      category = excluded.category,
-                      sport_type = excluded.sport_type,
-                      duration_sec = excluded.duration_sec,
-                      distance_m = excluded.distance_m,
-                      calories = excluded.calories,
-                      avg_hr = excluded.avg_hr,
-                      max_hr = excluded.max_hr,
-                      min_hr = excluded.min_hr,
-                      avg_pace = excluded.avg_pace,
-                      max_speed = excluded.max_speed,
-                      steps = excluded.steps,
-                      avg_cadence = excluded.avg_cadence,
-                      zones_json = excluded.zones_json`,
-        values: [
+        ]),
+      ),
+      ...buildMultiRowUpsertStatements(
+        'INSERT INTO spo2_samples (ts, date, value) VALUES',
+        'ON CONFLICT(ts) DO UPDATE SET date = excluded.date, value = excluded.value',
+        3,
+        batch.spo2.map((s) => [s.timestamp, formatDateInTz(s.timestamp, timeZone), s.value]),
+      ),
+      ...buildMultiRowUpsertStatements(
+        'INSERT INTO steps_hourly (ts, date, steps) VALUES',
+        'ON CONFLICT(ts) DO UPDATE SET date = excluded.date, steps = CASE WHEN excluded.steps > 0 THEN excluded.steps ELSE steps_hourly.steps END',
+        3,
+        batch.steps.map((r) => [r.timestamp, formatDateInTz(r.timestamp, timeZone), r.steps]),
+      ),
+      ...buildMultiRowUpsertStatements(
+        'INSERT INTO calories_hourly (ts, date, calories) VALUES',
+        'ON CONFLICT(ts) DO UPDATE SET date = excluded.date, calories = CASE WHEN excluded.calories > 0 THEN excluded.calories ELSE calories_hourly.calories END',
+        3,
+        batch.calories.map((r) => [r.timestamp, formatDateInTz(r.timestamp, timeZone), r.calories]),
+      ),
+      ...buildMultiRowUpsertStatements(
+        `INSERT INTO workouts (
+           start_ts, end_ts, date, sport_key, category, sport_type,
+           duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
+           avg_pace, max_speed, steps, avg_cadence, zones_json
+         ) VALUES`,
+        `ON CONFLICT(start_ts, sport_key) DO UPDATE SET
+           end_ts = excluded.end_ts, date = excluded.date, category = excluded.category,
+           sport_type = excluded.sport_type, duration_sec = excluded.duration_sec,
+           distance_m = excluded.distance_m, calories = excluded.calories, avg_hr = excluded.avg_hr,
+           max_hr = excluded.max_hr, min_hr = excluded.min_hr, avg_pace = excluded.avg_pace,
+           max_speed = excluded.max_speed, steps = excluded.steps, avg_cadence = excluded.avg_cadence,
+           zones_json = excluded.zones_json`,
+        17,
+        batch.workouts.map((w) => [
           w.startTime,
           w.endTime,
           formatDateInTz(w.startTime, timeZone),
@@ -269,9 +331,22 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
           w.steps,
           w.avgCadence,
           JSON.stringify(w.zonesSec),
-        ],
-      }));
-      await runChunkedSet(db, workoutSet);
+        ]),
+      ),
+    ];
+
+    const completed = await runBatchedStatements(db, allStatements, shouldCancel);
+    if (!completed) {
+      return {
+        heartRate: 0,
+        restingHr: 0,
+        sleep: 0,
+        spo2: 0,
+        steps: 0,
+        calories: 0,
+        workouts: 0,
+        hrvSessionsFound: 0,
+      };
     }
 
     return {
@@ -286,26 +361,21 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     };
   }
 
-  async pruneOldData(timeZone: string, retentionDays = RETENTION_DAYS): Promise<void> {
+  async pruneOldData(timeZone: string, retentionDays = SAMPLE_RETENTION_DAYS): Promise<void> {
     const db = await this.ensureDb();
     const today = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
-    const cutoffDate = shiftIsoDate(today, -Math.max(60, retentionDays));
-    const tables = [
-      'heart_rate_samples',
-      'resting_hr_daily',
-      'sleep_sessions',
-      'spo2_samples',
-      'steps_hourly',
-      'calories_hourly',
-      'workouts',
+    const sampleCutoff = shiftIsoDate(today, -Math.max(120, retentionDays));
+    const dailyCutoff = shiftIsoDate(today, -Math.max(DAILY_RETENTION_DAYS, retentionDays));
+    const statements: capSQLiteSet[] = [
+      { statement: 'DELETE FROM heart_rate_samples WHERE date < ?', values: [sampleCutoff] },
+      { statement: 'DELETE FROM spo2_samples WHERE date < ?', values: [sampleCutoff] },
+      { statement: 'DELETE FROM resting_hr_daily WHERE date < ?', values: [dailyCutoff] },
+      { statement: 'DELETE FROM sleep_sessions WHERE date < ?', values: [dailyCutoff] },
+      { statement: 'DELETE FROM steps_hourly WHERE date < ?', values: [dailyCutoff] },
+      { statement: 'DELETE FROM calories_hourly WHERE date < ?', values: [dailyCutoff] },
+      { statement: 'DELETE FROM workouts WHERE date < ?', values: [dailyCutoff] },
     ];
-    await db.executeSet(
-      tables.map((t) => ({
-        statement: `DELETE FROM ${t} WHERE date < ?`,
-        values: [cutoffDate],
-      })),
-      true,
-    );
+    await db.executeSet(statements, true);
   }
 
   async clearHealthMetrics(): Promise<void> {
@@ -398,7 +468,14 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       remMin: r.rem_min,
       awakeMin: r.awake_min,
       efficiency: r.efficiency,
-      stages: JSON.parse(r.stages_json || '[]') as SleepStage[],
+      stages: (() => {
+        try {
+          const parsed = JSON.parse(r.stages_json || '[]');
+          return Array.isArray(parsed) ? (parsed as SleepStage[]) : [];
+        } catch {
+          return [];
+        }
+      })(),
       avgHrvMs: r.avg_hrv,
       minHrvMs: r.min_hrv,
       maxHrvMs: r.max_hrv,
@@ -504,7 +581,20 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       maxSpeedKmh: r.max_speed,
       steps: r.steps,
       avgCadence: r.avg_cadence,
-      zonesSec: JSON.parse(r.zones_json || '{}') as WorkoutHrZonesSec,
+      zonesSec: (() => {
+        try {
+          const parsed = JSON.parse(r.zones_json || '{}') as Partial<WorkoutHrZonesSec>;
+          return {
+            warmup: Number(parsed?.warmup ?? 0) || 0,
+            fatBurn: Number(parsed?.fatBurn ?? 0) || 0,
+            aerobic: Number(parsed?.aerobic ?? 0) || 0,
+            anaerobic: Number(parsed?.anaerobic ?? 0) || 0,
+            extreme: Number(parsed?.extreme ?? 0) || 0,
+          };
+        } catch {
+          return { warmup: 0, fatBurn: 0, aerobic: 0, anaerobic: 0, extreme: 0 };
+        }
+      })(),
     }));
   }
 }
@@ -515,6 +605,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
 export class InMemoryHealthStore implements MobileHealthStore {
   private profile: UserProfileSettings = { ...DEFAULT_USER_PROFILE };
   private syncStatus: SyncStatusInfo = { ...EMPTY_SYNC_STATUS };
+  private lastMiUserId: string | null = null;
   private readonly hr = new Map<number, { date: string; sample: HeartRateSample }>();
   private readonly rhr = new Map<string, { ts: number; bpm: number }>();
   private readonly sleep = new Map<number, StoredSleepRow>();
@@ -542,7 +633,39 @@ export class InMemoryHealthStore implements MobileHealthStore {
     this.syncStatus = { ...status };
   }
 
-  async upsertBatch(batch: ParsedSyncBatch, timeZone: string): Promise<SyncResult> {
+  async getLastMiUserId(): Promise<string | null> {
+    return this.lastMiUserId;
+  }
+
+  async setLastMiUserId(userId: string | null): Promise<void> {
+    this.lastMiUserId = userId;
+  }
+
+  async getLatestHeartRateTimestamp(): Promise<number | null> {
+    let maxTs: number | null = null;
+    for (const ts of this.hr.keys()) {
+      if (maxTs == null || ts > maxTs) maxTs = ts;
+    }
+    return maxTs;
+  }
+
+  async upsertBatch(
+    batch: ParsedSyncBatch,
+    timeZone: string,
+    shouldCancel?: () => boolean,
+  ): Promise<SyncResult> {
+    if (shouldCancel?.()) {
+      return {
+        heartRate: 0,
+        restingHr: 0,
+        sleep: 0,
+        spo2: 0,
+        steps: 0,
+        calories: 0,
+        workouts: 0,
+        hrvSessionsFound: 0,
+      };
+    }
     for (const s of batch.heartRate) {
       this.hr.set(s.timestamp, {
         date: formatDateInTz(s.timestamp, timeZone),
@@ -582,14 +705,14 @@ export class InMemoryHealthStore implements MobileHealthStore {
       const prev = this.steps.get(r.timestamp)?.steps ?? 0;
       this.steps.set(r.timestamp, {
         date: formatDateInTz(r.timestamp, timeZone),
-        steps: Math.max(prev, r.steps),
+        steps: r.steps > 0 ? r.steps : prev,
       });
     }
     for (const r of batch.calories) {
       const prev = this.calories.get(r.timestamp)?.calories ?? 0;
       this.calories.set(r.timestamp, {
         date: formatDateInTz(r.timestamp, timeZone),
-        calories: Math.max(prev, r.calories),
+        calories: r.calories > 0 ? r.calories : prev,
       });
     }
     for (const w of batch.workouts) {
@@ -611,16 +734,17 @@ export class InMemoryHealthStore implements MobileHealthStore {
     };
   }
 
-  async pruneOldData(timeZone: string, retentionDays = RETENTION_DAYS): Promise<void> {
+  async pruneOldData(timeZone: string, retentionDays = SAMPLE_RETENTION_DAYS): Promise<void> {
     const today = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
-    const cutoffDate = shiftIsoDate(today, -Math.max(60, retentionDays));
-    for (const [k, v] of this.hr.entries()) if (v.date < cutoffDate) this.hr.delete(k);
-    for (const [k] of this.rhr.entries()) if (k < cutoffDate) this.rhr.delete(k);
-    for (const [k, v] of this.sleep.entries()) if (v.date < cutoffDate) this.sleep.delete(k);
-    for (const [k, v] of this.spo2.entries()) if (v.date < cutoffDate) this.spo2.delete(k);
-    for (const [k, v] of this.steps.entries()) if (v.date < cutoffDate) this.steps.delete(k);
-    for (const [k, v] of this.calories.entries()) if (v.date < cutoffDate) this.calories.delete(k);
-    for (const [k, v] of this.workouts.entries()) if (v.date < cutoffDate) this.workouts.delete(k);
+    const sampleCutoff = shiftIsoDate(today, -Math.max(120, retentionDays));
+    const dailyCutoff = shiftIsoDate(today, -Math.max(DAILY_RETENTION_DAYS, retentionDays));
+    for (const [k, v] of this.hr.entries()) if (v.date < sampleCutoff) this.hr.delete(k);
+    for (const [k, v] of this.spo2.entries()) if (v.date < sampleCutoff) this.spo2.delete(k);
+    for (const [k] of this.rhr.entries()) if (k < dailyCutoff) this.rhr.delete(k);
+    for (const [k, v] of this.sleep.entries()) if (v.date < dailyCutoff) this.sleep.delete(k);
+    for (const [k, v] of this.steps.entries()) if (v.date < dailyCutoff) this.steps.delete(k);
+    for (const [k, v] of this.calories.entries()) if (v.date < dailyCutoff) this.calories.delete(k);
+    for (const [k, v] of this.workouts.entries()) if (v.date < dailyCutoff) this.workouts.delete(k);
   }
 
   async clearHealthMetrics(): Promise<void> {

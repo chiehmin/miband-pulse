@@ -1,4 +1,4 @@
-import { PointerEvent as ReactPointerEvent, useState } from 'react';
+import { CSSProperties, PointerEvent as ReactPointerEvent, RefObject, useEffect, useRef, useState } from 'react';
 import { TrendPoint } from '../lib/types';
 
 function pointerToSvgX(e: ReactPointerEvent<SVGSVGElement>, viewBoxWidth: number): number {
@@ -22,15 +22,52 @@ function findNearestIndex(targetX: number, candidateIndices: number[], getX: (id
   return best;
 }
 
+/**
+ * Anchors chart tooltips to the left/right edges when hovering near the ends of the chart
+ * so long labels (e.g. Calorie Burn on a 375px phone) never clip outside the viewport.
+ */
+function tooltipStyleForRatio(ratio: number): CSSProperties {
+  if (ratio <= 0.28) {
+    return { left: '0px', transform: 'none' };
+  }
+  if (ratio >= 0.72) {
+    return { right: '0px', transform: 'none' };
+  }
+  return { left: `${(ratio * 100).toFixed(1)}%`, transform: 'translateX(-50%)' };
+}
+
+function useDismissOutside(
+  containerRef: RefObject<HTMLDivElement | null>,
+  active: boolean,
+  onDismiss: () => void,
+) {
+  useEffect(() => {
+    if (!active) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        onDismiss();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [active, containerRef, onDismiss]);
+}
+
 const TOOLTIP_PILL_CLS =
-  'pointer-events-none absolute top-0 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg border border-zinc-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-zinc-800 shadow-md backdrop-blur dark:border-white/15 dark:bg-zinc-900/95 dark:text-zinc-100';
+  'pointer-events-none absolute top-0 z-20 max-w-full truncate whitespace-nowrap rounded-lg border border-zinc-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-zinc-800 shadow-md backdrop-blur dark:border-white/15 dark:bg-zinc-900/95 dark:text-zinc-100';
 
 interface HrChartProps {
   series: Array<{ ts: number; bpm: number }>;
 }
 
 export function HeartRateLineChart({ series }: HrChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setActiveIdx(null);
+  }, [series]);
+  useDismissOutside(containerRef, activeIdx !== null, () => setActiveIdx(null));
 
   if (series.length < 2) {
     return (
@@ -40,14 +77,16 @@ export function HeartRateLineChart({ series }: HrChartProps) {
 
   const W = 720;
   const H = 165;
-  const padX = 28;
+  const padX = 32;
   const padY = 16;
 
   const minTs = series[0].ts;
   const maxTs = Math.max(minTs + 60, series[series.length - 1].ts);
   const bpms = series.map((p) => p.bpm);
-  const minBpm = Math.max(35, Math.min(...bpms) - 8);
-  const maxBpm = Math.min(220, Math.max(...bpms) + 8);
+  const rawMin = Math.floor(Math.min(...bpms) - 8);
+  const rawMax = Math.ceil(Math.max(...bpms) + 8);
+  const minBpm = Math.max(30, Math.min(200, rawMin));
+  const maxBpm = Math.min(230, Math.max(minBpm + 20, rawMax));
   const spanBpm = Math.max(20, maxBpm - minBpm);
 
   const toX = (ts: number) => padX + ((ts - minTs) / (maxTs - minTs)) * (W - padX * 2);
@@ -65,7 +104,6 @@ export function HeartRateLineChart({ series }: HrChartProps) {
   const activePoint = activeIdx != null ? series[activeIdx] : null;
   const ax = activePoint ? toX(activePoint.ts) : 0;
   const ay = activePoint ? toY(activePoint.bpm) : 0;
-  const leftPct = Math.max(12, Math.min(88, (ax / W) * 100));
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
     const x = pointerToSvgX(e, W);
@@ -73,9 +111,9 @@ export function HeartRateLineChart({ series }: HrChartProps) {
   }
 
   return (
-    <div data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" className="relative">
       {activePoint && (
-        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+        <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{formatTime(activePoint.ts)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
           <strong className="text-cyan-600 dark:text-cyan-400">{activePoint.bpm} bpm</strong>
@@ -86,6 +124,7 @@ export function HeartRateLineChart({ series }: HrChartProps) {
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
         onPointerLeave={() => setActiveIdx(null)}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         <defs>
@@ -152,7 +191,14 @@ export function BaselineLineChart({
   color,
   unit,
 }: BaselineLineChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setActiveIdx(null);
+  }, [points]);
+  useDismissOutside(containerRef, activeIdx !== null, () => setActiveIdx(null));
+
   const validIndices = points.reduce<number[]>((acc, p, i) => {
     if (p.value != null) acc.push(i);
     return acc;
@@ -191,7 +237,6 @@ export function BaselineLineChart({
   const activePoint = activeIdx != null ? points[activeIdx] : null;
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activePoint?.value != null ? toY(activePoint.value) : 0;
-  const leftPct = Math.max(14, Math.min(86, (ax / W) * 100));
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
     const x = pointerToSvgX(e, W);
@@ -199,9 +244,9 @@ export function BaselineLineChart({
   }
 
   return (
-    <div data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" className="relative">
       {activePoint && activePoint.value != null && (
-        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+        <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
           <strong style={{ color }}>
@@ -214,6 +259,7 @@ export function BaselineLineChart({
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
         onPointerLeave={() => setActiveIdx(null)}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {mean != null && std != null && (
@@ -276,16 +322,28 @@ export function BaselineLineChart({
 }
 
 export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
-  if (points.length === 0) return null;
+  useEffect(() => {
+    setActiveIdx(null);
+  }, [points]);
+  useDismissOutside(containerRef, activeIdx !== null, () => setActiveIdx(null));
+
+  if (points.length === 0) {
+    return (
+      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
+    );
+  }
   const W = 720;
   const H = 165;
-  const padX = 28;
+  const padX = 36;
   const padY = 14;
   const barW = Math.max(4, Math.min(18, (W - padX * 2) / points.length - 3));
+  const plotLeft = padX + barW / 2;
+  const plotRight = W - padX - barW / 2;
   const toX = (idx: number) =>
-    points.length <= 1 ? W / 2 : padX + (idx / (points.length - 1)) * (W - padX * 2);
+    points.length <= 1 ? W / 2 : plotLeft + (idx / (points.length - 1)) * (plotRight - plotLeft);
   const toY = (pct: number) => H - padY - (Math.max(0, Math.min(100, pct)) / 100) * (H - padY * 2);
 
   let strainPath = '';
@@ -306,7 +364,6 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
   const activePoint = activeIdx != null ? points[activeIdx] : null;
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activePoint ? toY(activePoint.strainPct) : 0;
-  const leftPct = Math.max(16, Math.min(84, (ax / W) * 100));
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
     const x = pointerToSvgX(e, W);
@@ -314,9 +371,9 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
   }
 
   return (
-    <div data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" className="relative">
       {activePoint && (
-        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+        <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
           <span className="text-emerald-600 dark:text-emerald-400">
@@ -331,6 +388,7 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
         onPointerLeave={() => setActiveIdx(null)}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {[0, 50, 100].map((tick) => (
@@ -407,7 +465,13 @@ export function CaloriesTrendChart({
   activeLabel,
   totalLabel,
 }: CaloriesTrendChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setActiveIdx(null);
+  }, [points]);
+  useDismissOutside(containerRef, activeIdx !== null, () => setActiveIdx(null));
 
   const values = points.map((p) => p.activeCalories ?? 0);
   const maxActive = Math.max(0, ...values);
@@ -419,12 +483,14 @@ export function CaloriesTrendChart({
 
   const W = 720;
   const H = 165;
-  const padX = 36;
+  const padX = 40;
   const padY = 14;
   const barW = Math.max(4, Math.min(18, (W - padX * 2) / points.length - 3));
+  const plotLeft = padX + barW / 2;
+  const plotRight = W - padX - barW / 2;
   const maxVal = Math.max(300, Math.ceil((maxActive * 1.15) / 100) * 100);
   const toX = (idx: number) =>
-    points.length <= 1 ? W / 2 : padX + (idx / (points.length - 1)) * (W - padX * 2);
+    points.length <= 1 ? W / 2 : plotLeft + (idx / (points.length - 1)) * (plotRight - plotLeft);
   const toY = (v: number) => H - padY - (Math.max(0, Math.min(maxVal, v)) / maxVal) * (H - padY * 2);
 
   const allIndices = points.map((_, i) => i);
@@ -432,7 +498,6 @@ export function CaloriesTrendChart({
   const activeCal = activePoint?.activeCalories ?? 0;
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activePoint ? toY(activeCal) : 0;
-  const leftPct = Math.max(18, Math.min(82, (ax / W) * 100));
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
     const x = pointerToSvgX(e, W);
@@ -442,9 +507,9 @@ export function CaloriesTrendChart({
   const ticks = [0, Math.round(maxVal / 2), maxVal];
 
   return (
-    <div data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" className="relative">
       {activePoint && (
-        <div className={TOOLTIP_PILL_CLS} style={{ left: `${leftPct}%` }}>
+        <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
           <span className="text-amber-600 dark:text-amber-400">
@@ -465,6 +530,7 @@ export function CaloriesTrendChart({
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
         onPointerLeave={() => setActiveIdx(null)}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {ticks.map((tick) => (

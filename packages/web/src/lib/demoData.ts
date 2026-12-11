@@ -105,6 +105,7 @@ const demoMembers: DemoMemberState[] = [
           sleep: 1,
           spo2: 24,
           steps: 1,
+          hrvSessionsFound: 1,
         },
       },
     },
@@ -150,6 +151,7 @@ const demoMembers: DemoMemberState[] = [
           sleep: 1,
           spo2: 22,
           steps: 1,
+          hrvSessionsFound: 1,
         },
       },
     },
@@ -603,6 +605,7 @@ function buildDayForMember(member: DemoMemberState, isoDate: string, todayIso: s
       awakeMin,
       restorativePct: Math.round(((deepMin + remMin) / durationMin) * 100),
       debtMin: Math.max(0, sleepNeedMin - durationMin),
+      hasOvernight: true,
     },
     targetStrain: {
       minPct,
@@ -865,7 +868,14 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
 
   if (pathname === '/api/sync/now' && method === 'POST') {
     await new Promise((r) => setTimeout(r, 350));
-    const counts = { heartRate: 240, restingHr: 1, sleep: 1, spo2: 18, steps: 1 };
+    const counts = {
+      heartRate: 240,
+      restingHr: 1,
+      sleep: 1,
+      spo2: 18,
+      steps: 1,
+      hrvSessionsFound: 1,
+    };
     active.miStatus = {
       ...active.miStatus,
       syncStatus: {
@@ -951,7 +961,14 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
           lastSyncAt: Math.floor(Date.now() / 1000) - 1200,
           lastSyncStatus: 'ok',
           lastSyncError: null,
-          lastCounts: { heartRate: 210, restingHr: 1, sleep: 1, spo2: 16, steps: 1 },
+          lastCounts: {
+            heartRate: 210,
+            restingHr: 1,
+            sleep: 1,
+            spo2: 16,
+            steps: 1,
+            hrvSessionsFound: 1,
+          },
         },
       },
       personalToken: `demo-shortcuts-${id}`,
@@ -978,7 +995,10 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
   if (pathname.startsWith('/api/users/') && method === 'DELETE') {
     const id = pathname.slice('/api/users/'.length);
     const idx = demoMembers.findIndex((m) => m.user.id === id);
-    if (idx > 0) demoMembers.splice(idx, 1);
+    if (idx === -1) throw new Error('User not found');
+    if (id === activeUserId) throw new Error('Cannot delete the currently active account.');
+    if (demoMembers.length <= 1) throw new Error('Cannot delete the only remaining account.');
+    demoMembers.splice(idx, 1);
     return { ok: true } as T;
   }
 

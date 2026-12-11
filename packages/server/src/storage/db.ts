@@ -64,6 +64,8 @@ export class PulseDatabase implements PulseDataReader {
     }
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL;');
+    this.db.exec('PRAGMA synchronous = NORMAL;');
+    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.migrate();
   }
@@ -103,6 +105,7 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, key),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
+      CREATE INDEX IF NOT EXISTS idx_user_kv_key_value ON user_kv(key, value);
     `);
 
     const hrCols = this.db.prepare('PRAGMA table_info(heart_rate_samples)').all() as Array<{
@@ -209,9 +212,15 @@ export class PulseDatabase implements PulseDataReader {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
       CREATE INDEX IF NOT EXISTS idx_calories_user_date ON calories_hourly(user_id, date);
+      CREATE INDEX IF NOT EXISTS idx_hr_user_date_ts ON heart_rate_samples(user_id, date, ts);
+      CREATE INDEX IF NOT EXISTS idx_sleep_user_date_ts ON sleep_sessions(user_id, date, start_ts);
+      CREATE INDEX IF NOT EXISTS idx_spo2_user_date_ts ON spo2_samples(user_id, date, ts);
+      CREATE INDEX IF NOT EXISTS idx_workouts_user_date_ts ON workouts(user_id, date, start_ts);
     `);
 
-    this.setKv('schema_version', '2');
+    if (this.getKv('schema_version') !== '2') {
+      this.setKv('schema_version', '2');
+    }
   }
 
   private migrateLegacyV1ToMultiUser(): void {
@@ -351,24 +360,48 @@ export class PulseDatabase implements PulseDataReader {
    * `createdAt` (unix seconds) is the earliest known install time: for upgraded
    * databases it falls back to the default admin row's creation time.
    */
+  private runInTransaction<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT;');
+      return result;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK;');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+  }
+
   getInstanceInfo(): { id: string; createdAt: number } {
     let id = this.getKv('instance_id');
     let createdAt = Number(this.getKv('instance_created_at') ?? 0);
     if (!id || !Number.isFinite(createdAt) || createdAt <= 0) {
-      const nowSec = Math.floor(Date.now() / 1000);
-      const row = this.db.prepare('SELECT MIN(created_at) AS first FROM users').get() as
-        | { first: number | null }
-        | undefined;
-      const firstUserAt = Number(row?.first ?? 0);
-      createdAt = firstUserAt > 0 && firstUserAt <= nowSec ? firstUserAt : nowSec;
-      id = id || crypto.randomUUID();
-      this.setKv('instance_id', id);
-      this.setKv('instance_created_at', String(createdAt));
-      // Databases that existed before analytics IDs were introduced are upgrades,
-      // not new installs: pre-claim the one-time install heartbeat for them.
-      if (nowSec - createdAt > 86_400 && this.getKv('telemetry_install') === null) {
-        this.setKv('telemetry_install', 'upgraded');
-      }
+      return this.runInTransaction(() => {
+        const existingId = this.getKv('instance_id');
+        const existingAt = Number(this.getKv('instance_created_at') ?? 0);
+        if (existingId && Number.isFinite(existingAt) && existingAt > 0) {
+          return { id: existingId, createdAt: existingAt };
+        }
+        const nowSec = Math.floor(Date.now() / 1000);
+        const row = this.db.prepare('SELECT MIN(created_at) AS first FROM users').get() as
+          | { first: number | null }
+          | undefined;
+        const firstUserAt = Number(row?.first ?? 0);
+        const resolvedAt = firstUserAt > 0 && firstUserAt <= nowSec ? firstUserAt : nowSec;
+        const resolvedId = existingId || crypto.randomUUID();
+        this.setKv('instance_id', resolvedId);
+        this.setKv('instance_created_at', String(resolvedAt));
+        // Databases that existed before analytics IDs were introduced are upgrades,
+        // not new installs: pre-claim the one-time install heartbeat for them.
+        if (nowSec - resolvedAt > 86_400 && this.getKv('telemetry_install') === null) {
+          this.setKv('telemetry_install', 'upgraded');
+        }
+        return { id: resolvedId, createdAt: resolvedAt };
+      });
     }
     return { id, createdAt };
   }
@@ -605,7 +638,10 @@ export class PulseDatabase implements PulseDataReader {
 
     let nextRole = existing.role;
     if (patch.role !== undefined) {
-      const candidate: UserRole = patch.role === 'admin' ? 'admin' : 'member';
+      if (patch.role !== 'admin' && patch.role !== 'member') {
+        throw new Error('Role must be either "admin" or "member".');
+      }
+      const candidate: UserRole = patch.role;
       if (existing.role === 'admin' && candidate !== 'admin' && this.countAdmins() <= 1) {
         throw new Error('Cannot demote the last admin account.');
       }
@@ -656,8 +692,11 @@ export class PulseDatabase implements PulseDataReader {
   rotatePersonalApiToken(userId = DEFAULT_USER_ID): string {
     const token = `mpk_${crypto.randomBytes(16).toString('hex')}`;
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    this.setUserKv(userId, 'personal_api_token', encryptString(token, this.masterKey));
-    this.setUserKv(userId, 'personal_api_token_hash', tokenHash);
+    const encrypted = encryptString(token, this.masterKey);
+    this.runInTransaction(() => {
+      this.setUserKv(userId, 'personal_api_token', encrypted);
+      this.setUserKv(userId, 'personal_api_token_hash', tokenHash);
+    });
     return token;
   }
 
@@ -675,8 +714,10 @@ export class PulseDatabase implements PulseDataReader {
 
   saveMiCredentials(creds: MiCredentials, userId = DEFAULT_USER_ID): void {
     const encrypted = encryptString(JSON.stringify(creds), this.masterKey);
-    this.setUserKv(userId, 'mi_credentials', encrypted);
-    this.setUserKv(userId, 'mi_device_id', creds.deviceId);
+    this.runInTransaction(() => {
+      this.setUserKv(userId, 'mi_credentials', encrypted);
+      this.setUserKv(userId, 'mi_device_id', creds.deviceId);
+    });
   }
 
   loadMiCredentials(userId = DEFAULT_USER_ID): MiCredentials | null {
@@ -735,6 +776,24 @@ export class PulseDatabase implements PulseDataReader {
     this.setUserKv(userId, 'sync_status', JSON.stringify(status));
   }
 
+  hasCustomSyncInterval(userId = DEFAULT_USER_ID): boolean {
+    const raw = this.getUserKv(userId, 'user_profile');
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw) as Partial<UserProfileSettings>;
+      return typeof parsed.syncIntervalMinutes === 'number';
+    } catch {
+      return false;
+    }
+  }
+
+  getLatestHeartRateTimestamp(userId = DEFAULT_USER_ID): number | null {
+    const row = this.db
+      .prepare('SELECT MAX(ts) AS max_ts FROM heart_rate_samples WHERE user_id = ?')
+      .get(userId) as { max_ts: number | null } | undefined;
+    return row?.max_ts != null ? Number(row.max_ts) : null;
+  }
+
   // --- Upserts ---
 
   upsertHeartRateSamples(
@@ -745,10 +804,9 @@ export class PulseDatabase implements PulseDataReader {
     if (samples.length === 0) return 0;
     const stmt = this.db.prepare(
       `INSERT INTO heart_rate_samples (user_id, ts, date, bpm, source) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, ts) DO UPDATE SET bpm = excluded.bpm, source = excluded.source`,
+       ON CONFLICT(user_id, ts) DO UPDATE SET date = excluded.date, bpm = excluded.bpm, source = excluded.source`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const s of samples) {
         stmt.run(
           userId,
@@ -758,11 +816,7 @@ export class PulseDatabase implements PulseDataReader {
           s.source ?? 'heart_rate',
         );
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return samples.length;
   }
 
@@ -772,16 +826,11 @@ export class PulseDatabase implements PulseDataReader {
       `INSERT INTO resting_hr_daily (user_id, date, ts, bpm) VALUES (?, ?, ?, ?)
        ON CONFLICT(user_id, date) DO UPDATE SET ts = excluded.ts, bpm = excluded.bpm`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const s of samples) {
         stmt.run(userId, s.date, s.timestamp, s.bpm);
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return samples.length;
   }
 
@@ -812,8 +861,7 @@ export class PulseDatabase implements PulseDataReader {
          hrv_ts = COALESCE(excluded.hrv_ts, sleep_sessions.hrv_ts),
          avg_hr = COALESCE(excluded.avg_hr, sleep_sessions.avg_hr)`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const s of sessions) {
         // Assign sleep session to wake-up date (standard for Recovery morning reports)
         const date = formatDateInTz(s.endTime, timeZone);
@@ -836,11 +884,7 @@ export class PulseDatabase implements PulseDataReader {
           s.avgHr,
         );
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return sessions.length;
   }
 
@@ -848,18 +892,13 @@ export class PulseDatabase implements PulseDataReader {
     if (samples.length === 0) return 0;
     const stmt = this.db.prepare(
       `INSERT INTO spo2_samples (user_id, ts, date, value) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id, ts) DO UPDATE SET value = excluded.value`,
+       ON CONFLICT(user_id, ts) DO UPDATE SET date = excluded.date, value = excluded.value`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const s of samples) {
         stmt.run(userId, s.timestamp, formatDateInTz(s.timestamp, timeZone), s.value);
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return samples.length;
   }
 
@@ -867,18 +906,15 @@ export class PulseDatabase implements PulseDataReader {
     if (records.length === 0) return 0;
     const stmt = this.db.prepare(
       `INSERT INTO steps_hourly (user_id, ts, date, steps) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id, ts) DO UPDATE SET steps = MAX(steps_hourly.steps, excluded.steps)`,
+       ON CONFLICT(user_id, ts) DO UPDATE SET
+         date = excluded.date,
+         steps = CASE WHEN excluded.steps > 0 THEN excluded.steps ELSE steps_hourly.steps END`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const r of records) {
         stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.steps);
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return records.length;
   }
 
@@ -907,8 +943,7 @@ export class PulseDatabase implements PulseDataReader {
          avg_cadence = excluded.avg_cadence,
          zones_json = excluded.zones_json`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const w of records) {
         stmt.run(
           userId,
@@ -931,11 +966,7 @@ export class PulseDatabase implements PulseDataReader {
           JSON.stringify(w.zonesSec),
         );
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return records.length;
   }
 
@@ -943,19 +974,142 @@ export class PulseDatabase implements PulseDataReader {
     if (records.length === 0) return 0;
     const stmt = this.db.prepare(
       `INSERT INTO calories_hourly (user_id, ts, date, calories) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id, ts) DO UPDATE SET calories = MAX(calories_hourly.calories, excluded.calories)`,
+       ON CONFLICT(user_id, ts) DO UPDATE SET
+         date = excluded.date,
+         calories = CASE WHEN excluded.calories > 0 THEN excluded.calories ELSE calories_hourly.calories END`,
     );
-    this.db.exec('BEGIN');
-    try {
+    this.runInTransaction(() => {
       for (const r of records) {
         stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.calories);
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
     return records.length;
+  }
+
+  /**
+   * Atomically persists a full synced metric batch + sync status (+ optional refreshed
+   * credentials) in a single SQLite transaction so crashes/SIGTERM never leave partial data.
+   */
+  commitSyncBatch(
+    batch: {
+      heartRate: HeartRateSample[];
+      restingHr: RestingHrSample[];
+      sleep: SleepSession[];
+      spo2: SpO2Sample[];
+      steps: StepsRecord[];
+      calories: CaloriesRecord[];
+      workouts: WorkoutRecord[];
+    },
+    timeZone: string,
+    userId: string,
+    doneStatus: SyncStatusInfo,
+    updatedCreds?: MiCredentials,
+  ): void {
+    this.runInTransaction(() => {
+      if (updatedCreds) {
+        const encrypted = encryptString(JSON.stringify(updatedCreds), this.masterKey);
+        this.setUserKv(userId, 'mi_credentials', encrypted);
+        this.setUserKv(userId, 'mi_device_id', updatedCreds.deviceId);
+      }
+      if (batch.heartRate.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO heart_rate_samples (user_id, ts, date, bpm, source) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, ts) DO UPDATE SET date = excluded.date, bpm = excluded.bpm, source = excluded.source`,
+        );
+        for (const s of batch.heartRate) {
+          stmt.run(userId, s.timestamp, formatDateInTz(s.timestamp, timeZone), s.bpm, s.source ?? 'heart_rate');
+        }
+      }
+      if (batch.restingHr.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO resting_hr_daily (user_id, date, ts, bpm) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, date) DO UPDATE SET ts = excluded.ts, bpm = excluded.bpm`,
+        );
+        for (const s of batch.restingHr) {
+          stmt.run(userId, s.date, s.timestamp, s.bpm);
+        }
+      }
+      if (batch.sleep.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO sleep_sessions (
+             user_id, start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
+             efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, start_ts) DO UPDATE SET
+             end_ts = excluded.end_ts, date = excluded.date, duration_min = excluded.duration_min,
+             deep_min = excluded.deep_min, light_min = excluded.light_min, rem_min = excluded.rem_min,
+             awake_min = excluded.awake_min, efficiency = excluded.efficiency, stages_json = excluded.stages_json,
+             avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
+             min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
+             max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
+             hrv_ts = COALESCE(excluded.hrv_ts, sleep_sessions.hrv_ts),
+             avg_hr = COALESCE(excluded.avg_hr, sleep_sessions.avg_hr)`,
+        );
+        for (const s of batch.sleep) {
+          stmt.run(
+            userId, s.startTime, s.endTime, formatDateInTz(s.endTime, timeZone),
+            s.durationMin, s.deepMin, s.lightMin, s.remMin, s.awakeMin, s.efficiency,
+            JSON.stringify(s.stages), s.avgHrvMs, s.minHrvMs, s.maxHrvMs, s.hrvAnalysisTimeSec, s.avgHr,
+          );
+        }
+      }
+      if (batch.spo2.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO spo2_samples (user_id, ts, date, value) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, ts) DO UPDATE SET date = excluded.date, value = excluded.value`,
+        );
+        for (const s of batch.spo2) {
+          stmt.run(userId, s.timestamp, formatDateInTz(s.timestamp, timeZone), s.value);
+        }
+      }
+      if (batch.steps.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO steps_hourly (user_id, ts, date, steps) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, ts) DO UPDATE SET
+             date = excluded.date,
+             steps = CASE WHEN excluded.steps > 0 THEN excluded.steps ELSE steps_hourly.steps END`,
+        );
+        for (const r of batch.steps) {
+          stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.steps);
+        }
+      }
+      if (batch.calories.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO calories_hourly (user_id, ts, date, calories) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, ts) DO UPDATE SET
+             date = excluded.date,
+             calories = CASE WHEN excluded.calories > 0 THEN excluded.calories ELSE calories_hourly.calories END`,
+        );
+        for (const r of batch.calories) {
+          stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.calories);
+        }
+      }
+      if (batch.workouts.length > 0) {
+        const stmt = this.db.prepare(
+          `INSERT INTO workouts (
+             user_id, start_ts, end_ts, date, sport_key, category, sport_type,
+             duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
+             avg_pace, max_speed, steps, avg_cadence, zones_json
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, start_ts, sport_key) DO UPDATE SET
+             end_ts = excluded.end_ts, date = excluded.date, category = excluded.category,
+             sport_type = excluded.sport_type, duration_sec = excluded.duration_sec,
+             distance_m = excluded.distance_m, calories = excluded.calories, avg_hr = excluded.avg_hr,
+             max_hr = excluded.max_hr, min_hr = excluded.min_hr, avg_pace = excluded.avg_pace,
+             max_speed = excluded.max_speed, steps = excluded.steps, avg_cadence = excluded.avg_cadence,
+             zones_json = excluded.zones_json`,
+        );
+        for (const w of batch.workouts) {
+          stmt.run(
+            userId, w.startTime, w.endTime, formatDateInTz(w.startTime, timeZone),
+            w.sportKey, w.category, w.sportType, w.durationSec, w.distanceM, w.calories,
+            w.avgHr, w.maxHr, w.minHr, w.avgPaceSecPerKm, w.maxSpeedKmh, w.steps,
+            w.avgCadence, JSON.stringify(w.zonesSec),
+          );
+        }
+      }
+      this.setUserKv(userId, 'sync_status', JSON.stringify(doneStatus));
+    });
   }
 
   // --- Queries ---
@@ -1050,7 +1204,14 @@ export class PulseDatabase implements PulseDataReader {
       remMin: r.rem_min,
       awakeMin: r.awake_min,
       efficiency: r.efficiency,
-      stages: JSON.parse(r.stages_json) as SleepStage[],
+      stages: (() => {
+        try {
+          const parsed = JSON.parse(r.stages_json);
+          return Array.isArray(parsed) ? (parsed as SleepStage[]) : [];
+        } catch {
+          return [];
+        }
+      })(),
       avgHrvMs: r.avg_hrv,
       minHrvMs: r.min_hrv,
       maxHrvMs: r.max_hrv,
@@ -1147,7 +1308,20 @@ export class PulseDatabase implements PulseDataReader {
       maxSpeedKmh: r.max_speed,
       steps: r.steps,
       avgCadence: r.avg_cadence,
-      zonesSec: JSON.parse(r.zones_json) as WorkoutHrZonesSec,
+      zonesSec: (() => {
+        try {
+          const parsed = JSON.parse(r.zones_json) as Partial<WorkoutHrZonesSec>;
+          return {
+            warmup: Number(parsed?.warmup ?? 0) || 0,
+            fatBurn: Number(parsed?.fatBurn ?? 0) || 0,
+            aerobic: Number(parsed?.aerobic ?? 0) || 0,
+            anaerobic: Number(parsed?.anaerobic ?? 0) || 0,
+            extreme: Number(parsed?.extreme ?? 0) || 0,
+          };
+        } catch {
+          return { warmup: 0, fatBurn: 0, aerobic: 0, anaerobic: 0, extreme: 0 };
+        }
+      })(),
     }));
   }
 

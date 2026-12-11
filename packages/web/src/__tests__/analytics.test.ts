@@ -728,4 +728,105 @@ describe('Umami cookieless anonymous app analytics', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it('treats missing syncStatus/lastSyncAt (undefined) as not ready for daily_active', async () => {
+    const api: AnalyticsApiSource = {
+      getMiStatus: async () =>
+        ({
+          connected: true,
+          userId: '12345',
+          region: 'sg',
+          healthHost: 'sg.hlth.io.mi.com',
+          syncing: false,
+          syncStatus: undefined,
+        }) as unknown as MiStatusResponse,
+      getToday: async () => {
+        throw new Error('getToday should not be called before initial sync');
+      },
+      getTrends: async () => {
+        throw new Error('getTrends should not be called');
+      },
+    };
+    const snap = await collectAnalyticsSnapshot(api);
+    expect(snap.readyForDaily).toBe(false);
+  });
+
+  it('queues a follow-up heartbeat when triggered while another heartbeat is in flight', async () => {
+    let resolveFirst!: (val: HeartbeatSnapshot) => void;
+    const firstSnapshotPromise = new Promise<HeartbeatSnapshot>((r) => {
+      resolveFirst = r;
+    });
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+
+    // 1st heartbeat runs while sync hasn't settled -> sends only `install`
+    const p1 = trackHeartbeat({
+      lang: 'en',
+      theme: 'dark',
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.1.7',
+      fetchImpl,
+      getSnapshot: () => firstSnapshotPromise,
+    });
+
+    // 2nd heartbeat arrives mid-flight right as sync finishes -> gets queued and sends daily + monthly
+    const p2 = trackHeartbeat({
+      lang: 'en',
+      theme: 'dark',
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.1.7',
+      fetchImpl,
+      getSnapshot: async () => snapshot,
+    });
+
+    resolveFirst({
+      miConnected: true,
+      miRegion: 'sg',
+      workouts7d: 0,
+      hasHrv: false,
+      syncing: true,
+      readyForDaily: false,
+    });
+
+    const [res1, res2] = await Promise.all([p1, p2]);
+    expect(res1).toEqual(['install', 'daily_active', 'monthly_active']);
+    expect(res2).toEqual(['install', 'daily_active', 'monthly_active']);
+  });
+
+  it('acks already-sent server periods even if a later event throws a network error', async () => {
+    registerLocalApiAdapter(null);
+    const ackPayloads: Array<Record<string, unknown>> = [];
+    let umamiSendCount = 0;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      if (url === '/api/telemetry/claim') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            instanceId: '22222222-3333-4444-8555-666666666666',
+            instanceCreatedAt: Math.floor((NOW - 10 * DAY) / 1000),
+            claims: { install: false, daily: true, monthly: true },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/telemetry/ack') {
+        ackPayloads.push(body);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      umamiSendCount++;
+      // 1 = pageview (ok), 2 = daily_active (ok), 3 = monthly_active (throws!)
+      if (umamiSendCount === 3) {
+        throw new Error('network dropped mid-batch');
+      }
+      return new Response(JSON.stringify({ cache: 'tok_partial' }), { status: 200 });
+    };
+
+    const sent = await heartbeat(fetchImpl, NOW, 'mp_tok');
+    expect(sent).toEqual(['daily_active']);
+    expect(ackPayloads).toEqual([{ install: false, daily: true, monthly: false }]);
+  });
 });

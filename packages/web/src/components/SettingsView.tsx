@@ -19,7 +19,8 @@ import {
   UserCog,
   Users,
 } from 'lucide-react';
-import { PulseApiClient } from '../lib/api';
+import { ApiAuthError, PulseApiClient } from '../lib/api';
+import { IS_DEMO_MODE } from '../lib/demoData';
 import {
   isAnalyticsBuildEnabled,
   isAnalyticsEnabled,
@@ -56,6 +57,7 @@ interface SettingsViewProps {
   updateCheck?: UpdateCheckResult | null;
   onUpdateChecked?: (result: UpdateCheckResult) => void;
   onLock: () => void;
+  onUnauthorized?: () => void;
   onDataChanged: () => void;
   onMiConnected?: () => void;
   onChangeLang: (lang: Lang) => void;
@@ -81,6 +83,7 @@ export function SettingsView({
   updateCheck: externalUpdateCheck,
   onUpdateChecked,
   onLock,
+  onUnauthorized,
   onDataChanged,
   onMiConnected,
   onChangeLang,
@@ -93,6 +96,8 @@ export function SettingsView({
   const isStandalone = localAdapter !== null;
   const [miStatus, setMiStatus] = useState<MiStatusResponse | null>(null);
   const [profile, setProfile] = useState<UserProfileSettings | null>(null);
+  const [ageDraft, setAgeDraft] = useState('');
+  const [syncIntervalDraft, setSyncIntervalDraft] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [captchaCode, setCaptchaCode] = useState('');
@@ -155,12 +160,23 @@ export function SettingsView({
   const [editPassword, setEditPassword] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('member');
 
-  async function refresh() {
+  function handleApiError(err: unknown, setter: (msg: string) => void) {
+    if (err instanceof ApiAuthError) {
+      onUnauthorized?.();
+      return;
+    }
+    setter(err instanceof Error ? err.message : String(err));
+  }
+
+  async function refresh(isActive: () => boolean = () => true) {
     try {
       if (isStandalone) {
         const [status, settings] = await Promise.all([api.getMiStatus(), api.getSettings()]);
+        if (!isActive()) return;
         setMiStatus(status);
         setProfile({ ...settings.profile, language: lang });
+        setAgeDraft(String(settings.profile.age));
+        setSyncIntervalDraft(String(settings.profile.syncIntervalMinutes));
         return;
       }
       const [status, settings, account] = await Promise.all([
@@ -168,23 +184,50 @@ export function SettingsView({
         api.getSettings(),
         api.getAccount(),
       ]);
+      if (!isActive()) return;
       setMiStatus(status);
       setProfile({ ...settings.profile, language: lang });
+      setAgeDraft(String(settings.profile.age));
+      setSyncIntervalDraft(String(settings.profile.syncIntervalMinutes));
       setAccountUser(account.user);
       setAccDisplayName(account.user.displayName);
       setAccUsername(account.user.username);
       setPersonalToken(account.personalApiToken);
       if (account.user.role === 'admin') {
         const usersRes = await api.listUsers();
+        if (!isActive()) return;
         setMembers(usersRes.users);
+      } else {
+        setMembers([]);
       }
     } catch (err) {
-      setError((err as Error).message);
+      if (!isActive()) return;
+      handleApiError(err, setError);
     }
   }
 
   useEffect(() => {
-    void refresh();
+    let active = true;
+    // Reset account-scoped transient UI state whenever the active session/user changes
+    setError(null);
+    setMessage(null);
+    setAccountError(null);
+    setAccountMessage(null);
+    setFamilyError(null);
+    setFamilyMessage(null);
+    setMembers([]);
+    setShowPersonalToken(false);
+    setEditingAccount(false);
+    setChangePassword(false);
+    setAddingMember(false);
+    setEditingMemberId(null);
+    setChallenge(null);
+    setCaptchaCode('');
+    setOtpCode('');
+    void refresh(() => active);
+    return () => {
+      active = false;
+    };
   }, [api]);
 
   useEffect(() => {
@@ -251,7 +294,7 @@ export function SettingsView({
       setMessage(t.regionUpdatedMsg.replace('{host}', res.healthHost));
       await refresh();
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     } finally {
       setBusy(false);
     }
@@ -259,6 +302,8 @@ export function SettingsView({
 
   async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (challenge?.type === 'captcha' && !captchaCode.trim()) return;
+    if (challenge?.type === 'otp' && !otpCode.trim()) return;
     setError(null);
     setMessage(null);
     setBusy(true);
@@ -266,21 +311,24 @@ export function SettingsView({
       challenge?.type === 'otp' ? 'otp' : challenge?.type === 'captcha' ? 'captcha' : 'password';
     try {
       if (challenge?.type === 'otp') {
-        const otpRes = await api.verifyMiOtp(challenge.challengeId, otpCode);
+        const otpRes = await api.verifyMiOtp(challenge.challengeId, otpCode.trim());
         void trackMiLoginResult({ status: 'success', step: loginStep, region: otpRes.region });
         setPassword('');
         setOtpCode('');
         setChallenge(null);
         setMessage(t.loginSuccessQuickSync);
         await refresh();
-        onDataChanged();
-        onMiConnected?.();
+        if (onMiConnected) {
+          onMiConnected();
+        } else {
+          onDataChanged();
+        }
         return;
       }
 
       const res = await api.loginMiPassword(
         challenge?.type === 'captcha'
-          ? { challengeId: challenge.challengeId, captchaCode }
+          ? { challengeId: challenge.challengeId, captchaCode: captchaCode.trim() }
           : { email, password },
       );
       if (res.challenge) {
@@ -296,15 +344,25 @@ export function SettingsView({
       }
       void trackMiLoginResult({ status: 'success', step: loginStep, region: res.region });
       setPassword('');
+      setCaptchaCode('');
       setOtpCode('');
       setChallenge(null);
       setMessage(t.loginSuccessQuickSync);
       await refresh();
-      onDataChanged();
-      onMiConnected?.();
+      if (onMiConnected) {
+        onMiConnected();
+      } else {
+        onDataChanged();
+      }
     } catch (err) {
       void trackMiLoginResult({ status: 'error', step: loginStep, error: err });
-      setError((err as Error).message);
+      // Server consumes & deletes captcha challengeId on submission; clear stale challenge
+      // so the user isn't trapped resubmitting an expired challengeId.
+      if (challenge?.type === 'captcha') {
+        setChallenge(null);
+        setCaptchaCode('');
+      }
+      handleApiError(err, setError);
     } finally {
       setBusy(false);
     }
@@ -318,11 +376,11 @@ export function SettingsView({
       const res = await api.resendMiOtp(challenge.challengeId);
       setMessage(
         res.maskedTarget
-          ? `Verification code re-sent to ${res.maskedTarget}.`
-          : 'Verification code re-sent to your Mi email.',
+          ? t.otpResentTo.replace('{target}', res.maskedTarget)
+          : t.otpResentGeneric,
       );
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     } finally {
       setBusy(false);
     }
@@ -336,7 +394,7 @@ export function SettingsView({
       await refresh();
       onDataChanged();
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     } finally {
       setBusy(false);
     }
@@ -361,7 +419,7 @@ export function SettingsView({
       await refresh();
       onDataChanged();
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     } finally {
       setSyncBusy(false);
       setActiveSyncDays(null);
@@ -372,14 +430,27 @@ export function SettingsView({
     e.preventDefault();
     if (!profile) return;
     setError(null);
+    const parsedAge = Math.min(110, Math.max(10, Math.round(Number(ageDraft) || profile.age || 30)));
+    const parsedInterval = Math.min(
+      1440,
+      Math.max(0, Math.round(syncIntervalDraft.trim() === '' ? 0 : Number(syncIntervalDraft) || 0)),
+    );
+    const nextProfile: UserProfileSettings = {
+      ...profile,
+      age: parsedAge,
+      syncIntervalMinutes: parsedInterval,
+      language: lang,
+    };
     try {
-      const res = await api.updateSettings({ ...profile, language: lang });
+      const res = await api.updateSettings(nextProfile);
       setProfile({ ...res.profile, language: lang });
+      setAgeDraft(String(res.profile.age));
+      setSyncIntervalDraft(String(res.profile.syncIntervalMinutes));
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2000);
       onDataChanged();
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     }
   }
 
@@ -413,7 +484,7 @@ export function SettingsView({
       }
       onUsersChanged();
     } catch (err) {
-      setAccountError((err as Error).message);
+      handleApiError(err, setAccountError);
     } finally {
       setAccountBusy(false);
     }
@@ -425,7 +496,7 @@ export function SettingsView({
       setPersonalToken(res.personalApiToken);
       setShowPersonalToken(true);
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     }
   }
 
@@ -463,7 +534,7 @@ export function SettingsView({
       setMembers(usersRes.users);
       onUsersChanged();
     } catch (err) {
-      setFamilyError((err as Error).message);
+      handleApiError(err, setFamilyError);
     } finally {
       setFamilyBusy(false);
     }
@@ -475,11 +546,12 @@ export function SettingsView({
     setFamilyMessage(null);
     setFamilyBusy(true);
     try {
+      const isSelfEdit = memberId === activeUser?.id;
       const res = await api.updateUser(memberId, {
         displayName: editName,
         username: editUsername,
         role: editRole,
-        ...(editPassword ? { password: editPassword } : {}),
+        ...(!isSelfEdit && editPassword ? { password: editPassword } : {}),
       });
       setEditingMemberId(null);
       setEditPassword('');
@@ -496,7 +568,7 @@ export function SettingsView({
       setMembers(usersRes.users);
       onUsersChanged();
     } catch (err) {
-      setFamilyError((err as Error).message);
+      handleApiError(err, setFamilyError);
     } finally {
       setFamilyBusy(false);
     }
@@ -513,7 +585,7 @@ export function SettingsView({
       setMembers(usersRes.users);
       onUsersChanged();
     } catch (err) {
-      setFamilyError((err as Error).message);
+      handleApiError(err, setFamilyError);
     } finally {
       setFamilyBusy(false);
     }
@@ -531,7 +603,7 @@ export function SettingsView({
       await refresh();
       onDataChanged();
     } catch (err) {
-      setError((err as Error).message);
+      handleApiError(err, setError);
     } finally {
       setBusy(false);
     }
@@ -621,7 +693,7 @@ export function SettingsView({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
-                      Username
+                      {t.accountUsernameLabel}
                     </label>
                     <input
                       type="text"
@@ -652,7 +724,7 @@ export function SettingsView({
 
                 {changePassword && (
                   <div className="space-y-2.5">
-                    {authRequired && (
+                    {(activeUser.hasPassword || (authRequired && activeUser.id === 'default')) && (
                       <div>
                         <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
                           {t.currentPasswordLabel}
@@ -745,7 +817,7 @@ export function SettingsView({
                   <div className="relative">
                     <select
                       value={miStatus.region ?? 'sg'}
-                      disabled={busy}
+                      disabled={busy || syncBusy || bgSyncing}
                       onChange={(e) => void handleRegionChange(e.target.value)}
                       className="h-9 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2.5 pr-10 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-emerald-400/60"
                     >
@@ -833,9 +905,9 @@ export function SettingsView({
 
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || syncBusy || bgSyncing}
                 onClick={handleDisconnectMi}
-                className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
               >
                 {t.disconnectMi}
               </button>
@@ -880,6 +952,18 @@ export function SettingsView({
                     placeholder={t.captchaLabel}
                     className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                   />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setChallenge(null);
+                      setCaptchaCode('');
+                      setError(null);
+                    }}
+                    className="rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/15 dark:text-zinc-300 dark:hover:bg-white/5"
+                  >
+                    {t.cancel}
+                  </button>
                 </div>
               )}
 
@@ -924,7 +1008,7 @@ export function SettingsView({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-[11px] font-semibold underline"
                       >
-                        Verify on Xiaomi <ExternalLink className="h-3 w-3" />
+                        {t.verifyOnXiaomi} <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>
@@ -933,7 +1017,11 @@ export function SettingsView({
 
               <button
                 type="submit"
-                disabled={busy || (challenge?.type === 'otp' && !otpCode.trim())}
+                disabled={
+                  busy ||
+                  (challenge?.type === 'otp' && !otpCode.trim()) ||
+                  (challenge?.type === 'captcha' && !captchaCode.trim())
+                }
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white transition active:scale-[0.99] hover:bg-emerald-500 disabled:opacity-60 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
               >
                 {busy && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
@@ -976,7 +1064,7 @@ export function SettingsView({
             {localAdapter.clearLocalData && (
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || syncBusy || bgSyncing}
                 onClick={() => void handleClearLocalCache()}
                 className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
@@ -1249,13 +1337,19 @@ export function SettingsView({
                           />
                         </div>
                         <div className="grid grid-cols-3 gap-2">
-                          <input
-                            type="password"
-                            value={editPassword}
-                            onChange={(e) => setEditPassword(e.target.value)}
-                            placeholder={t.newPasswordLabel}
-                            className="col-span-2 h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
-                          />
+                          {isSelf ? (
+                            <div className="col-span-2 flex items-center text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {t.selfPasswordHint}
+                            </div>
+                          ) : (
+                            <input
+                              type="password"
+                              value={editPassword}
+                              onChange={(e) => setEditPassword(e.target.value)}
+                              placeholder={t.newPasswordLabel}
+                              className="col-span-2 h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
+                            />
+                          )}
                           <div className="relative">
                             <select
                               value={editRole}
@@ -1304,8 +1398,20 @@ export function SettingsView({
                   type="number"
                   min={10}
                   max={110}
-                  value={profile.age}
-                  onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) || 30 })}
+                  value={ageDraft}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAgeDraft(val);
+                    const n = Number(val);
+                    if (val.trim() !== '' && Number.isFinite(n)) {
+                      setProfile({ ...profile, age: n });
+                    }
+                  }}
+                  onBlur={() => {
+                    const clamped = Math.min(110, Math.max(10, Math.round(Number(ageDraft) || 30)));
+                    setAgeDraft(String(clamped));
+                    setProfile({ ...profile, age: clamped });
+                  }}
                   className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
@@ -1425,10 +1531,28 @@ export function SettingsView({
                   type="number"
                   min={0}
                   max={1440}
-                  value={profile.syncIntervalMinutes}
-                  onChange={(e) =>
-                    setProfile({ ...profile, syncIntervalMinutes: Number(e.target.value) || 0 })
-                  }
+                  value={syncIntervalDraft}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSyncIntervalDraft(val);
+                    const n = Number(val);
+                    if (val.trim() !== '' && Number.isFinite(n)) {
+                      setProfile({ ...profile, syncIntervalMinutes: n });
+                    }
+                  }}
+                  onBlur={() => {
+                    const clamped = Math.min(
+                      1440,
+                      Math.max(
+                        0,
+                        Math.round(
+                          syncIntervalDraft.trim() === '' ? 0 : Number(syncIntervalDraft) || 0,
+                        ),
+                      ),
+                    );
+                    setSyncIntervalDraft(String(clamped));
+                    setProfile({ ...profile, syncIntervalMinutes: clamped });
+                  }}
                   className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
@@ -1618,7 +1742,7 @@ export function SettingsView({
           </div>
         )}
 
-        {isAnalyticsBuildEnabled() && (
+        {!IS_DEMO_MODE && isAnalyticsBuildEnabled() && (
           <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-zinc-200/80 pt-3 dark:border-white/8">
             <div className="min-w-0">
               <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">

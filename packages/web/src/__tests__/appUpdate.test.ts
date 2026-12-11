@@ -48,6 +48,7 @@ describe('appUpdate semver & GitHub Release parsing', () => {
     expect(info?.ipaName).toBe('miband-pulse-0.1.3-ios-unsigned.ipa');
     expect(formatApkSize(resolveUpdateAssetSizeBytes(info!, 'android'))).toBe('24.9 MB');
     expect(formatApkSize(resolveUpdateAssetSizeBytes(info!, 'ios'))).toBe('14.0 MB');
+    expect(resolveUpdateAssetSizeBytes(info!, null)).toBeNull();
     expect(resolveUpdateDownloadUrl(info!, 'android')).toContain('miband-pulse-0.1.3-android.apk');
     expect(resolveUpdateDownloadUrl(info!, 'ios')).toContain(
       'miband-pulse-0.1.3-ios-unsigned.ipa',

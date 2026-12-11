@@ -43,17 +43,18 @@ export function computeStats(values: number[], minStd: number): BaselineStats | 
 }
 
 /**
- * Maps a Z-score to a 0–100 recovery sub-score where z=0 -> 70, z=+1.5 -> ~96, z=-1.5 -> ~34.
+ * Maps a Z-score to a 5–100 recovery sub-score centered at 70 when at personal baseline:
+ *   z = +2.0 -> 100, z = +1.5 -> 93, z = 0 -> 70, z = -1.5 -> 31, z = -2.5 -> 5.
+ * Asymmetric negative slope ensures severe illness/fatigue reliably reaches the Red zone.
  */
 function zScoreToSubScore(z: number): number {
-  const clamped = Math.max(-2.5, Math.min(2.5, z));
-  // Smooth sigmoid-like mapping centered at 70 when at personal baseline
-  const score = 70 + clamped * 19;
+  const clamped = Math.max(-2.5, Math.min(2.0, z));
+  const score = clamped >= 0 ? 70 + clamped * 15 : 70 + clamped * 26;
   return Math.round(Math.max(5, Math.min(100, score)));
 }
 
 /**
- * Calculates daily Recovery (0–100) using rolling 30–60 day personal baselines:
+ * Calculates daily Recovery (0–100) using rolling 60-day personal baselines:
  *   - Overnight ln(HRV) Z-score (weight 45%)
  *   - Resting Heart Rate inverted Z-score (weight 30%)
  *   - Sleep performance score (weight 25%)
@@ -64,8 +65,12 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
   const notes: string[] = [];
 
   // HRV baseline in log-space (Plews / Buchheit lnRMSSD method)
-  const validHrv = input.baselineHrvValues.filter((v) => v >= 5 && v <= 300);
-  const validRhr = input.baselineRhrValues.filter((v) => v >= 30 && v <= 130);
+  const validHrv = input.baselineHrvValues.filter(
+    (v) => Number.isFinite(v) && v >= 5 && v <= 300,
+  );
+  const validRhr = input.baselineRhrValues.filter(
+    (v) => Number.isFinite(v) && v >= 30 && v <= 130,
+  );
 
   const rawHrvStats = computeStats(validHrv, 5);
   const lnHrvStats = computeStats(
@@ -74,13 +79,14 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
   );
   const rhrStats = computeStats(validRhr, 2.5);
 
-  const calibrating =
-    (validHrv.length > 0 && validHrv.length < 7) ||
-    (validHrv.length === 0 && validRhr.length < 7);
-
   let hrvComponent: number | null = null;
   let hrvDeltaPct: number | null = null;
-  if (input.hrvMs != null && input.hrvMs >= 5) {
+  if (
+    input.hrvMs != null &&
+    Number.isFinite(input.hrvMs) &&
+    input.hrvMs >= 5 &&
+    input.hrvMs <= 300
+  ) {
     if (lnHrvStats && rawHrvStats) {
       const z = (Math.log(input.hrvMs) - lnHrvStats.mean) / lnHrvStats.std;
       hrvComponent = zScoreToSubScore(z);
@@ -95,7 +101,12 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
 
   let rhrComponent: number | null = null;
   let rhrDeltaBpm: number | null = null;
-  if (input.restingHrBpm != null && input.restingHrBpm >= 30) {
+  if (
+    input.restingHrBpm != null &&
+    Number.isFinite(input.restingHrBpm) &&
+    input.restingHrBpm >= 30 &&
+    input.restingHrBpm <= 130
+  ) {
     if (rhrStats) {
       // Lower RHR than baseline = better recovery (inverted Z-score)
       const z = (rhrStats.mean - input.restingHrBpm) / rhrStats.std;
@@ -106,7 +117,13 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
     }
   }
 
-  const sleepComponent = input.sleepScore;
+  const sleepComponent =
+    input.sleepScore != null && Number.isFinite(input.sleepScore) ? input.sleepScore : null;
+
+  // Calibrating whenever an active baseline-driven component has < 7 days of personal history.
+  const calibrating =
+    (hrvComponent != null && validHrv.length < 7) ||
+    (rhrComponent != null && validRhr.length < 7);
 
   // Weighted combination with dynamic renormalization
   const weighted: Array<{ score: number; weight: number }> = [];

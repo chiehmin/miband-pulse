@@ -34,16 +34,14 @@ const { latestRelease } = await generateAltStoreSourceFile(join(out, 'altstore-s
 // Bake latest direct APK / IPA download URLs & version into the built landing page HTML
 // so visitors get zero-latency direct downloads even if GitHub's client API is rate-limited.
 const rootPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const fallbackVersion = String(rootPkg.version || '0.1.6').replace(/^v/i, '');
+const fallbackVersion = String(rootPkg.version || '0.1.7').replace(/^v/i, '');
 const resolvedVersion = latestRelease.version || fallbackVersion;
 const apkVersion = latestRelease.apkVersion || resolvedVersion;
 const ipaVersion = latestRelease.ipaVersion || resolvedVersion;
-const apkUrl =
-  latestRelease.apkUrl ||
-  `https://github.com/chiehmin/miband-pulse/releases/download/v${apkVersion}/miband-pulse-${apkVersion}-android.apk`;
-const ipaUrl =
-  latestRelease.ipaUrl ||
-  `https://github.com/chiehmin/miband-pulse/releases/download/v${ipaVersion}/miband-pulse-${ipaVersion}-ios-unsigned.ipa`;
+// Fall back to the GitHub Releases page instead of fabricating a potentially 404 direct asset URL
+// if the latest release hasn't attached an APK or IPA yet.
+const apkUrl = latestRelease.apkUrl || latestRelease.releaseUrl;
+const ipaUrl = latestRelease.ipaUrl || latestRelease.releaseUrl;
 
 const builtIndexPath = join(out, 'index.html');
 let indexHtml = readFileSync(builtIndexPath, 'utf8');

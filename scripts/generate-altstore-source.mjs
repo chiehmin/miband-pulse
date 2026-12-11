@@ -1,4 +1,4 @@
-// Generates an AltStore / SideStore-compatible source manifest (`altstore-source.json`)
+// Generates an AltStore-compatible source manifest (`altstore-source.json`)
 // from published GitHub Releases containing unsigned ARM64 `.ipa` assets.
 //
 // Usage:
@@ -28,8 +28,17 @@ export function normalizeIosVersion(tagOrVersion) {
 }
 
 /**
+ * Parses an ISO timestamp string safely, returning 0 for missing/invalid values
+ * so sort comparators never evaluate to NaN.
+ */
+function parseReleaseTimestamp(value) {
+  const ts = Date.parse(String(value ?? ''));
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+/**
  * Converts GitHub Release markdown notes into clean plain text suitable for
- * AltStore / SideStore release notes cards.
+ * AltStore release notes cards.
  */
 export function sanitizeReleaseNotes(markdown, fallbackVersion) {
   const raw = String(markdown ?? '').trim();
@@ -116,7 +125,7 @@ export function extractLatestReleaseMeta(releases, repo = DEFAULT_REPO) {
 
   const stable = published.filter((r) => !r.prerelease);
   const pool = stable.length > 0 ? stable : published;
-  pool.sort((a, b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0));
+  pool.sort((a, b) => parseReleaseTimestamp(b.publishedAt) - parseReleaseTimestamp(a.publishedAt));
 
   const latestApkRel = pool.find((r) => r.apk) ?? null;
   const latestIpaRel = pool.find((r) => r.ipa) ?? null;
@@ -139,14 +148,14 @@ export function extractLatestReleaseMeta(releases, repo = DEFAULT_REPO) {
 }
 
 /**
- * Builds the AltStore / SideStore source JSON object from an array of GitHub Release
+ * Builds the AltStore source JSON object from an array of GitHub Release
  * payloads (as returned by `GET /repos/:owner/:repo/releases`).
  *
- * Intentionally omits `buildVersion` inside `versions[]` so AltStore/SideStore
+ * Intentionally omits `buildVersion` inside `versions[]` so AltStore
  * compares `version` (`CFBundleShortVersionString`) directly without failing on
  * CI run-number `CFBundleVersion` differences.
  */
-export function buildAltStoreSource(releases) {
+export function buildAltStoreSource(releases, repo = DEFAULT_REPO) {
   const validReleases = (Array.isArray(releases) ? releases : [])
     .filter((rel) => rel && !rel.draft)
     .map((rel) => {
@@ -165,7 +174,7 @@ export function buildAltStoreSource(releases) {
         releaseUrl:
           typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/')
             ? rel.html_url
-            : `https://github.com/${DEFAULT_REPO}/releases/tag/${rel.tag_name}`,
+            : `https://github.com/${repo}/releases/tag/${rel.tag_name}`,
       };
     })
     .filter(Boolean);
@@ -175,7 +184,7 @@ export function buildAltStoreSource(releases) {
   const chosen = stable.length > 0 ? stable : validReleases;
 
   // Deduplicate by version (keep newest published entry) and sort newest-first.
-  chosen.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  chosen.sort((a, b) => parseReleaseTimestamp(b.date) - parseReleaseTimestamp(a.date));
   const seenVersions = new Set();
   const versions = [];
   for (const item of chosen) {
@@ -200,7 +209,7 @@ export function buildAltStoreSource(releases) {
     subtitle: 'HRV Recovery, Strain, Sleep & VO₂ max for Xiaomi Mi Bands',
     localizedDescription:
       'Unlock the full physiology potential of your Xiaomi Mi Band — with zero home server and zero subscriptions.\n\n' +
-      'MiBand Pulse connects directly to Xiaomi Mi Fitness Cloud from your iPhone, stores 60 days of history in on-device SQLite (credentials encrypted in iOS Keychain), and computes transparent, unit-tested sports-science metrics:\n' +
+      'MiBand Pulse connects directly to Xiaomi Mi Fitness Cloud from your iPhone, stores 120+ days of history in on-device SQLite (credentials encrypted in device-only iOS Keychain), and computes transparent, unit-tested sports-science metrics:\n' +
       '• Recovery Score (0–100%) from overnight ln(HRV), Resting HR & Sleep vs. your 30–60 day personal baseline\n' +
       '• Cardiovascular Strain (0–100% & 0–21) via Banister exponential TRIMP + daily target zone\n' +
       '• Dynamic Sleep Need & Sleep Score (Deep, REM, Light, Awake, Efficiency)\n' +
@@ -261,7 +270,7 @@ export function buildAltStoreSource(releases) {
           imageURL: `${SITE_BASE_URL}/og-image.png`,
           notify: true,
           appID: BUNDLE_ID,
-          url: chosen[0]?.releaseUrl ?? `https://github.com/${DEFAULT_REPO}/releases/latest`,
+          url: chosen[0]?.releaseUrl ?? `https://github.com/${repo}/releases/latest`,
         },
       ]
     : [];
@@ -283,37 +292,74 @@ export function buildAltStoreSource(releases) {
   };
 }
 
+async function fetchReleasesWithRetry(fetchImpl, repo, token, maxAttempts = 3) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'MiBand-Pulse-AltStore-Generator',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const url = `https://api.github.com/repos/${repo}/releases?per_page=100`;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 15_000) : null;
+    try {
+      const res = await fetchImpl(url, { headers, signal: controller?.signal });
+      if (!res.ok) {
+        throw new Error(`GitHub Releases API returned HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (!Array.isArray(data)) {
+        throw new Error('GitHub Releases API returned a non-array payload');
+      }
+      return data;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts) {
+        const delayMs = attempt * 1000;
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+  throw lastErr ?? new Error('Failed to fetch GitHub Releases');
+}
+
 /**
  * Fetches releases from GitHub REST API and writes `altstore-source.json`.
+ * In CI (`CI=true` or `options.strict=true`), fails non-zero if GitHub Releases cannot be
+ * retrieved so a transient API error never overwrites production `altstore-source.json` with
+ * an empty version list.
  */
 export async function generateAltStoreSourceFile(outputPath, options = {}) {
   const repo = options.repo || process.env.ALTSTORE_REPO || DEFAULT_REPO;
   const token = options.token || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
   const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const strict =
+    typeof options.strict === 'boolean'
+      ? options.strict
+      : process.env.CI === 'true' || process.env.CI === '1';
+  const maxAttempts = options.maxAttempts ?? (strict ? 3 : 2);
 
   let releases = [];
   try {
-    const headers = {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'MiBand-Pulse-AltStore-Generator',
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    const res = await fetchImpl(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
-      headers,
-    });
-    if (!res.ok) {
-      throw new Error(`GitHub Releases API returned HTTP ${res.status}`);
-    }
-    releases = await res.json();
+    releases = await fetchReleasesWithRetry(fetchImpl, repo, token, maxAttempts);
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (strict) {
+      throw new Error(
+        `[altstore-source] Aborting deploy: failed to fetch GitHub Releases for ${repo} (${msg}). Refusing to publish an empty altstore-source.json.`,
+      );
+    }
     console.warn(
-      `[altstore-source] Warning: could not fetch GitHub Releases (${err instanceof Error ? err.message : String(err)}); emitting manifest with empty versions.`,
+      `[altstore-source] Warning: could not fetch GitHub Releases (${msg}); emitting manifest with empty versions (non-CI local build).`,
     );
   }
 
-  const manifest = buildAltStoreSource(releases);
+  const manifest = buildAltStoreSource(releases, repo);
   const latestRelease = extractLatestReleaseMeta(releases, repo);
   mkdirSync(dirname(outputPath), { recursive: true });
   writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');

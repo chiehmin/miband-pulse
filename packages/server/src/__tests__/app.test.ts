@@ -99,6 +99,53 @@ describe('Hono API, Bearer Auth & CORS', () => {
     expect(healthJson.ok).toBe(true);
     expect(healthJson.version).toBe(serverPkg.version);
 
+    // Unknown /api/* route returns 404 JSON and impossible calendar dates return 400
+    const notFound = await app.request('/api/nonexistent-route', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(notFound.status).toBe(404);
+    const badDate = await app.request('/api/dashboard/day/2026-02-31', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(badDate.status).toBe(400);
+
+    // Security headers are attached
+    expect(health.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(health.headers.get('x-frame-options')).toBe('DENY');
+
+    db.close();
+  });
+
+  it('defaults CORS off, revokes tokens when API_AUTH_PASSWORD rotates, and allows downward step correction', async () => {
+    const { loadConfig } = await import('../config.js');
+    const { encryptString, decryptString } = await import('../storage/secret.js');
+    const cfgDefault = loadConfig({});
+    expect(cfgDefault.corsOrigin).toBe('');
+    expect(loadConfig({ CORS_ORIGIN: '' }).corsOrigin).toBe('');
+    expect(() => loadConfig({ TZ: 'Invalid/Timezone_XYZ' })).toThrow(/Invalid TZ/i);
+
+    // Rotating API_AUTH_PASSWORD invalidates prior 30-day tokens
+    const key = crypto.randomBytes(32);
+    const db = new PulseDatabase(':memory:', key);
+    const authOld = new BearerAuthManager({ password: 'old-env-password', staticAccessToken: '', signingKey: key, db });
+    const issued = authOld.issueSessionToken(db.getUserById('default')!);
+    expect(authOld.resolveToken(issued.token)).not.toBeNull();
+    const authRotated = new BearerAuthManager({ password: 'new-env-password', staticAccessToken: '', signingKey: key, db });
+    expect(authRotated.resolveToken(issued.token)).toBeNull();
+
+    // Truncated GCM auth tags are rejected
+    const enc = encryptString('secret', key);
+    const parts = enc.split(':');
+    parts[2] = Buffer.alloc(4).toString('base64');
+    expect(() => decryptString(parts.join(':'), key)).toThrow(/tag length/i);
+
+    // Steps upsert allows wearable-only re-sync to correct previously inflated hourly buckets downward
+    db.upsertSteps([{ timestamp: 1796800000, steps: 900 }], 'Asia/Taipei');
+    db.upsertSteps([{ timestamp: 1796800000, steps: 760 }], 'Asia/Taipei');
+    const stepsMap = db.getStepsByDateRange('2026-12-01', '2026-12-31');
+    const total = [...stepsMap.values()].reduce((a, b) => a + b, 0);
+    expect(total).toBe(760);
+
     db.close();
   });
 });

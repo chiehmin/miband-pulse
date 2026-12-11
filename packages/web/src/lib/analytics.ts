@@ -390,7 +390,7 @@ export async function collectAnalyticsSnapshot(
     status.syncStatus?.lastSyncStatus === 'syncing' ||
     Boolean(options.isSyncingLocally);
   const hasCompletedInitialSync =
-    status.syncStatus?.lastSyncAt !== null || status.syncStatus?.lastSyncStatus === 'error';
+    status.syncStatus?.lastSyncAt != null || status.syncStatus?.lastSyncStatus === 'error';
   const statusDeviceModel = status.deviceModelName ?? status.syncStatus?.deviceModel ?? null;
 
   if (!hasCompletedInitialSync || (activeSync && !options.allowBusyReturningFallback)) {
@@ -543,14 +543,32 @@ export async function trackHeartbeat(options: {
   hostnameOverride?: string;
 }): Promise<HeartbeatEvent[]> {
   if (!canSend(options.force)) return [];
-  if (heartbeatInFlight) return heartbeatInFlight;
-  heartbeatInFlight = runHeartbeat(options).finally(() => {
+  if (heartbeatInFlight) {
+    // Queue the latest options so sync-completion triggers arriving during an in-flight
+    // check aren't silently dropped.
+    queuedHeartbeatOptions = options;
+    return heartbeatInFlight;
+  }
+  const run = (async (): Promise<HeartbeatEvent[]> => {
+    const firstSent = await runHeartbeat(options);
+    if (queuedHeartbeatOptions) {
+      const next = queuedHeartbeatOptions;
+      queuedHeartbeatOptions = null;
+      if (canSend(next.force)) {
+        const followSent = await runHeartbeat(next);
+        return [...firstSent, ...followSent];
+      }
+    }
+    return firstSent;
+  })();
+  heartbeatInFlight = run.finally(() => {
     heartbeatInFlight = null;
   });
   return heartbeatInFlight;
 }
 
 let heartbeatInFlight: Promise<HeartbeatEvent[]> | null = null;
+let queuedHeartbeatOptions: Parameters<typeof trackHeartbeat>[0] | null = null;
 
 async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Promise<HeartbeatEvent[]> {
   const nowMs = options.nowMs ?? Date.now();
@@ -591,49 +609,52 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
     // Pageview keeps Umami's Pages / Devices / Countries panels populated.
     if (!(await sender.send())) return [];
 
-    if (shouldSendInstall) {
-      if (await sender.send('install', common)) {
-        sent.push('install');
-        if (plan.persistLocally) writeStorage(INSTALL_SENT_KEY, plan.periods.day);
+    try {
+      if (shouldSendInstall) {
+        if (await sender.send('install', common)) {
+          sent.push('install');
+          if (plan.persistLocally) writeStorage(INSTALL_SENT_KEY, plan.periods.day);
+        }
       }
-    }
 
-    if (shouldSendDaily && snapshot) {
-      const ok = await sender.send('daily_active', {
-        ...common,
-        lang: options.lang,
-        theme: options.theme,
-        mi_region: snapshot.miRegion ?? 'none',
-        device_model: sanitizeAnalyticsDeviceModel(snapshot.deviceModel),
-        workouts_7d: Math.max(0, Math.round(snapshot.workouts7d)),
-        has_hrv: Boolean(snapshot.hasHrv),
-        install_age: installAgeBucket(plan.firstSeenMs, nowMs),
-      });
-      if (ok) {
-        sent.push('daily_active');
-        if (plan.persistLocally) writeStorage(LAST_DAILY_KEY, plan.periods.day);
+      if (shouldSendDaily && snapshot) {
+        const ok = await sender.send('daily_active', {
+          ...common,
+          lang: options.lang,
+          theme: options.theme,
+          mi_region: snapshot.miRegion ?? 'none',
+          device_model: sanitizeAnalyticsDeviceModel(snapshot.deviceModel),
+          workouts_7d: Math.max(0, Math.round(snapshot.workouts7d)),
+          has_hrv: Boolean(snapshot.hasHrv),
+          install_age: installAgeBucket(plan.firstSeenMs, nowMs),
+        });
+        if (ok) {
+          sent.push('daily_active');
+          if (plan.persistLocally) writeStorage(LAST_DAILY_KEY, plan.periods.day);
+        }
       }
-    }
 
-    if (shouldSendMonthly) {
-      if (await sender.send('monthly_active', common)) {
-        sent.push('monthly_active');
-        if (plan.persistLocally) writeStorage(LAST_MONTHLY_KEY, plan.periods.month);
+      if (shouldSendMonthly) {
+        if (await sender.send('monthly_active', common)) {
+          sent.push('monthly_active');
+          if (plan.persistLocally) writeStorage(LAST_MONTHLY_KEY, plan.periods.month);
+        }
       }
-    }
-
-    if (!plan.persistLocally && sent.length > 0) {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (options.token) headers.Authorization = `Bearer ${options.token}`;
-      await callFetch(fetchFn, '/api/telemetry/ack', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          install: sent.includes('install'),
-          daily: sent.includes('daily_active'),
-          monthly: sent.includes('monthly_active'),
-        }),
-      }).catch(() => undefined);
+    } finally {
+      // Always ack any periods that succeeded even if a subsequent event threw a network error.
+      if (!plan.persistLocally && sent.length > 0) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (options.token) headers.Authorization = `Bearer ${options.token}`;
+        await callFetch(fetchFn, '/api/telemetry/ack', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            install: sent.includes('install'),
+            daily: sent.includes('daily_active'),
+            monthly: sent.includes('monthly_active'),
+          }),
+        }).catch(() => undefined);
+      }
     }
   } catch {
     // Analytics must never break the app

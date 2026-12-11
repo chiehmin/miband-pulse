@@ -62,10 +62,11 @@ function round2(v: number): number {
 
 /**
  * Computes 7-day acute vs. 28-day chronic Banister TRIMP balance (ACWR)
- * plus weekly Zone 2–3 aerobic fat-burn minutes.
+ * plus weekly Zone 2–5 aerobic minutes.
  */
 export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSummary {
-  const firstActiveIdx = entries.findIndex((e) => e.hasHrData);
+  const window28 = entries.slice(-28);
+  const firstActiveIdx = window28.findIndex((e) => e.hasHrData);
   if (firstActiveIdx === -1) {
     return {
       acuteTrimp7d: 0,
@@ -80,34 +81,48 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
     };
   }
 
-  const activeSlice = entries.slice(firstActiveIdx);
+  const activeSlice = window28.slice(firstActiveIdx);
   const activeSpanDays = activeSlice.length;
   const acuteSlice = activeSlice.slice(-Math.min(7, activeSpanDays));
 
-  const lastIsPartial = activeSlice[activeSlice.length - 1]?.isPartialDay === true && activeSpanDays > 7;
+  const lastIsPartial = activeSlice[activeSlice.length - 1]?.isPartialDay === true && activeSpanDays >= 2;
   const acuteSum = acuteSlice.reduce((sum, e) => sum + e.rawTrimp, 0);
   const chronicSum = activeSlice.reduce((sum, e) => sum + e.rawTrimp, 0);
+  const currentAcuteAvg = acuteSum / acuteSlice.length;
+  const currentChronicAvg = chronicSum / activeSpanDays;
 
-  let acuteTrimp7d = round1(acuteSum / acuteSlice.length);
-  let chronicTrimp28d = round1(chronicSum / activeSpanDays);
+  let acuteTrimp7d = round1(currentAcuteAvg);
+  let chronicTrimp28d = round1(currentChronicAvg);
+  let weeklyTrimpTotal = round1(acuteSum);
+  let weeklyAerobicMin = Math.round(acuteSlice.reduce((sum, e) => sum + e.aerobicMin, 0));
+
   if (lastIsPartial) {
     const completedSlice = activeSlice.slice(0, -1);
-    const completedAcute = completedSlice.slice(-7);
-    const completedAcuteAvg =
-      completedAcute.reduce((sum, e) => sum + e.rawTrimp, 0) / completedAcute.length;
+    const completedAcute = completedSlice.slice(-Math.min(7, completedSlice.length));
+    const completedAcuteSum = completedAcute.reduce((sum, e) => sum + e.rawTrimp, 0);
+    const completedAcuteAvg = completedAcuteSum / completedAcute.length;
     const completedChronicAvg =
       completedSlice.reduce((sum, e) => sum + e.rawTrimp, 0) / completedSlice.length;
-    acuteTrimp7d = round1(Math.max(completedAcuteAvg, acuteSum / acuteSlice.length));
-    chronicTrimp28d = round1(Math.max(completedChronicAvg, chronicSum / activeSpanDays));
-  }
-  const weeklyTrimpTotal = round1(acuteSum);
-  const weeklyAerobicMin = Math.round(acuteSlice.reduce((sum, e) => sum + e.aerobicMin, 0));
 
-  const acwr =
-    activeSpanDays >= 7 ? round2(acuteTrimp7d / Math.max(8, chronicTrimp28d)) : null;
+    // Use one consistent window (prior completed days vs including partial today)
+    // so morning partial days never drag down acute load, chronic load, or weekly totals.
+    if (completedAcuteAvg > currentAcuteAvg) {
+      acuteTrimp7d = round1(completedAcuteAvg);
+      chronicTrimp28d = round1(completedChronicAvg);
+      weeklyTrimpTotal = round1(Math.max(completedAcuteSum, acuteSum));
+      const completedAerobic = Math.round(
+        completedAcute.reduce((sum, e) => sum + e.aerobicMin, 0),
+      );
+      weeklyAerobicMin = Math.max(completedAerobic, weeklyAerobicMin);
+    }
+  }
+
+  // Require >= 14 days so acute (7d) is at most half of chronic and ACWR is non-tautological.
+  const calibrating = activeSpanDays < 14;
+  const acwr = !calibrating ? round2(acuteTrimp7d / Math.max(8, chronicTrimp28d)) : null;
 
   let status: TrainingLoadStatus;
-  if (activeSpanDays < 7 || acwr == null) {
+  if (calibrating || acwr == null) {
     status = 'calibrating';
   } else if (acwr > 1.35 && acuteTrimp7d >= 20) {
     status = 'overreaching';
@@ -125,7 +140,7 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
     acwr,
     status,
     activeSpanDays,
-    calibrating: activeSpanDays < 14,
+    calibrating,
     weeklyTrimpTotal,
     weeklyAerobicMin,
     weeklyAerobicGoalMin: WEEKLY_AEROBIC_GOAL_MIN,

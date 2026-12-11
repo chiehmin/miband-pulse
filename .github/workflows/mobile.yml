@@ -9,7 +9,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
@@ -28,6 +32,11 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
       - name: Accept Android SDK licenses & ensure SDK 36
         run: |
           SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -maxdepth 3 -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
@@ -35,7 +44,7 @@ jobs:
             SDKMANAGER="$(command -v sdkmanager)"
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install dependencies
         run: npm ci
@@ -49,8 +58,16 @@ jobs:
           else
             VERSION_NAME="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
           fi
+          # Compute monotonic SemVer-based versionCode (major*10000000 + minor*100000 + patch*1000 + run)
+          # so workflow renames or repo transfers never drop versionCode below previously installed APKs.
+          CORE_VER="${VERSION_NAME%%-*}"
+          IFS='.' read -r V_MAJ V_MIN V_PAT <<< "$CORE_VER"
+          V_MAJ="${V_MAJ:-0}"
+          V_MIN="${V_MIN:-0}"
+          V_PAT="${V_PAT:-0}"
+          VERSION_CODE=$(( V_MAJ * 10000000 + V_MIN * 100000 + V_PAT * 1000 + GITHUB_RUN_NUMBER ))
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Build standalone mobile bundle & sync Android
         env:
@@ -101,17 +118,30 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.sign.outputs.signing_mode == 'release-secret' && secrets.ANDROID_KEYSTORE_PASSWORD || 'mibandpulse-ci' }}
           ANDROID_KEY_ALIAS: ${{ steps.sign.outputs.signing_mode == 'release-secret' && secrets.ANDROID_KEY_ALIAS || 'mibandpulse' }}
           ANDROID_KEY_PASSWORD: ${{ steps.sign.outputs.signing_mode == 'release-secret' && secrets.ANDROID_KEY_PASSWORD || 'mibandpulse-ci' }}
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease \
-            -PversionCode=${{ steps.meta.outputs.version_code }} \
-            -PversionName=${{ steps.meta.outputs.version_name }}
+          for attempt in 1 2; do
+            if ./gradlew assembleRelease \
+              "-PversionCode=${APP_VERSION_CODE}" \
+              "-PversionName=${APP_VERSION_NAME}"; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              exit 1
+            fi
+            echo "::warning::Gradle build failed on attempt ${attempt} (possible Maven Central 429/transient error); retrying in 15s..."
+            sleep 15
+          done
 
       - name: Stage APK artifact
+        env:
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           mkdir -p artifacts
           cp packages/mobile/android/app/build/outputs/apk/release/app-release.apk \
-            "artifacts/miband-pulse-${{ steps.meta.outputs.version_name }}-android.apk"
+            "artifacts/miband-pulse-${APP_VERSION_NAME}-android.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -149,9 +179,11 @@ jobs:
       - name: Build standalone mobile bundle & sync iOS (CocoaPods)
         env:
           VITE_APP_VERSION: ${{ steps.meta.outputs.version_name }}
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           npm run build:mobile
-          node scripts/sync-version.mjs --ios-only "${{ steps.meta.outputs.version_name }}" --build-number "${{ steps.meta.outputs.version_code }}"
+          node scripts/sync-version.mjs --ios-only "${APP_VERSION_NAME}" --build-number "${APP_VERSION_CODE}"
           npm run cap:sync:ios -w @miband-pulse/mobile
 
       - name: Compile iOS App (unsigned ARM64 device build)
@@ -214,6 +246,8 @@ jobs:
     needs: [android, ios]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download Android APK artifact
         uses: actions/download-artifact@v4
@@ -235,3 +269,5 @@ jobs:
         with:
           files: release-assets/*
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}

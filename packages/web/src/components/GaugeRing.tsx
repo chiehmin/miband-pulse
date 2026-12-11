@@ -26,18 +26,20 @@ export function GaugeRing({ value, max = 100, label, sublabel, color }: GaugeRin
             stroke="var(--gauge-track)"
             strokeWidth={stroke}
           />
-          <circle
-            cx={viewSize / 2}
-            cy={viewSize / 2}
-            r={radius}
-            fill="none"
-            stroke={color}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1)' }}
-          />
+          {pct > 0 && (
+            <circle
+              cx={viewSize / 2}
+              cy={viewSize / 2}
+              r={radius}
+              fill="none"
+              stroke={color}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={offset}
+              style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+            />
+          )}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl md:text-[26px]">
