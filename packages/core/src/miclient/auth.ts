@@ -16,7 +16,7 @@ import {
   MiCredentials,
   normalizeMiRegion,
 } from './types.js';
-import { MiDataClient } from './client.js';
+import { MiAuthExpiredError, MiDataClient } from './client.js';
 
 export const DEFAULT_SID = 'miothealth';
 export const DEFAULT_STS_CALLBACK = 'https://sts-hlth.io.mi.com/healthapp/sts';
@@ -72,18 +72,23 @@ function parsePassportJson(res: MiHttpResponse, context: string): Record<string,
 export class SimpleCookieJar {
   private readonly cookies = new Map<
     string,
-    { value: string; domain: string; hostOnly: boolean; seq: number }
+    { name: string; value: string; domain: string; hostOnly: boolean; seq: number }
   >();
   private nextSeq = 1;
+
+  private static cookieKey(domain: string, hostOnly: boolean, name: string): string {
+    return `${domain}|${hostOnly ? 'H' : 'D'}|${name}`;
+  }
 
   set(name: string, value: string, domain = '.xiaomi.com', hostOnly = false): void {
     const clean = value.replace(/^"(.*)"$/, '$1').trim();
     const normDomain = normalizeCookieDomain(domain);
     if (!clean || clean.toUpperCase() === 'EXPIRED') {
-      this.delete(name, normDomain);
+      this.delete(name, normDomain, hostOnly);
       return;
     }
-    this.cookies.set(`${normDomain}|${name}`, {
+    this.cookies.set(SimpleCookieJar.cookieKey(normDomain, hostOnly, name), {
+      name,
       value: clean,
       domain: normDomain,
       hostOnly,
@@ -91,20 +96,19 @@ export class SimpleCookieJar {
     });
   }
 
-  delete(name: string, domain?: string): void {
+  delete(name: string, domain?: string, hostOnly?: boolean): void {
     if (domain) {
       const target = normalizeCookieDomain(domain);
-      for (const [key, entry] of this.cookies.entries()) {
-        const n = key.slice(key.indexOf('|') + 1);
-        const d = entry.domain;
-        if (n === name && (d === target || target.endsWith(`.${d}`) || d.endsWith(`.${target}`))) {
-          this.cookies.delete(key);
-        }
+      if (hostOnly !== undefined) {
+        this.cookies.delete(SimpleCookieJar.cookieKey(target, hostOnly, name));
+      } else {
+        this.cookies.delete(SimpleCookieJar.cookieKey(target, true, name));
+        this.cookies.delete(SimpleCookieJar.cookieKey(target, false, name));
       }
       return;
     }
-    for (const key of this.cookies.keys()) {
-      if (key.slice(key.indexOf('|') + 1) === name) {
+    for (const [key, entry] of this.cookies.entries()) {
+      if (entry.name === name) {
         this.cookies.delete(key);
       }
     }
@@ -143,9 +147,10 @@ export class SimpleCookieJar {
       }
 
       if (expired) {
-        this.delete(name, domain);
+        this.delete(name, domain, hostOnly);
       } else {
-        this.cookies.set(`${domain}|${name}`, {
+        this.cookies.set(SimpleCookieJar.cookieKey(domain, hostOnly, name), {
+          name,
           value: cleanValue,
           domain,
           hostOnly,
@@ -157,23 +162,34 @@ export class SimpleCookieJar {
 
   headerForHost(host: string): string {
     const h = normalizeCookieDomain(host);
-    const candidates: Array<{ name: string; value: string; domainLen: number; seq: number }> = [];
-    for (const [key, entry] of this.cookies.entries()) {
-      const name = key.slice(key.indexOf('|') + 1);
+    const candidates: Array<{
+      name: string;
+      value: string;
+      domainLen: number;
+      hostOnly: boolean;
+      seq: number;
+    }> = [];
+    for (const entry of this.cookies.values()) {
       const matches = entry.hostOnly
         ? h === entry.domain
         : h === entry.domain || h.endsWith(`.${entry.domain}`);
       if (matches) {
         candidates.push({
-          name,
+          name: entry.name,
           value: entry.value,
           domainLen: entry.domain.length,
+          hostOnly: entry.hostOnly,
           seq: entry.seq,
         });
       }
     }
-    // RFC 6265: more specific domains (longer) take precedence; newer updates win ties
-    candidates.sort((a, b) => a.domainLen - b.domainLen || a.seq - b.seq);
+    // RFC 6265: more specific domains (longer, then host-only) take precedence; newer updates win ties
+    candidates.sort(
+      (a, b) =>
+        a.domainLen - b.domainLen ||
+        (a.hostOnly ? 1 : 0) - (b.hostOnly ? 1 : 0) ||
+        a.seq - b.seq,
+    );
     const matched = new Map<string, string>();
     for (const c of candidates) {
       matched.set(c.name, c.value);
@@ -183,9 +199,8 @@ export class SimpleCookieJar {
 
   find(name: string): string | undefined {
     let best: { value: string; seq: number } | null = null;
-    for (const [key, entry] of this.cookies.entries()) {
-      const n = key.slice(key.indexOf('|') + 1);
-      if (n === name && isValidTokenValue(entry.value)) {
+    for (const entry of this.cookies.values()) {
+      if (entry.name === name && isValidTokenValue(entry.value)) {
         if (!best || entry.seq > best.seq) {
           best = { value: entry.value, seq: entry.seq };
         }
@@ -372,6 +387,7 @@ async function exchangeAuthObject(
   deviceId: string,
   oldPassToken = '',
   rawText = '',
+  throwAuthExpired = false,
 ): Promise<MiCredentials> {
   const userId = String(obj.userId ?? extractHeaderOrCookie(res, jar, 'userId') ?? '');
   const ssecurity = String(obj.ssecurity ?? '');
@@ -392,7 +408,8 @@ async function exchangeAuthObject(
   }
 
   if (!location || !ssecurity) {
-    throw new Error('Xiaomi login did not return STS location/ssecurity.');
+    const msg = 'Xiaomi login did not return STS location/ssecurity.';
+    throw throwAuthExpired ? new MiAuthExpiredError(msg) : new Error(msg);
   }
 
   let stsUrl = absAccountUrl(location);
@@ -408,7 +425,8 @@ async function exchangeAuthObject(
   stsJar.set('deviceId', deviceId, '.xiaomi.com');
   const sts = await followStsRedirects(transport, stsJar, stsUrl);
   if (!sts.serviceToken) {
-    throw new Error('Failed to obtain serviceToken from Xiaomi STS redirect.');
+    const msg = 'Failed to obtain serviceToken from Xiaomi STS redirect.';
+    throw throwAuthExpired ? new MiAuthExpiredError(msg) : new Error(msg);
   }
 
   return {
@@ -701,7 +719,7 @@ export async function verifyEmailOtp(
         serviceToken: '',
         passToken,
         deviceId: session.deviceId,
-        region: 'sg',
+        region: '',
       },
       transport,
     );
@@ -870,7 +888,7 @@ export async function refreshSession(
   transport: MiHttpTransport = fetchHttpTransport,
 ): Promise<MiCredentials> {
   if (!current.passToken || !current.userId) {
-    throw new Error('Cannot refresh Mi session without passToken and userId.');
+    throw new MiAuthExpiredError('Cannot refresh Mi session without passToken and userId.');
   }
 
   const deviceId = current.deviceId?.trim() || generateDeviceId();
@@ -896,7 +914,7 @@ export async function refreshSession(
   const code = Number(obj.code ?? -1);
 
   if (code !== 0 || !obj.location || !obj.ssecurity) {
-    throw new Error(`Mi session refresh rejected (code ${code}). Please sign in again.`);
+    throw new MiAuthExpiredError(`Mi session refresh rejected (code ${code}). Please sign in again.`);
   }
 
   const refreshed = await exchangeAuthObject(
@@ -907,6 +925,7 @@ export async function refreshSession(
     deviceId,
     current.passToken,
     rawText,
+    true,
   );
   return {
     ...refreshed,
@@ -1004,6 +1023,6 @@ export async function discoverRegion(
     return withData[0].region;
   }
 
-  const loginReachable = results.find((r) => r.region === loginRegion && r.reachable);
-  return loginReachable?.region ?? results.find((r) => r.reachable)?.region ?? loginRegion;
+  // Never migrate to an arbitrary empty reachable shard when the active shard transiently timed out.
+  return loginRegion;
 }

@@ -21,7 +21,7 @@ const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 function isRetryableNetworkError(err: unknown): boolean {
   if (err instanceof MiAuthExpiredError) return false;
   if (!(err instanceof Error)) return false;
-  return /timeout|abort|network|fetch|econnreset|etimedout|socket|http (408|429|500|502|503|504)/i.test(
+  return /timeout|abort|network|fetch|econnreset|etimedout|socket|empty response|http (408|429|500|502|503|504)/i.test(
     err.message,
   );
 }
@@ -55,7 +55,7 @@ export class MiDataClient {
   }
 
   private async runWithSlot<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.activeRequests >= MAX_CONCURRENT_REQUESTS) {
+    while (this.activeRequests >= MAX_CONCURRENT_REQUESTS) {
       await new Promise<void>((resolve) => {
         this.requestQueue.push(resolve);
       });
@@ -144,11 +144,15 @@ export class MiDataClient {
       throw new Error(`${prefix}Mi cloud HTTP ${res.status}: ${bodyText.slice(0, 160)}`);
     }
 
+    if (!bodyText) {
+      throw new Error('Transient Mi cloud empty response (HTTP 200)');
+    }
+
     // Some Mi Cloud errors return unencrypted JSON directly on HTTP 200 (e.g. invalid serviceToken).
     if (bodyText.startsWith('{')) {
       try {
         const plainObj = JSON.parse(bodyText) as Record<string, unknown>;
-        if (plainObj && typeof plainObj === 'object' && 'code' in plainObj) {
+        if (plainObj && typeof plainObj === 'object' && !Array.isArray(plainObj) && 'code' in plainObj) {
           checkMiApiCode(plainObj);
           return plainObj as T;
         }
@@ -170,14 +174,17 @@ export class MiDataClient {
       throw new Error(`Failed to decrypt Mi response: ${(err as Error).message}`);
     }
 
-    let parsed: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      parsed = JSON.parse(decrypted) as Record<string, unknown>;
+      parsed = JSON.parse(decrypted);
     } catch {
       throw new MiAuthExpiredError('Mi cloud decrypted response is not valid JSON; session expired.');
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new MiAuthExpiredError('Mi cloud decrypted response is not a JSON object; session expired.');
+    }
 
-    checkMiApiCode(parsed);
+    checkMiApiCode(parsed as Record<string, unknown>);
     return parsed as T;
   }
 

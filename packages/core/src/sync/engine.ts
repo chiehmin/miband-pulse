@@ -109,7 +109,7 @@ export async function pullMiFitnessBatch(
   const rawHourlyStartSec = isIncremental
     ? Math.max(
         fullStartSec,
-        Math.min(startOfLocalDaySec(nowSec, timeZone), Math.floor(options.sinceSec!) - INCREMENTAL_OVERLAP_SEC),
+        Math.min(startOfLocalDaySec(nowSec, timeZone), hrStartSec),
       )
     : fullStartSec;
   // Align hourly rollups to a local-hour boundary and query 1h earlier because Xiaomi's

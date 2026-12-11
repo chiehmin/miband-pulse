@@ -11,7 +11,12 @@ import {
 import { calculateBmrKcal, calculateHrEnergy } from './energy.js';
 import { calculateCardioFitness, CardioFitnessResult } from './fitness.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
-import { calculateSleepAnalysis, SleepAnalysisResult } from './sleep.js';
+import {
+  calculateSleepAnalysis,
+  dedupeStoredSleepRows,
+  groupSleepEpisodes,
+  SleepAnalysisResult,
+} from './sleep.js';
 import { calculateDailyStrain, StrainResult } from './strain.js';
 import {
   calculateTargetStrain,
@@ -159,11 +164,100 @@ function isPartialDayForHr(
   return false;
 }
 
-function getPrimaryOvernightSleep(sessions: StoredSleepRow[]): StoredSleepRow | null {
-  const overnight = sessions.filter((s) => s.durationMin >= 180);
-  if (overnight.length === 0) return null;
-  overnight.sort((a, b) => b.durationMin - a.durationMin);
-  return overnight[0];
+function getPrimaryOvernightEpisode(sessions: StoredSleepRow[]): StoredSleepRow[] | null {
+  const episodes = groupSleepEpisodes(sessions);
+  const overnight = episodes
+    .map((ep) => ({ ep, totalMin: ep.reduce((sum, s) => sum + s.durationMin, 0) }))
+    .filter((x) => x.totalMin >= 180)
+    .sort((a, b) => b.totalMin - a.totalMin);
+  return overnight[0]?.ep ?? null;
+}
+
+function getEpisodeWindow(episode: StoredSleepRow[]): { startTime: number; endTime: number } {
+  return {
+    startTime: Math.min(...episode.map((s) => s.startTime)),
+    endTime: Math.max(...episode.map((s) => s.endTime)),
+  };
+}
+
+function mergeEpisodeStages(episode: StoredSleepRow[]): SleepStage[] {
+  const raw = episode
+    .flatMap((s) => s.stages)
+    .sort((a, b) => a.startTime - b.startTime);
+  if (raw.length <= 1) return raw;
+  const out: SleepStage[] = [raw[0]];
+  for (let i = 1; i < raw.length; i++) {
+    const prev = out[out.length - 1];
+    const curr = raw[i];
+    if (curr.startTime - prev.endTime >= 60) {
+      out.push({ startTime: prev.endTime, endTime: curr.startTime, stage: 5 });
+    }
+    out.push(curr);
+  }
+  return out;
+}
+
+function getOvernightEpisodeAvgHr(sessions: StoredSleepRow[]): number | null {
+  const episodes = groupSleepEpisodes(sessions)
+    .map((ep) => ({ ep, totalMin: ep.reduce((sum, s) => sum + s.durationMin, 0) }))
+    .filter((x) => x.totalMin >= 180)
+    .sort((a, b) => b.totalMin - a.totalMin);
+  for (const { ep } of episodes) {
+    const withHr = ep.filter((s) => s.avgHr != null && s.avgHr >= 25 && s.avgHr <= 220);
+    if (withHr.length > 0) {
+      const weightSum = withHr.reduce((sum, s) => sum + Math.max(1, s.durationMin), 0);
+      const weightedHr = withHr.reduce(
+        (sum, s) => sum + (s.avgHr as number) * Math.max(1, s.durationMin),
+        0,
+      );
+      return Math.round(weightedHr / weightSum);
+    }
+  }
+  return null;
+}
+
+function groupSleepRowsByDate(sleepRows: StoredSleepRow[]): Map<string, StoredSleepRow[]> {
+  const rawByDate = new Map<string, StoredSleepRow[]>();
+  for (const row of sleepRows) {
+    const arr = rawByDate.get(row.date);
+    if (arr) arr.push(row);
+    else rawByDate.set(row.date, [row]);
+  }
+  const dedupedByDate = new Map<string, StoredSleepRow[]>();
+  for (const [date, rows] of rawByDate.entries()) {
+    dedupedByDate.set(date, dedupeStoredSleepRows(rows));
+  }
+  return dedupedByDate;
+}
+
+function findMissingRhrDateSpans(
+  baselineDates: string[],
+  hrFetchStart: string,
+  rhrMap: Map<string, number>,
+  sleepByDate: Map<string, StoredSleepRow[]>,
+): Array<[string, string]> {
+  const missing: string[] = [];
+  for (const d of baselineDates) {
+    if (d >= hrFetchStart) continue;
+    if (rhrMap.has(d)) continue;
+    if (getOvernightEpisodeAvgHr(sleepByDate.get(d) ?? []) != null) continue;
+    missing.push(d);
+  }
+  if (missing.length === 0) return [];
+  const spans: Array<[string, string]> = [];
+  let spanStart = missing[0];
+  let spanEnd = missing[0];
+  for (let i = 1; i < missing.length; i++) {
+    if (shiftIsoDate(spanEnd, 1) === missing[i]) {
+      spanEnd = missing[i];
+    } else {
+      spans.push([spanStart, spanEnd]);
+      spanStart = missing[i];
+      spanEnd = missing[i];
+    }
+  }
+  spans.push([spanStart, spanEnd]);
+  return spans;
 }
 
 function averageSpo2(vals: number[]): number | null {
@@ -179,12 +273,10 @@ function resolveRestingHr(
 ): number | null {
   const explicit = explicitRhrMap.get(date);
   if (explicit != null) return explicit;
-  // Pick the longest overnight sleep (>= 3h) with valid average HR, never short naps.
-  const overnightWithHr = sessions
-    .filter((s) => s.durationMin >= 180 && s.avgHr != null && s.avgHr >= 25 && s.avgHr <= 220)
-    .sort((a, b) => b.durationMin - a.durationMin);
-  if (overnightWithHr.length > 0 && overnightWithHr[0].avgHr != null) {
-    return overnightWithHr[0].avgHr;
+  // Pick the longest overnight sleep episode (>= 3h total, including split nights) with valid average HR.
+  const overnightHr = getOvernightEpisodeAvgHr(sessions);
+  if (overnightHr != null) {
+    return overnightHr;
   }
   // Require >= 6 hours of elapsed HR coverage (independent of 1m/10m/30m sampling rate or
   // 1-second workout bursts) and bucket per minute before taking 10th-percentile RHR.
@@ -298,15 +390,7 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   } = snapshot;
   const yesterday = shiftIsoDate(effectiveDate, -1);
 
-  const sleepByDate = new Map<string, StoredSleepRow[]>();
-  for (const row of sleepRows) {
-    let arr = sleepByDate.get(row.date);
-    if (!arr) {
-      arr = [];
-      sleepByDate.set(row.date, arr);
-    }
-    arr.push(row);
-  }
+  const sleepByDate = groupSleepRowsByDate(sleepRows);
 
   // Rolling 60-day baseline windows (excluding targetDate itself), shared identically with buildTrends.
   const baselineDates = buildDateList(shiftIsoDate(effectiveDate, -1), 60);
@@ -429,7 +513,14 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     trainingLoad,
   });
 
-  const primarySleep = [...todaySessions].sort((a, b) => b.durationMin - a.durationMin)[0] ?? null;
+  const primaryEpisode = getPrimaryOvernightEpisode(todaySessions);
+  const fallbackSleep = [...todaySessions].sort((a, b) => b.durationMin - a.durationMin)[0] ?? null;
+  const sleepStages = primaryEpisode ? mergeEpisodeStages(primaryEpisode) : (fallbackSleep?.stages ?? []);
+  const sleepWindow = primaryEpisode
+    ? getEpisodeWindow(primaryEpisode)
+    : fallbackSleep
+      ? { startTime: fallbackSleep.startTime, endTime: fallbackSleep.endTime }
+      : null;
 
   const cardioFitness = calculateCardioFitness({
     age: profile.age,
@@ -479,10 +570,8 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     bmrCalories,
     totalCalories,
     stepGoal: profile.stepGoal,
-    sleepStages: primarySleep?.stages ?? [],
-    sleepWindow: primarySleep
-      ? { startTime: primarySleep.startTime, endTime: primarySleep.endTime }
-      : null,
+    sleepStages,
+    sleepWindow,
     heartRateSeries: downsampleHr(todayHr),
   };
 }
@@ -531,15 +620,7 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     }
   }
 
-  const sleepByDate = new Map<string, StoredSleepRow[]>();
-  for (const row of sleepRows) {
-    let arr = sleepByDate.get(row.date);
-    if (!arr) {
-      arr = [];
-      sleepByDate.set(row.date, arr);
-    }
-    arr.push(row);
-  }
+  const sleepByDate = groupSleepRowsByDate(sleepRows);
 
   const allDatesInFetch = buildDateList(endDate, clampedDays + 60);
   const dailyHrv = new Map<string, number>();
@@ -557,7 +638,9 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   const fitnessWindowStart = shiftIsoDate(endDate, -60);
   const endRhrBaselineVals: number[] = [];
   for (const [bd, val] of dailyRhr.entries()) {
-    if (bd >= fitnessWindowStart && bd < endDate) endRhrBaselineVals.push(val);
+    if (bd >= fitnessWindowStart && bd < endDate && Number.isFinite(val) && val >= 30 && val <= 130) {
+      endRhrBaselineVals.push(val);
+    }
   }
   const fitnessRhrBaseline =
     endRhrBaselineVals.length > 0
@@ -751,11 +834,26 @@ export function buildDailyOverview(
   const caloriesMap = db.getCaloriesByDateRange(effectiveDate, effectiveDate, userId);
   const allRecentWorkouts = db.getWorkoutsByDateRange(baselineStart, effectiveDate, userId);
 
-  const primaryOvernight = getPrimaryOvernightSleep(
-    sleepRows.filter((r) => r.date === effectiveDate),
+  const sleepByDateForFetch = groupSleepRowsByDate(sleepRows);
+  const missingRhrSpans = findMissingRhrDateSpans(
+    buildDateList(shiftIsoDate(effectiveDate, -1), 60),
+    loadStart,
+    rhrMap,
+    sleepByDateForFetch,
   );
-  const overnightSpo2Vals = primaryOvernight
-    ? db.getSpO2SamplesByTimestampRange(primaryOvernight.startTime, primaryOvernight.endTime, userId)
+  for (const [spanStart, spanEnd] of missingRhrSpans) {
+    const extraHr = db.getHeartRateByDateRange(spanStart, spanEnd, userId);
+    for (const [d, samples] of extraHr.entries()) {
+      if (!hrByDate.has(d)) hrByDate.set(d, samples);
+    }
+  }
+
+  const primaryOvernightEp = getPrimaryOvernightEpisode(
+    sleepByDateForFetch.get(effectiveDate) ?? [],
+  );
+  const overnightWindow = primaryOvernightEp ? getEpisodeWindow(primaryOvernightEp) : null;
+  const overnightSpo2Vals = overnightWindow
+    ? db.getSpO2SamplesByTimestampRange(overnightWindow.startTime, overnightWindow.endTime, userId)
     : [];
 
   const todayWorkouts = allRecentWorkouts
@@ -819,13 +917,32 @@ export async function buildDailyOverviewAsync(
     db.getWorkoutsByDateRange(baselineStart, effectiveDate, userId),
   ]);
 
-  const primaryOvernight = getPrimaryOvernightSleep(
-    sleepRows.filter((r) => r.date === effectiveDate),
+  const sleepByDateForFetch = groupSleepRowsByDate(sleepRows);
+  const missingRhrSpans = findMissingRhrDateSpans(
+    buildDateList(shiftIsoDate(effectiveDate, -1), 60),
+    loadStart,
+    rhrMap,
+    sleepByDateForFetch,
   );
+  const extraHrMaps = await Promise.all(
+    missingRhrSpans.map(([spanStart, spanEnd]) =>
+      db.getHeartRateByDateRange(spanStart, spanEnd, userId),
+    ),
+  );
+  for (const extraHr of extraHrMaps) {
+    for (const [d, samples] of extraHr.entries()) {
+      if (!hrByDate.has(d)) hrByDate.set(d, samples);
+    }
+  }
+
+  const primaryOvernightEp = getPrimaryOvernightEpisode(
+    sleepByDateForFetch.get(effectiveDate) ?? [],
+  );
+  const overnightWindow = primaryOvernightEp ? getEpisodeWindow(primaryOvernightEp) : null;
   const rawTodayWorkouts = allRecentWorkouts.filter((w) => w.date === effectiveDate);
   const [overnightSpo2Vals, todayWorkouts] = await Promise.all([
-    primaryOvernight
-      ? db.getSpO2SamplesByTimestampRange(primaryOvernight.startTime, primaryOvernight.endTime, userId)
+    overnightWindow
+      ? db.getSpO2SamplesByTimestampRange(overnightWindow.startTime, overnightWindow.endTime, userId)
       : Promise.resolve([]),
     Promise.all(
       rawTodayWorkouts.map(async (w) => {
@@ -885,20 +1002,28 @@ export function buildTrends(
   const allWorkouts = db.getWorkoutsByDateRange(workoutFetchStart, endDate, userId);
   const spo2ByDate = db.getSpO2ByDateRange(dates[0], endDate, userId);
 
-  const sleepByDateForSpo2 = new Map<string, StoredSleepRow[]>();
-  for (const row of sleepRows) {
-    if (row.date < dates[0] || row.date > endDate) continue;
-    const arr = sleepByDateForSpo2.get(row.date);
-    if (arr) arr.push(row);
-    else sleepByDateForSpo2.set(row.date, [row]);
+  const sleepByDateForFetch = groupSleepRowsByDate(sleepRows);
+  const missingRhrSpans = findMissingRhrDateSpans(
+    buildDateList(endDate, clampedDays + 60),
+    hrFetchStart,
+    rhrMap,
+    sleepByDateForFetch,
+  );
+  for (const [spanStart, spanEnd] of missingRhrSpans) {
+    const extraHr = db.getHeartRateByDateRange(spanStart, spanEnd, userId);
+    for (const [d, samples] of extraHr.entries()) {
+      if (!hrByDate.has(d)) hrByDate.set(d, samples);
+    }
   }
+
   const overnightSpo2ByDate = new Map<string, number[]>();
   for (const d of dates) {
-    const primary = getPrimaryOvernightSleep(sleepByDateForSpo2.get(d) ?? []);
-    if (primary) {
+    const primaryEp = getPrimaryOvernightEpisode(sleepByDateForFetch.get(d) ?? []);
+    if (primaryEp) {
+      const win = getEpisodeWindow(primaryEp);
       overnightSpo2ByDate.set(
         d,
-        db.getSpO2SamplesByTimestampRange(primary.startTime, primary.endTime, userId),
+        db.getSpO2SamplesByTimestampRange(win.startTime, win.endTime, userId),
       );
     }
   }
@@ -972,18 +1097,30 @@ export async function buildTrendsAsync(
     db.getSpO2ByDateRange(dates[0], endDate, userId),
   ]);
 
-  const sleepByDateForSpo2 = new Map<string, StoredSleepRow[]>();
-  for (const row of sleepRows) {
-    if (row.date < dates[0] || row.date > endDate) continue;
-    const arr = sleepByDateForSpo2.get(row.date);
-    if (arr) arr.push(row);
-    else sleepByDateForSpo2.set(row.date, [row]);
+  const sleepByDateForFetch = groupSleepRowsByDate(sleepRows);
+  const missingRhrSpans = findMissingRhrDateSpans(
+    buildDateList(endDate, clampedDays + 60),
+    hrFetchStart,
+    rhrMap,
+    sleepByDateForFetch,
+  );
+  const extraHrMaps = await Promise.all(
+    missingRhrSpans.map(([spanStart, spanEnd]) =>
+      db.getHeartRateByDateRange(spanStart, spanEnd, userId),
+    ),
+  );
+  for (const extraHr of extraHrMaps) {
+    for (const [d, samples] of extraHr.entries()) {
+      if (!hrByDate.has(d)) hrByDate.set(d, samples);
+    }
   }
+
   const overnightSpo2Entries = await Promise.all(
     dates.map(async (d): Promise<[string, number[]] | null> => {
-      const primary = getPrimaryOvernightSleep(sleepByDateForSpo2.get(d) ?? []);
-      if (!primary) return null;
-      const vals = await db.getSpO2SamplesByTimestampRange(primary.startTime, primary.endTime, userId);
+      const primaryEp = getPrimaryOvernightEpisode(sleepByDateForFetch.get(d) ?? []);
+      if (!primaryEp) return null;
+      const win = getEpisodeWindow(primaryEp);
+      const vals = await db.getSpO2SamplesByTimestampRange(win.startTime, win.endTime, userId);
       return [d, vals];
     }),
   );
