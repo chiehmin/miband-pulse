@@ -302,7 +302,7 @@ export const copy = {
     autoUpdateHint: '啟動時每 12 小時自動檢查 GitHub Releases；有新版會在頂部提示下載覆蓋升級。',
     analyticsToggleTitle: '匿名使用統計（Umami）',
     analyticsToggleHint:
-      '僅於啟動時傳送平台、版本與語系（無 Cookie，絕不含小米帳號或任何健康數據），協助統計各版本使用量。',
+      '每天最多一次傳送隨機安裝 ID、平台、版本、語系／主題、小米連線狀態與區域、安裝天數區間，以及登入／同步失敗類型（無 Cookie，絕不含小米帳號或任何健康數據），協助統計實際使用人數。',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -612,7 +612,7 @@ export const copy = {
     autoUpdateHint: 'Automatically checks GitHub Releases every 12 hours on launch and alerts you when an update is ready.',
     analyticsToggleTitle: 'Anonymous Usage Analytics (Umami)',
     analyticsToggleHint:
-      'Sends platform, app version, and language on launch (cookieless; never includes Mi account or health data).',
+      'At most once a day, sends a random install ID, platform, version, language/theme, Mi connection status & region, install-age bucket, and login/sync failure categories (cookieless; never includes Mi account or health data).',
   },
 } as const;
 

@@ -337,6 +337,70 @@ export class PulseDatabase implements PulseDataReader {
     stmt.run(key, value, Math.floor(Date.now() / 1000));
   }
 
+  private getKv(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM kv_store WHERE key = ?').get(key) as
+      | { value: string }
+      | undefined;
+    return row?.value ?? null;
+  }
+
+  // --- Anonymous instance identity (opt-out usage analytics) ---
+
+  /**
+   * Returns this deployment's random instance UUID, generating it on first use.
+   * `createdAt` (unix seconds) is the earliest known install time: for upgraded
+   * databases it falls back to the default admin row's creation time.
+   */
+  getInstanceInfo(): { id: string; createdAt: number } {
+    let id = this.getKv('instance_id');
+    let createdAt = Number(this.getKv('instance_created_at') ?? 0);
+    if (!id || !Number.isFinite(createdAt) || createdAt <= 0) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const row = this.db.prepare('SELECT MIN(created_at) AS first FROM users').get() as
+        | { first: number | null }
+        | undefined;
+      const firstUserAt = Number(row?.first ?? 0);
+      createdAt = firstUserAt > 0 && firstUserAt <= nowSec ? firstUserAt : nowSec;
+      id = id || crypto.randomUUID();
+      this.setKv('instance_id', id);
+      this.setKv('instance_created_at', String(createdAt));
+      // Databases that existed before analytics IDs were introduced are upgrades,
+      // not new installs: pre-claim the one-time install heartbeat for them.
+      if (nowSec - createdAt > 86_400 && this.getKv('telemetry_install') === null) {
+        this.setKv('telemetry_install', 'upgraded');
+      }
+    }
+    return { id, createdAt };
+  }
+
+  /**
+   * Atomically claims instance-wide analytics heartbeats so that only one browser
+   * per deployment reports each period (install once, daily, monthly).
+   */
+  claimTelemetryPeriods(periods: { day: string; month: string }): {
+    install: boolean;
+    daily: boolean;
+    monthly: boolean;
+  } {
+    this.getInstanceInfo();
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const claim = (key: string, value: string): boolean => {
+        if (this.getKv(key) === value) return false;
+        this.setKv(key, value);
+        return true;
+      };
+      const install = this.getKv('telemetry_install') === null && claim('telemetry_install', periods.day);
+      const daily = claim('telemetry_daily', periods.day);
+      const monthly = claim('telemetry_monthly', periods.month);
+      this.db.exec('COMMIT;');
+      return { install, daily, monthly };
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
+    }
+  }
+
   private setUserKv(userId: string, key: string, value: string): void {
     const stmt = this.db.prepare(
       `INSERT INTO user_kv (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)

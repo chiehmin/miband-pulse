@@ -23,7 +23,9 @@ import { PulseApiClient } from '../lib/api';
 import {
   isAnalyticsBuildEnabled,
   isAnalyticsEnabled,
+  MiLoginStep,
   setAnalyticsEnabled,
+  trackMiLoginResult,
 } from '../lib/analytics';
 import {
   checkForAppUpdate,
@@ -257,9 +259,12 @@ export function SettingsView({
     setError(null);
     setMessage(null);
     setBusy(true);
+    const loginStep: MiLoginStep =
+      challenge?.type === 'otp' ? 'otp' : challenge?.type === 'captcha' ? 'captcha' : 'password';
     try {
       if (challenge?.type === 'otp') {
-        await api.verifyMiOtp(challenge.challengeId, otpCode);
+        const otpRes = await api.verifyMiOtp(challenge.challengeId, otpCode);
+        void trackMiLoginResult({ status: 'success', step: loginStep, region: otpRes.region });
         setPassword('');
         setOtpCode('');
         setChallenge(null);
@@ -276,11 +281,17 @@ export function SettingsView({
           : { email, password },
       );
       if (res.challenge) {
+        void trackMiLoginResult({
+          status: 'challenge',
+          step: loginStep,
+          challenge: res.challenge.type,
+        });
         setChallenge(res.challenge);
         setCaptchaCode('');
         setOtpCode('');
         return;
       }
+      void trackMiLoginResult({ status: 'success', step: loginStep, region: res.region });
       setPassword('');
       setOtpCode('');
       setChallenge(null);
@@ -289,6 +300,7 @@ export function SettingsView({
       onDataChanged();
       onMiConnected?.();
     } catch (err) {
+      void trackMiLoginResult({ status: 'error', step: loginStep, error: err });
       setError((err as Error).message);
     } finally {
       setBusy(false);

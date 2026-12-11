@@ -2,14 +2,23 @@ import { getCurrentAppVersion } from './appUpdate';
 import { IS_DEMO_MODE } from './demoData';
 import { Lang } from './i18n';
 import { getLocalApiAdapter } from './localAdapter';
+import type { Theme } from './theme';
+import type { SyncStatusInfo } from './types';
 
 export const UMAMI_ENDPOINT = 'https://gateway.umami.is/api/send';
 export const UMAMI_WEBSITE_ID = 'ce747077-7657-4d7a-bb01-34db0f8cce28';
 export const UMAMI_HOSTNAME = 'chiehmin.github.io';
-export const ANALYTICS_THROTTLE_MS = 30 * 60 * 1000;
 
 const OPT_OUT_KEY = 'miband_pulse_analytics_opt_out_v1';
-const LAST_PING_KEY = 'miband_pulse_analytics_last_ping_v1';
+/** Written by pre-UUID builds; its presence means this device is an upgrade, not a new install. */
+const LEGACY_LAST_PING_KEY = 'miband_pulse_analytics_last_ping_v1';
+const INSTALL_ID_KEY = 'miband_pulse_install_id_v1';
+const FIRST_SEEN_KEY = 'miband_pulse_install_first_seen_v1';
+const INSTALL_SENT_KEY = 'miband_pulse_analytics_install_v1';
+const LAST_DAILY_KEY = 'miband_pulse_analytics_daily_v1';
+const LAST_MONTHLY_KEY = 'miband_pulse_analytics_monthly_v1';
+const SERVER_INSTANCE_KEY = 'miband_pulse_analytics_instance_v1';
+const SYNC_ERROR_KEY = 'miband_pulse_analytics_sync_error_v1';
 
 function readStorage(key: string): string | null {
   try {
@@ -59,6 +68,17 @@ export function setAnalyticsEnabled(enabled: boolean): void {
   }
 }
 
+function isProdBuild(): boolean {
+  return typeof import.meta !== 'undefined' && Boolean(import.meta.env?.PROD);
+}
+
+/** Demo builds never report; dev builds only report when explicitly forced (tests). */
+function canSend(force?: boolean): boolean {
+  if (IS_DEMO_MODE) return false;
+  if (!isAnalyticsEnabled()) return false;
+  return Boolean(force) || isProdBuild();
+}
+
 export function resolveAnalyticsContext(): {
   mode: 'demo' | 'mobile' | 'server';
   platform: 'android' | 'ios' | 'web';
@@ -81,107 +101,377 @@ export function resolveAnalyticsContext(): {
   return { mode: 'server', platform: 'web', url: '/app/server' };
 }
 
+// --- Anonymous install identity -------------------------------------------------
+
+export type InstallAgeBucket = '0d' | '1-7d' | '8-30d' | '31d+';
+
+export function installAgeBucket(firstSeenMs: number, nowMs: number): InstallAgeBucket {
+  const days = Math.floor(Math.max(0, nowMs - firstSeenMs) / 86_400_000);
+  if (days < 1) return '0d';
+  if (days <= 7) return '1-7d';
+  if (days <= 30) return '8-30d';
+  return '31d+';
+}
+
+/** Device-local calendar keys used to throttle heartbeats (YYYY-MM-DD / YYYY-MM). */
+export function localPeriodKeys(nowMs: number): { day: string; month: string } {
+  const d = new Date(nowMs);
+  const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return { day: `${month}-${String(d.getDate()).padStart(2, '0')}`, month };
+}
+
+function randomUuid(): string {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (c?.getRandomValues) {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /**
- * Sends a minimal, cookieless anonymous launch heartbeat to Umami Cloud via its
- * collector endpoint (without loading any third-party JavaScript inside the app).
- * Only records platform, mode, app version, and UI language — never any Xiaomi
- * identifiers or health telemetry.
+ * Random per-install UUID kept only in this app's local storage. It is never derived
+ * from the Mi account, device hardware, or health data, and is reset by reinstalling
+ * the app or clearing its data.
  */
-export async function trackAppUsage(options: {
-  lang: Lang;
-  force?: boolean;
-  nowMs?: number;
-  versionOverride?: string;
-  fetchImpl?: typeof fetch;
-}): Promise<boolean> {
-  if (!isAnalyticsEnabled()) return false;
-
-  const isProd =
-    typeof import.meta !== 'undefined' && Boolean(import.meta.env?.PROD);
-  if (!options.force && !isProd) return false;
-
-  const nowMs = options.nowMs ?? Date.now();
-  if (!options.force) {
-    const lastPing = Number(readStorage(LAST_PING_KEY) ?? 0);
-    if (Number.isFinite(lastPing) && lastPing > 0 && nowMs - lastPing < ANALYTICS_THROTTLE_MS) {
-      return false;
+export function getLocalInstallIdentity(nowMs = Date.now()): { id: string; firstSeenMs: number } {
+  let id = readStorage(INSTALL_ID_KEY);
+  let firstSeenMs = Number(readStorage(FIRST_SEEN_KEY) ?? 0);
+  if (!id) {
+    id = randomUuid();
+    writeStorage(INSTALL_ID_KEY, id);
+    // Devices upgrading from pre-UUID builds already counted as users: skip `install`.
+    if (readStorage(LEGACY_LAST_PING_KEY) !== null && readStorage(INSTALL_SENT_KEY) === null) {
+      writeStorage(INSTALL_SENT_KEY, 'upgraded');
     }
   }
+  if (!Number.isFinite(firstSeenMs) || firstSeenMs <= 0) {
+    firstSeenMs = nowMs;
+    writeStorage(FIRST_SEEN_KEY, String(firstSeenMs));
+  }
+  return { id, firstSeenMs };
+}
 
-  const version = options.versionOverride ?? (await getCurrentAppVersion());
-  const ctx = resolveAnalyticsContext();
-  const screenSize =
-    typeof window !== 'undefined' && window.screen
-      ? `${window.screen.width}x${window.screen.height}`
-      : '0x0';
-  const language =
-    typeof navigator !== 'undefined' && navigator.language
-      ? navigator.language
-      : options.lang;
+/** ID attached to ad-hoc events: the self-hosted instance ID when known, else this install's ID. */
+function currentDistinctId(mode: 'demo' | 'mobile' | 'server'): string {
+  if (mode === 'server') {
+    const instance = readStorage(SERVER_INSTANCE_KEY);
+    if (instance) return instance;
+  }
+  return getLocalInstallIdentity().id;
+}
 
-  const basePayload = {
+// --- Error classification (never forwards raw messages, which may contain PII) ---
+
+export type AnalyticsErrorCode =
+  | 'network'
+  | 'timeout'
+  | 'rate_limited'
+  | 'invalid_credentials'
+  | 'otp_invalid'
+  | 'captcha'
+  | 'auth_expired'
+  | 'region'
+  | 'server_error'
+  | 'other';
+
+export function classifyErrorMessage(message: string | null | undefined): AnalyticsErrorCode {
+  const m = (message ?? '').toLowerCase();
+  if (!m) return 'other';
+  if (/timed? ?out|timeout|etimedout|abort/.test(m)) return 'timeout';
+  if (/failed to fetch|network|enotfound|econnre|econnrefused|offline|load failed|socket/.test(m)) {
+    return 'network';
+  }
+  if (/429|too many|rate.?limit|frequent/.test(m)) return 'rate_limited';
+  if (/captcha/.test(m)) return 'captcha';
+  if (/otp|verification code|ticket/.test(m)) return 'otp_invalid';
+  if (/password|credential|70016|incorrect|wrong|invalid user/.test(m)) return 'invalid_credentials';
+  if (/401|403|unauthori|expired|token|login again|re-?login|servicetoken|ssecurity/.test(m)) {
+    return 'auth_expired';
+  }
+  if (/region|host/.test(m)) return 'region';
+  if (/\b5\d\d\b|internal server|bad gateway|unavailable/.test(m)) return 'server_error';
+  return 'other';
+}
+
+// --- Transport -------------------------------------------------------------------
+
+type UmamiData = Record<string, string | number | boolean>;
+
+function basePayload(ctx: ReturnType<typeof resolveAnalyticsContext>, distinctId: string) {
+  return {
     website: UMAMI_WEBSITE_ID,
     hostname: UMAMI_HOSTNAME,
     url: ctx.url,
     title: `MiBand Pulse (${ctx.mode})`,
-    language,
-    screen: screenSize,
+    language:
+      typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en',
+    screen:
+      typeof window !== 'undefined' && window.screen
+        ? `${window.screen.width}x${window.screen.height}`
+        : '0x0',
     referrer: '',
+    id: distinctId,
   };
+}
 
-  const fetchFn = options.fetchImpl ?? fetch;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'x-umami-website-id': UMAMI_WEBSITE_ID,
-    'x-umami-hostname': UMAMI_HOSTNAME,
-  };
+class UmamiSender {
+  private cacheToken: string | undefined;
 
-  try {
-    // 1. Pageview so Umami Visitors / Pages / Devices graphs populate cleanly
-    const viewRes = await fetchFn(UMAMI_ENDPOINT, {
+  constructor(
+    private readonly fetchFn: typeof fetch,
+    private readonly base: ReturnType<typeof basePayload>,
+  ) {}
+
+  /** Sends a pageview (no name) or a named event. Returns false if Umami rejected/disabled it. */
+  async send(name?: string, data?: UmamiData): Promise<boolean> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-umami-website-id': UMAMI_WEBSITE_ID,
+      'x-umami-hostname': UMAMI_HOSTNAME,
+    };
+    if (this.cacheToken) headers['x-umami-cache'] = this.cacheToken;
+    const payload = name ? { ...this.base, name, data } : this.base;
+    const res = await this.fetchFn(UMAMI_ENDPOINT, {
       method: 'POST',
       keepalive: true,
       credentials: 'omit',
       headers,
-      body: JSON.stringify({ type: 'event', payload: basePayload }),
+      body: JSON.stringify({ type: 'event', payload }),
     });
-    if (!viewRes.ok) return false;
-
-    let cacheToken: string | undefined;
+    if (!res.ok) return false;
     try {
-      const parsed = (await viewRes.json()) as { cache?: string; disabled?: boolean };
+      const parsed = (await res.json()) as { cache?: string; disabled?: boolean };
       if (parsed?.disabled) return false;
-      if (typeof parsed?.cache === 'string') {
-        cacheToken = parsed.cache;
-      }
+      if (typeof parsed?.cache === 'string') this.cacheToken = parsed.cache;
     } catch {
       // ignore non-JSON body
     }
-
-    // 2. Named event with anonymous version/platform metadata (reusing session cache token)
-    await fetchFn(UMAMI_ENDPOINT, {
-      method: 'POST',
-      keepalive: true,
-      credentials: 'omit',
-      headers: cacheToken ? { ...headers, 'x-umami-cache': cacheToken } : headers,
-      body: JSON.stringify({
-        type: 'event',
-        payload: {
-          ...basePayload,
-          name: 'app_open',
-          data: {
-            mode: ctx.mode,
-            platform: ctx.platform,
-            version,
-            lang: options.lang,
-          },
-        },
-      }),
-    });
-
-    writeStorage(LAST_PING_KEY, String(nowMs));
     return true;
+  }
+}
+
+// --- Heartbeats ------------------------------------------------------------------
+
+export interface HeartbeatSnapshot {
+  miConnected: boolean;
+  miRegion: string | null;
+  hasWorkouts: boolean;
+}
+
+export type HeartbeatEvent = 'install' | 'daily_active' | 'monthly_active';
+
+interface HeartbeatPlan {
+  distinctId: string;
+  firstSeenMs: number;
+  claims: { install: boolean; daily: boolean; monthly: boolean };
+  /** Local claims must be persisted after a successful send; server claims are already stored. */
+  persistLocally: boolean;
+  periods: { day: string; month: string };
+}
+
+async function planHeartbeat(
+  mode: 'demo' | 'mobile' | 'server',
+  token: string | undefined,
+  nowMs: number,
+  fetchFn: typeof fetch,
+): Promise<HeartbeatPlan> {
+  const periods = localPeriodKeys(nowMs);
+
+  if (mode === 'server') {
+    // Self-hosted: one random UUID per deployment, and the server hands out each
+    // period once so N browsers on the same instance still count as one.
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetchFn('/api/telemetry/claim', { method: 'POST', headers });
+      if (res.ok) {
+        const body = (await res.json()) as {
+          instanceId?: string;
+          instanceCreatedAt?: number;
+          claims?: HeartbeatPlan['claims'];
+        };
+        if (body.instanceId && body.claims) {
+          writeStorage(SERVER_INSTANCE_KEY, body.instanceId);
+          return {
+            distinctId: body.instanceId,
+            firstSeenMs: Number(body.instanceCreatedAt ?? 0) * 1000 || nowMs,
+            claims: body.claims,
+            persistLocally: false,
+            periods,
+          };
+        }
+      }
+    } catch {
+      // Older server without the claim endpoint: fall back to per-browser identity.
+    }
+  }
+
+  const identity = getLocalInstallIdentity(nowMs);
+  return {
+    distinctId: identity.id,
+    firstSeenMs: identity.firstSeenMs,
+    claims: {
+      install: readStorage(INSTALL_SENT_KEY) === null,
+      daily: readStorage(LAST_DAILY_KEY) !== periods.day,
+      monthly: readStorage(LAST_MONTHLY_KEY) !== periods.month,
+    },
+    persistLocally: true,
+    periods,
+  };
+}
+
+/**
+ * Sends anonymous, cookieless usage heartbeats to Umami Cloud's collector endpoint
+ * (no third-party JavaScript is loaded): `install` once per install, then at most one
+ * `daily_active` per day and one `monthly_active` per month. Events carry a random
+ * install/instance UUID, platform, version, UI language/theme, Mi connection state,
+ * Mi region and a coarse install-age bucket — never Mi identifiers or health data.
+ * Returns the events that were delivered.
+ */
+export async function trackHeartbeat(options: {
+  lang: Lang;
+  theme: Theme;
+  token?: string;
+  getSnapshot: () => Promise<HeartbeatSnapshot>;
+  force?: boolean;
+  nowMs?: number;
+  versionOverride?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<HeartbeatEvent[]> {
+  if (!canSend(options.force)) return [];
+  if (heartbeatInFlight) return heartbeatInFlight;
+  heartbeatInFlight = runHeartbeat(options).finally(() => {
+    heartbeatInFlight = null;
+  });
+  return heartbeatInFlight;
+}
+
+let heartbeatInFlight: Promise<HeartbeatEvent[]> | null = null;
+
+async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Promise<HeartbeatEvent[]> {
+  const nowMs = options.nowMs ?? Date.now();
+  const fetchFn = options.fetchImpl ?? fetch;
+  const ctx = resolveAnalyticsContext();
+  const sent: HeartbeatEvent[] = [];
+
+  try {
+    const plan = await planHeartbeat(ctx.mode, options.token, nowMs, fetchFn);
+    const { claims } = plan;
+    if (!claims.install && !claims.daily && !claims.monthly) return [];
+
+    const version = options.versionOverride ?? (await getCurrentAppVersion());
+    const sender = new UmamiSender(fetchFn, basePayload(ctx, plan.distinctId));
+    const common = { mode: ctx.mode, platform: ctx.platform, version };
+
+    // Pageview keeps Umami's Pages / Devices / Countries panels populated.
+    if (!(await sender.send())) return [];
+
+    if (claims.install) {
+      if (await sender.send('install', common)) {
+        sent.push('install');
+        if (plan.persistLocally) writeStorage(INSTALL_SENT_KEY, plan.periods.day);
+      }
+    }
+
+    if (claims.daily) {
+      let snapshot: HeartbeatSnapshot = { miConnected: false, miRegion: null, hasWorkouts: false };
+      try {
+        snapshot = await options.getSnapshot();
+      } catch {
+        // keep defaults if the local API is unavailable
+      }
+      const ok = await sender.send('daily_active', {
+        ...common,
+        lang: options.lang,
+        theme: options.theme,
+        mi_connected: snapshot.miConnected,
+        mi_region: snapshot.miRegion ?? 'none',
+        has_workouts: snapshot.hasWorkouts,
+        install_age: installAgeBucket(plan.firstSeenMs, nowMs),
+      });
+      if (ok) {
+        sent.push('daily_active');
+        if (plan.persistLocally) writeStorage(LAST_DAILY_KEY, plan.periods.day);
+      }
+    }
+
+    if (claims.monthly) {
+      if (await sender.send('monthly_active', common)) {
+        sent.push('monthly_active');
+        if (plan.persistLocally) writeStorage(LAST_MONTHLY_KEY, plan.periods.month);
+      }
+    }
+  } catch {
+    // Analytics must never break the app
+  }
+  return sent;
+}
+
+// --- Ad-hoc events -----------------------------------------------------------------
+
+async function sendAdHocEvent(
+  name: string,
+  data: UmamiData,
+  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string },
+): Promise<boolean> {
+  if (!canSend(options.force)) return false;
+  try {
+    const ctx = resolveAnalyticsContext();
+    const version = options.versionOverride ?? (await getCurrentAppVersion());
+    const sender = new UmamiSender(
+      options.fetchImpl ?? fetch,
+      basePayload(ctx, currentDistinctId(ctx.mode)),
+    );
+    return await sender.send(name, { mode: ctx.mode, platform: ctx.platform, version, ...data });
   } catch {
     return false;
   }
+}
+
+export type MiLoginStep = 'password' | 'captcha' | 'otp';
+
+/** Reports the outcome of a Mi Fitness login step. Raw error text is reduced to a coarse code. */
+export function trackMiLoginResult(
+  result:
+    | { status: 'success'; step: MiLoginStep; region?: string | null }
+    | { status: 'challenge'; step: MiLoginStep; challenge: 'otp' | 'captcha' }
+    | { status: 'error'; step: MiLoginStep; error: unknown },
+  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string } = {},
+): Promise<boolean> {
+  const data: UmamiData = { status: result.status, step: result.step };
+  if (result.status === 'success') data.region = result.region ?? 'unknown';
+  if (result.status === 'challenge') data.challenge = result.challenge;
+  if (result.status === 'error') {
+    const message = result.error instanceof Error ? result.error.message : String(result.error ?? '');
+    data.error_code = classifyErrorMessage(message);
+  }
+  return sendAdHocEvent('mi_login_result', data, options);
+}
+
+/**
+ * Reports a failed Mi Fitness sync (manual or background) seen in the sync status.
+ * Deduplicated to one event per error code per local day per install.
+ */
+export function trackSyncFailure(
+  syncStatus: SyncStatusInfo | null | undefined,
+  region: string | null | undefined,
+  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string; nowMs?: number } = {},
+): Promise<boolean> {
+  if (!syncStatus || syncStatus.lastSyncStatus !== 'error') return Promise.resolve(false);
+  const code = classifyErrorMessage(syncStatus.lastSyncError);
+  const dedupeKey = `${localPeriodKeys(options.nowMs ?? Date.now()).day}|${code}`;
+  if (readStorage(SYNC_ERROR_KEY) === dedupeKey) return Promise.resolve(false);
+  return sendAdHocEvent('sync_error', { error_code: code, region: region ?? 'unknown' }, options).then(
+    (ok) => {
+      if (ok) writeStorage(SYNC_ERROR_KEY, dedupeKey);
+      return ok;
+    },
+  );
 }

@@ -13,7 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
-import { trackAppUsage } from './lib/analytics';
+import {
+  HeartbeatSnapshot,
+  isAnalyticsEnabled,
+  trackHeartbeat,
+  trackSyncFailure,
+} from './lib/analytics';
 import {
   checkForAppUpdate,
   dismissUpdateVersion,
@@ -118,15 +123,38 @@ export function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Quietly send cookieless Umami usage ping (throttled to 30m, opt-out in Settings)
-  useEffect(() => {
-    const sendPing = () => {
-      void trackAppUsage({ lang });
+  // Quietly send cookieless Umami heartbeats (install / daily / monthly, opt-out in Settings)
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const todayOverviewRef = useRef<DailyOverview | null>(null);
+
+  const getAnalyticsSnapshot = useCallback(async (): Promise<HeartbeatSnapshot> => {
+    if (!api) throw new Error('API not ready');
+    const [status, today] = await Promise.all([
+      api.getMiStatus(),
+      todayOverviewRef.current ? Promise.resolve(todayOverviewRef.current) : api.getToday(),
+    ]);
+    return {
+      miConnected: status.connected,
+      miRegion: status.region,
+      hasWorkouts: (today.workouts?.length ?? 0) > 0,
     };
-    const timer = window.setTimeout(sendPing, 2000);
+  }, [api]);
+
+  useEffect(() => {
+    if (!api || !session) return;
+    const sendHeartbeat = () => {
+      void trackHeartbeat({
+        lang,
+        theme: themeRef.current,
+        token: session.token,
+        getSnapshot: getAnalyticsSnapshot,
+      });
+    };
+    const timer = window.setTimeout(sendHeartbeat, 2000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        sendPing();
+        sendHeartbeat();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -134,7 +162,7 @@ export function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [lang]);
+  }, [api, session, lang, getAnalyticsSnapshot]);
 
   // Quietly auto-check GitHub Releases on launch & foreground resume (cached 12h)
   useEffect(() => {
@@ -232,6 +260,14 @@ export function App() {
         if (!dateOverride) {
           setTodayDate(data.date);
           setSelectedDate(data.date);
+          todayOverviewRef.current = data;
+          if (data.syncStatus?.lastSyncStatus === 'error' && !IS_DEMO_MODE && isAnalyticsEnabled()) {
+            const failedStatus = data.syncStatus;
+            void api
+              .getMiStatus()
+              .then((status) => trackSyncFailure(failedStatus, status.region))
+              .catch(() => trackSyncFailure(failedStatus, null));
+          }
         }
       } catch (err) {
         if (err instanceof ApiAuthError) {

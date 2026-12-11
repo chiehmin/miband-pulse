@@ -231,6 +231,20 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     });
   });
 
+  // --- Anonymous usage analytics: instance-wide heartbeat claims ---
+
+  app.post('/api/telemetry/claim', (c) => {
+    const day = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
+    const instance = db.getInstanceInfo();
+    const claims = db.claimTelemetryPeriods({ day, month: day.slice(0, 7) });
+    return c.json({
+      ok: true,
+      instanceId: instance.id,
+      instanceCreatedAt: instance.createdAt,
+      claims,
+    });
+  });
+
   // --- Account Self-Service ---
 
   app.get('/api/account', (c) => {
