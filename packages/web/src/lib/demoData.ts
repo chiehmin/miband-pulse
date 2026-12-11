@@ -304,6 +304,7 @@ function buildWorkoutsForDay(
         spo2Avg: 97.4,
         spo2Min: 95,
         spo2Max: 99,
+        vo2MaxEstimate: member.user.id === 'demo-alex' ? round1(46.8 + u * 1.4) : round1(40.6 + u * 1.2),
       },
     ];
   }
