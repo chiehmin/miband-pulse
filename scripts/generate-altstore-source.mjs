@@ -292,6 +292,109 @@ export function buildAltStoreSource(releases, repo = DEFAULT_REPO) {
   };
 }
 
+/**
+ * Builds a dedicated rolling Nightly AltStore source JSON (`altstore-nightly-source.json`)
+ * hosted as an asset on the `nightly` GitHub pre-release. Includes `buildVersion` matching
+ * `CFBundleVersion` (`GITHUB_RUN_NUMBER`) so AltStore detects every new Nightly build as an
+ * update while sharing `dev.cmwang.mibandpulse` for in-place upgrades.
+ */
+export function buildNightlyAltStoreSource({
+  version,
+  buildVersion,
+  ipaSize,
+  sha = '',
+  refName = 'main',
+  date = new Date().toISOString(),
+  repo = DEFAULT_REPO,
+}) {
+  const normalizedVersion = normalizeIosVersion(version) || '0.1.0';
+  const normalizedBuild = String(buildVersion ?? '1').replace(/[^0-9]/g, '') || '1';
+  const shortSha = String(sha ?? '').trim().slice(0, 7);
+  const cleanRef = String(refName ?? 'main').trim() || 'main';
+  const downloadURL = `https://github.com/${repo}/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa`;
+  const sourceURL = `https://github.com/${repo}/releases/download/nightly/altstore-nightly-source.json`;
+  const releaseUrl = `https://github.com/${repo}/releases/tag/nightly`;
+  const localizedDescription = [
+    `Nightly Preview build from ${cleanRef}${shortSha ? ` (${shortSha})` : ''} · build #${normalizedBuild}.`,
+    'Verified by automated Android Emulator smoke tests. Use this channel to test upcoming fixes before the next stable release.',
+    'Shares the same Bundle ID (dev.cmwang.mibandpulse) so your local SQLite history and Mi login stay intact.',
+  ].join('\n');
+
+  const versionEntry = {
+    version: normalizedVersion,
+    buildVersion: normalizedBuild,
+    date,
+    localizedDescription,
+    downloadURL,
+    size: Number(ipaSize) || 0,
+    minOSVersion: MIN_OS_VERSION,
+  };
+
+  return {
+    name: 'MiBand Pulse (Nightly)',
+    identifier: `${BUNDLE_ID}.source.nightly`,
+    sourceURL,
+    subtitle: 'Pre-release Nightly builds of MiBand Pulse for early testing',
+    description:
+      'Rolling Nightly AltStore source for MiBand Pulse. Pull to refresh in AltStore to install the latest pre-release iOS build before stable releases ship.',
+    iconURL: `${SITE_BASE_URL}/icon-512.png`,
+    headerURL: `${SITE_BASE_URL}/og-image.png`,
+    website: `${SITE_BASE_URL}/`,
+    tintColor: '#f59e0b',
+    featuredApps: [BUNDLE_ID],
+    apps: [
+      {
+        name: 'MiBand Pulse (Nightly)',
+        bundleIdentifier: BUNDLE_ID,
+        developerName: 'Chieh-Min Wang',
+        subtitle: 'Pre-release Nightly — HRV Recovery, Strain & Sleep for Xiaomi Mi Bands',
+        localizedDescription:
+          'Rolling Nightly pre-release channel for MiBand Pulse.\n\n' +
+          'Shares the same Bundle ID (dev.cmwang.mibandpulse) as the stable release so updates install in place without losing SQLite history or using an extra free Apple ID App ID slot.',
+        iconURL: `${SITE_BASE_URL}/icon-512.png`,
+        tintColor: '#f59e0b',
+        category: 'lifestyle',
+        screenshotURLs: [
+          `${SITE_BASE_URL}/screenshots/today.png`,
+          `${SITE_BASE_URL}/screenshots/trends.png`,
+          `${SITE_BASE_URL}/screenshots/settings.png`,
+        ],
+        screenshots: {
+          iphone: [
+            { imageURL: `${SITE_BASE_URL}/screenshots/today.png`, width: 828, height: 1720 },
+            { imageURL: `${SITE_BASE_URL}/screenshots/trends.png`, width: 828, height: 1720 },
+            { imageURL: `${SITE_BASE_URL}/screenshots/settings.png`, width: 828, height: 1720 },
+          ],
+        },
+        version: versionEntry.version,
+        buildVersion: versionEntry.buildVersion,
+        versionDate: versionEntry.date,
+        versionDescription: versionEntry.localizedDescription,
+        downloadURL: versionEntry.downloadURL,
+        size: versionEntry.size,
+        versions: [versionEntry],
+        appPermissions: {
+          entitlements: [],
+          privacy: {},
+        },
+      },
+    ],
+    news: [
+      {
+        title: `MiBand Pulse Nightly #${normalizedBuild}${shortSha ? ` (${shortSha})` : ''}`,
+        identifier: `miband-pulse-nightly-${normalizedBuild}`,
+        caption: 'Pull to refresh in AltStore to install the latest pre-release build.',
+        date,
+        tintColor: '#f59e0b',
+        imageURL: `${SITE_BASE_URL}/og-image.png`,
+        notify: true,
+        appID: BUNDLE_ID,
+        url: releaseUrl,
+      },
+    ],
+  };
+}
+
 async function fetchReleasesWithRetry(fetchImpl, repo, token, maxAttempts = 3) {
   const headers = {
     Accept: 'application/vnd.github+json',
@@ -385,6 +488,30 @@ const isCliEntry =
 
 if (isCliEntry) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const outArg = process.argv[2] ? resolve(process.argv[2]) : join(root, '_site/altstore-source.json');
-  await generateAltStoreSourceFile(outArg);
+  const args = process.argv.slice(2);
+  if (args[0] === '--nightly') {
+    const outPath = args[1]
+      ? resolve(args[1])
+      : join(root, 'nightly-assets/altstore-nightly-source.json');
+    const getFlag = (name) => {
+      const idx = args.indexOf(name);
+      return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : '';
+    };
+    const manifest = buildNightlyAltStoreSource({
+      version: getFlag('--version') || '0.1.0',
+      buildVersion: getFlag('--build-version') || '1',
+      ipaSize: Number(getFlag('--ipa-size') || '0'),
+      sha: getFlag('--sha'),
+      refName: getFlag('--ref') || 'main',
+      repo: getFlag('--repo') || process.env.ALTSTORE_REPO || DEFAULT_REPO,
+    });
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    console.log(
+      `Generated Nightly AltStore source at ${outPath} (v${manifest.apps[0].version} build ${manifest.apps[0].buildVersion}, ${manifest.apps[0].size} bytes).`,
+    );
+  } else {
+    const outArg = args[0] ? resolve(args[0]) : join(root, '_site/altstore-source.json');
+    await generateAltStoreSourceFile(outArg);
+  }
 }

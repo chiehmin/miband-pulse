@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildAltStoreSource,
+  buildNightlyAltStoreSource,
   BUNDLE_ID,
   extractLatestReleaseMeta,
   generateAltStoreSourceFile,
@@ -257,5 +258,35 @@ describe('AltStore source manifest generator', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('builds a dedicated Nightly AltStore source with buildVersion and shared Bundle ID', () => {
+    const nightly = buildNightlyAltStoreSource({
+      version: '0.1.8-dev.55',
+      buildVersion: '55',
+      ipaSize: 4_200_000,
+      sha: 'ee92aefe1e971234',
+      refName: 'fix/post-v018-deep-audit',
+      date: '2026-12-11T16:20:00Z',
+    });
+
+    expect(nightly.name).toBe('MiBand Pulse (Nightly)');
+    expect(nightly.identifier).toBe('dev.cmwang.mibandpulse.source.nightly');
+    expect(nightly.sourceURL).toBe(
+      'https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json',
+    );
+    expect(nightly.apps).toHaveLength(1);
+    const app = nightly.apps[0];
+    expect(app.bundleIdentifier).toBe(BUNDLE_ID);
+    expect(app.version).toBe('0.1.8');
+    expect(app.buildVersion).toBe('55');
+    expect(app.versions[0]).toMatchObject({
+      version: '0.1.8',
+      buildVersion: '55',
+      size: 4_200_000,
+      minOSVersion: '15.0',
+      downloadURL:
+        'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa',
+    });
   });
 });

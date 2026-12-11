@@ -195,6 +195,10 @@ jobs:
   ios:
     name: Build iOS IPA (Unsigned)
     runs-on: macos-latest
+    outputs:
+      ios_marketing_version: ${{ steps.meta.outputs.ios_marketing_version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      version_name: ${{ steps.meta.outputs.version_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -328,6 +332,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Download Android APK artifact
         uses: actions/download-artifact@v4
         with:
@@ -340,13 +350,28 @@ jobs:
           name: miband-pulse-ios-ipa
           path: nightly-raw
 
-      - name: Stage stable nightly asset filenames
+      - name: Stage stable nightly asset filenames & Nightly AltStore source
+        env:
+          IOS_MARKETING_VERSION: ${{ needs.ios.outputs.ios_marketing_version }}
+          APP_VERSION_CODE: ${{ needs.ios.outputs.version_code }}
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p nightly-assets
           APK_SRC="$(ls nightly-raw/*.apk | head -n 1)"
           IPA_SRC="$(ls nightly-raw/*.ipa | head -n 1)"
           cp "${APK_SRC}" "nightly-assets/miband-pulse-nightly-android.apk"
           cp "${IPA_SRC}" "nightly-assets/miband-pulse-nightly-ios-unsigned.ipa"
+          IPA_SIZE="$(wc -c < nightly-assets/miband-pulse-nightly-ios-unsigned.ipa | tr -d ' ')"
+          node scripts/generate-altstore-source.mjs --nightly \
+            nightly-assets/altstore-nightly-source.json \
+            --version "${IOS_MARKETING_VERSION}" \
+            --build-version "${APP_VERSION_CODE}" \
+            --ipa-size "${IPA_SIZE}" \
+            --sha "${SHA}" \
+            --ref "${REF_NAME}" \
+            --repo "${REPO}"
           ls -lh nightly-assets
 
       - name: Update rolling nightly tag & pre-release
@@ -364,6 +389,7 @@ jobs:
 
           - **Android APK:** \`miband-pulse-nightly-android.apk\` (signed with the release keystore — installs directly over existing releases)
           - **iOS IPA (Unsigned):** \`miband-pulse-nightly-ios-unsigned.ipa\` (sideload via AltStore)
+          - **iOS Nightly AltStore Source:** \`https://github.com/${REPO}/releases/download/nightly/altstore-nightly-source.json\` (add once in AltStore → Sources → \`+\` to pull-to-refresh Nightly updates)
           - **Workflow Run:** https://github.com/${REPO}/actions/runs/${RUN_ID}
 
           > Pre-release for on-device verification before tagging a stable \`vX.Y.Z\` release. Stable downloads and \`altstore-source.json\` are unaffected.
@@ -377,7 +403,8 @@ jobs:
               --prerelease
             gh release upload nightly --repo "${REPO}" --clobber \
               nightly-assets/miband-pulse-nightly-android.apk \
-              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa \
+              nightly-assets/altstore-nightly-source.json
           else
             gh release create nightly --repo "${REPO}" \
               --target "${SHA}" \
@@ -385,5 +412,6 @@ jobs:
               --notes "${NOTES}" \
               --prerelease \
               nightly-assets/miband-pulse-nightly-android.apk \
-              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa \
+              nightly-assets/altstore-nightly-source.json
           fi

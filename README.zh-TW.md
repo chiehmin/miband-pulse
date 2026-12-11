@@ -212,6 +212,13 @@ flowchart LR
     ```
   > **iOS 說明：** 免費 Apple ID 側載每 7 天需續簽一次（搭配 AltStore + AltServer 可於同區網 Wi-Fi 自動續簽）；若想在 iPhone 上完全免續簽，「方式二：自架伺服器 + Safari PWA」仍是零維護的最佳選擇。
 - **手機操作體驗：** 支援下拉更新同步、今日頁左右滑動切換日期、固定頂部列、前景／背景自動同步，以及自動檢查 GitHub Releases 新版更新（Android 直接下載 APK、iOS 直接下載 IPA）。
+- **Nightly 測試版（搶先體驗／發版前實測）：** 想在正式版發佈前測試最新修正？CI 通過 Android 模擬器開機測試後會自動更新固定網址的 Nightly 預覽版（完全不影響一般使用者的正式版更新與正式 AltStore 軟體源，且共用相同套件／Bundle ID，覆蓋安裝可保留本機 SQLite 資料與登入狀態）：
+  - 🧪 **[前往 Nightly Pre-release 頁面](https://github.com/chiehmin/miband-pulse/releases/tag/nightly)**
+  - 🤖 **[直接下載 Nightly Android APK](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk)** *（使用正式 release keystore 簽章，可直接覆蓋現有版本）*
+  - 🍎 **[直接下載 Nightly iOS IPA](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)** · **iOS Nightly AltStore 軟體源網址** *（於 AltStore → 軟體源 → `+` 貼上即可下拉一鍵更新 Nightly）*：
+    ```text
+    https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json
+    ```
 
 ---
 

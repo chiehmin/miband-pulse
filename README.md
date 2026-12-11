@@ -212,6 +212,13 @@ Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**.
     ```
   > **iOS note:** Free Apple ID sideloads require a 7-day refresh (automatically refreshed over Wi-Fi with AltStore + AltServer). If you prefer zero-maintenance iPhone access without sideloading, Option 2 (Docker/Node self-hosting + Safari PWA) never expires.
 - **Native mobile touches:** Pull-to-refresh sync, horizontal swipe between days on Today, pinned App Bar, foreground/background auto-sync, and automatic GitHub Releases update alerts (direct APK download on Android, direct IPA download on iOS).
+- **Nightly Builds (Pre-release Testing):** Want to try upcoming fixes before the next stable release? Rolling Nightly artifacts are published automatically after passing the Android Emulator smoke test (they never affect stable release updates or the main AltStore feed, and share the same package/Bundle ID so upgrades keep your local SQLite data and Xiaomi login):
+  - 🧪 **[Nightly Pre-release Page](https://github.com/chiehmin/miband-pulse/releases/tag/nightly)**
+  - 🤖 **[Download Nightly Android APK](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk)** *(signed with the release keystore — installs directly over stable)*
+  - 🍎 **[Download Nightly iOS IPA](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)** · **iOS Nightly AltStore Source URL** *(paste into AltStore → Sources → `+` for one-tap Nightly updates)*:
+    ```text
+    https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json
+    ```
 
 ---
 
