@@ -441,9 +441,10 @@
       }
       h2 {
         margin: 10px 0 0;
-        font-size: clamp(28px, 4vw, 42px);
-        line-height: 1.15;
+        font-size: clamp(24px, 4vw, 42px);
+        line-height: 1.2;
         letter-spacing: -0.025em;
+        text-wrap: balance;
       }
       .sub {
         margin: 14px 0 0;
@@ -1022,9 +1023,9 @@
 
       /* Final CTA */
       .final {
-        margin-top: 110px;
-        border-radius: 28px;
-        padding: 56px 28px;
+        margin-top: 96px;
+        border-radius: 26px;
+        padding: 52px 28px;
         text-align: center;
         border: 1px solid var(--border);
         background: radial-gradient(500px 220px at 50% 0%, rgba(16, 185, 129, 0.18), transparent 70%),
@@ -1032,6 +1033,45 @@
       }
       .final h2 {
         margin: 0;
+      }
+      .final .cta .btn {
+        justify-content: center;
+      }
+      @media (max-width: 600px) {
+        .final {
+          margin-top: 64px;
+          padding: 34px 20px;
+          border-radius: 22px;
+        }
+        .final .sub {
+          font-size: 14.5px;
+        }
+        .final .cta {
+          margin-top: 24px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .final .cta .btn {
+          width: 100%;
+          height: 44px;
+          padding: 0 12px;
+          font-size: 14px;
+        }
+        .final .cta .btn-primary {
+          grid-column: 1 / -1;
+          height: 46px;
+          font-size: 15px;
+        }
+        .support-card {
+          padding: 22px 20px;
+          border-radius: 20px;
+        }
+        .support-card .btn-coffee {
+          width: 100%;
+          justify-content: center;
+          height: 44px;
+        }
       }
 
       /* Support banner */
@@ -1684,7 +1724,7 @@
         </div>
 
         <div class="final reveal">
-          <h2><span lang="zh">準備好解鎖你的小米手環數據了嗎？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
+          <h2><span lang="zh">準備好解鎖你的<wbr /><span style="white-space: nowrap">小米手環</span>數據了嗎？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
           <p class="sub" style="margin: 14px auto 0">
             <span lang="zh">直接下載 Android APK / iOS IPA 開始使用，或先免登入點開線上 Demo 試玩完整介面。</span>
             <span lang="en">Download the Android APK or iOS IPA to start right away, or explore the sample-data demo with no sign-in required.</span>
@@ -1697,8 +1737,8 @@
             >
               <span lang="zh">下載與安裝 App</span><span lang="en">Download &amp; Install</span>
             </a>
-            <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
-            <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener"><span lang="zh">演算法 &amp; 文件 Wiki</span><span lang="en">Wiki &amp; Formulas</span></a>
+            <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open Demo</span></a>
+            <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener"><span lang="zh">演算法 Wiki</span><span lang="en">Formulas Wiki</span></a>
           </div>
         </div>
 
