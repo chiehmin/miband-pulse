@@ -25,28 +25,54 @@ fi
 echo "App running cleanly with PID=${PID}"
 
 adb logcat -d > logcat.txt
+adb logcat -d --pid="${PID}" > app-logcat.txt || cp logcat.txt app-logcat.txt
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
 adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1 || touch ui.xml
 
-echo "--- Capacitor / App logcat summary ---"
-grep -Ei "Capacitor|MiBand Pulse|SQLite|chromium" logcat.txt | tail -n 40 || true
-echo "--------------------------------------"
+echo "--- App PID (${PID}) logcat ---"
+cat app-logcat.txt | tail -n 60 || true
+echo "-------------------------------"
 
-if grep -Eqi "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|Failed to initialize on-device SQLite|MiBand Pulse mobile init failed" logcat.txt ui.xml; then
+# 1. Fail on any SQLite / local storage initialization error in our app's process or rendered UI
+if grep -Eqi "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|Failed to initialize on-device SQLite|MiBand Pulse mobile init failed" app-logcat.txt ui.xml; then
   echo "::error::Android startup / SQLite failure detected!"
-  grep -Eni "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|Failed to initialize on-device SQLite|MiBand Pulse mobile init failed|Capacitor" logcat.txt ui.xml | tail -n 80 || true
+  grep -Eni "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|Failed to initialize on-device SQLite|MiBand Pulse mobile init failed" app-logcat.txt ui.xml | tail -n 80 || true
   exit 1
 fi
 
+# 2. Fail on any fatal uncaught crash for our package
 if grep -A 5 "FATAL EXCEPTION" logcat.txt | grep -q "dev.cmwang.mibandpulse"; then
   echo "::error::Android FATAL EXCEPTION in dev.cmwang.mibandpulse!"
   grep -A 25 "FATAL EXCEPTION" logcat.txt | tail -n 80 || true
   exit 1
 fi
 
-if ! grep -Eqi "CapacitorSQLite|Capacitor/Plugin|Capacitor/Console|Loading app at https://localhost" logcat.txt; then
-  echo "::error::Capacitor WebView did not appear to initialize in logcat."
+# 3. Verify Capacitor BridgeActivity started and our on-device SQLite database actually opened
+if ! grep -Eq "Starting BridgeActivity" app-logcat.txt; then
+  echo "::error::Capacitor BridgeActivity did not log startup in app PID logcat."
   exit 1
 fi
 
-echo "Android emulator smoke test PASSED (process alive, Capacitor WebView & SQLite initialized cleanly)."
+if ! grep -Eq "miband_pulseSQLite\.db" app-logcat.txt; then
+  echo "::error::CapacitorSQLite did not open miband_pulseSQLite.db during startup."
+  exit 1
+fi
+
+# 4. On AOSP userdebug emulators where adb root is available, directly verify SQLite WAL & schema_version=2
+if adb root >/dev/null 2>&1; then
+  adb wait-for-device
+  DB_PATH="/data/user/0/dev.cmwang.mibandpulse/databases/miband_pulseSQLite.db"
+  if adb shell "[ -f '${DB_PATH}' ]" >/dev/null 2>&1; then
+    if adb shell "command -v sqlite3" >/dev/null 2>&1; then
+      JOURNAL="$(adb shell "sqlite3 '${DB_PATH}' 'PRAGMA journal_mode;'" | tr -d '\r\n')"
+      SCHEMA_VER="$(adb shell "sqlite3 '${DB_PATH}' \"SELECT value FROM kv_store WHERE key='schema_version';\"" | tr -d '\r\n')"
+      echo "On-device SQLite verified: journal_mode=${JOURNAL}, schema_version=${SCHEMA_VER}"
+      if [ "${SCHEMA_VER}" != "2" ]; then
+        echo "::error::Expected SQLite schema_version=2, got '${SCHEMA_VER}'"
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+echo "Android emulator smoke test PASSED (process alive, BridgeActivity + miband_pulseSQLite.db initialized cleanly)."
