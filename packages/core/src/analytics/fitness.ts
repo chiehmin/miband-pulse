@@ -67,7 +67,7 @@ export function calculateCardioFitness(input: {
         ? { intercept: 45.8, slope: 0.34 }
         : { intercept: 50.1, slope: 0.36 };
 
-  const normAtAge = normParams.intercept - normParams.slope * actualAge;
+  const normAtAge = Math.max(15, normParams.intercept - normParams.slope * actualAge);
   const normRange: Vo2NormRange = {
     normMid: round1(normAtAge),
     fairMin: round1(normAtAge * 0.82),
@@ -76,7 +76,7 @@ export function calculateCardioFitness(input: {
     superiorMin: round1(normAtAge * 1.2),
   };
 
-  if (rhr == null || !Number.isFinite(rhr) || rhr < 35 || rhr >= maxHrUsed - 20) {
+  if (rhr == null || !Number.isFinite(rhr) || rhr < 30 || rhr >= maxHrUsed - 20) {
     return {
       vo2Max: null,
       rating: null,
@@ -92,22 +92,30 @@ export function calculateCardioFitness(input: {
   }
 
   const restingHrUsed = round1(rhr);
-  const vo2Uth = clamp(15.3 * (maxHrUsed / restingHrUsed), 20, 75);
+  // Uth (2004) 15.3 * (HRmax / awake-supine RHR) was calibrated on young adult males.
+  // Account for ~4 bpm lower overnight/sleeping wearable RHR and sex-specific physiological
+  // scaling against FRIEND norms so female and sleeping-RHR estimates are not inflated.
+  const uthSexFactor = input.sex === 'male' ? 1.0 : input.sex === 'female' ? 0.85 : 0.925;
+  const awakeEquivalentRhr = restingHrUsed + 4;
+  const vo2Uth = clamp(15.3 * uthSexFactor * (maxHrUsed / awakeEquivalentRhr), 20, 75);
 
-  // Use up to latest 5 qualifying runs (workouts are ordered newest-first, sort defensively)
+  // Use up to latest 5 qualifying flat outdoor runs (workouts are ordered newest-first, sort defensively)
   const sortedWorkouts = [...input.workouts].sort((a, b) => b.startTime - a.startTime);
   const validRunVo2s: number[] = [];
 
   for (const w of sortedWorkouts) {
     if (validRunVo2s.length >= 5) break;
-    const isRun =
-      w.category.toLowerCase().includes('running') || w.sportKey.toLowerCase().includes('running');
-    if (!isRun || w.durationSec < 900 || (w.distanceM ?? 0) < 1500 || w.avgHr == null) {
+    const sportText = `${w.category} ${w.sportKey}`.toLowerCase();
+    const isFlatOutdoorRun =
+      sportText.includes('running') &&
+      !/(trail|indoor|treadmill|mountain|cross_country|hike|walk)/.test(sportText);
+    if (!isFlatOutdoorRun || w.durationSec < 900 || (w.distanceM ?? 0) < 1500 || w.avgHr == null) {
       continue;
     }
 
     const speedMPerMin = (w.distanceM ?? 0) / (w.durationSec / 60);
-    if (speedMPerMin < 80 || speedMPerMin > 350) continue;
+    // ACSM running equation applies to true jogging/running speeds (>= 120 m/min ≈ 7.2 km/h)
+    if (speedMPerMin < 120 || speedMPerMin > 350) continue;
 
     const pctHrr = (w.avgHr - restingHrUsed) / (maxHrUsed - restingHrUsed);
     if (pctHrr < 0.55 || pctHrr > 0.98) continue;
@@ -127,15 +135,19 @@ export function calculateCardioFitness(input: {
     method = 'hr_ratio';
   }
 
-  const fitnessAge = Math.round(clamp((normParams.intercept - vo2Max) / normParams.slope, 18, 80));
+  const minFitAge = Math.min(18, actualAge);
+  const maxFitAge = Math.max(80, actualAge);
+  const fitnessAge = Math.round(
+    clamp((normParams.intercept - vo2Max) / normParams.slope, minFitAge, maxFitAge),
+  );
   const ageDelta = fitnessAge - actualAge;
-  const pctVsNorm = (vo2Max - normAtAge) / Math.max(15, normAtAge);
 
+  // Compare directly against displayed `normRange` boundaries so badge and scale always agree.
   let rating: CardioFitnessRating;
-  if (pctVsNorm >= 0.2) rating = 'superior';
-  else if (pctVsNorm >= 0.08) rating = 'excellent';
-  else if (pctVsNorm >= -0.05) rating = 'good';
-  else if (pctVsNorm >= -0.18) rating = 'fair';
+  if (vo2Max >= normRange.superiorMin) rating = 'superior';
+  else if (vo2Max >= normRange.excellentMin) rating = 'excellent';
+  else if (vo2Max >= normRange.goodMin) rating = 'good';
+  else if (vo2Max >= normRange.fairMin) rating = 'fair';
   else rating = 'poor';
 
   return {

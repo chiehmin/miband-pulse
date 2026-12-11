@@ -444,6 +444,12 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     const syncTrends = buildTrends(syncReader, 14, date, 'default', 'Asia/Taipei');
     const asyncTrends = await buildTrendsAsync(asyncReader, 14, date, 'default', 'Asia/Taipei');
     expect(asyncTrends).toEqual(syncTrends);
+    const lastTrend = syncTrends.points[syncTrends.points.length - 1];
+    expect(lastTrend.date).toBe(date);
+    expect(lastTrend.recoveryScore).toBe(syncOverview.recovery.score);
+    expect(lastTrend.sleepScore).toBe(syncOverview.sleep.score);
+    expect(lastTrend.strainPct).toBe(syncOverview.strain.strainPct);
+    expect(syncTrends.cardioFitness.vo2Max).toBe(syncOverview.cardioFitness.vo2Max);
     expect(syncOverview.hasRecentWorkouts).toBe(false);
     expect(asyncOverview.hasRecentWorkouts).toBe(false);
     expect(syncOverview.recentWorkouts7d).toBe(0);
