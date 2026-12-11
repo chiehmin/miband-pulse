@@ -6,25 +6,25 @@
     <title>MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析</title>
     <meta
       name="description"
-      content="MiBand Pulse：開源小米手環進階分析，支援免自架「獨立手機 App（Android APK / iOS IPA）」與「Docker 自架伺服器」雙模式。用原始數據計算恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡。"
+      content="MiBand Pulse：開源小米手環進階分析 App（Android APK / iOS IPA 零伺服器免自架，亦支援選配 Docker 自架）。用原始數據計算恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="MiBand Pulse — Recovery, Strain &amp; Sleep for Mi Band" />
     <meta
       property="og:description"
-      content="Standalone Mobile App (Android APK / iOS IPA, zero server) &amp; Self-Hosted Docker dashboard for Mi Band Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age."
+      content="Zero-server Android &amp; iOS Mobile App (plus optional Docker self-host) for Mi Band Recovery, Strain, Sleep, VO₂ max &amp; Fitness Age."
     />
     <meta property="og:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="MiBand Pulse — Standalone Mobile App &amp; Self-Hosted Analytics for Your Mi Band" />
+    <meta property="og:image:alt" content="MiBand Pulse — Mobile App &amp; Sports-Science Analytics for Your Mi Band" />
     <meta property="og:url" content="https://cmwang.dev/miband-pulse/" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="MiBand Pulse — Recovery, Strain &amp; Sleep for Mi Band" />
     <meta
       name="twitter:description"
-      content="Standalone Mobile App (Android APK / iOS IPA, zero server) &amp; Self-Hosted Docker analytics for your Xiaomi Mi Band."
+      content="Zero-server Android &amp; iOS Mobile App (plus optional Docker self-host) for Xiaomi Mi Band Recovery, Strain, Sleep &amp; VO₂ max."
     />
     <meta name="twitter:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -654,6 +654,91 @@
         font-size: 12.5px;
         color: var(--faint);
       }
+      .sci-cta {
+        margin-top: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--emerald);
+      }
+      .sci-cta:hover,
+      .wiki-link:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .sci-card-foot {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        flex-wrap: wrap;
+      }
+      .sci-card-foot .cite {
+        margin-top: 0;
+      }
+      .wiki-link {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--emerald);
+        white-space: nowrap;
+      }
+      .selfhost-box {
+        margin-top: 24px;
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        padding: 18px 22px;
+      }
+      .selfhost-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 18px;
+        flex-wrap: wrap;
+      }
+      .selfhost-head h3 {
+        margin: 0;
+        font-size: 15.5px;
+        letter-spacing: -0.01em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .selfhost-pill {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--cyan);
+        background: rgba(6, 182, 212, 0.12);
+        border: 1px solid rgba(6, 182, 212, 0.25);
+        border-radius: 999px;
+        padding: 2px 8px;
+      }
+      .selfhost-head p {
+        margin: 4px 0 0;
+        font-size: 13.5px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      details.selfhost-details {
+        margin-top: 10px;
+      }
+      details.selfhost-details summary {
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+        user-select: none;
+      }
+      details.selfhost-details summary:hover {
+        color: var(--text);
+      }
+      details.selfhost-details[open] .code {
+        margin-top: 12px;
+      }
 
       /* Gallery */
       .gallery {
@@ -887,50 +972,6 @@
         border-radius: 12px;
         font-size: 14px;
       }
-      .mode-heading {
-        margin-top: 36px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-      .mode-heading.divider {
-        margin-top: 48px;
-        padding-top: 34px;
-        border-top: 1px solid var(--border);
-      }
-      .mode-heading .mode-pill {
-        font-size: 11.5px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        color: var(--cyan);
-        background: rgba(6, 182, 212, 0.12);
-        border: 1px solid rgba(6, 182, 212, 0.28);
-        border-radius: 999px;
-        padding: 3px 10px;
-      }
-      .mode-heading .mode-pill.emerald {
-        color: var(--emerald);
-        background: rgba(16, 185, 129, 0.12);
-        border-color: rgba(16, 185, 129, 0.28);
-      }
-      .mode-heading h3 {
-        margin: 0;
-        font-size: 19px;
-        letter-spacing: -0.02em;
-      }
-      .qs {
-        margin-top: 18px;
-        display: grid;
-        grid-template-columns: 1.15fr 1fr;
-        gap: 18px;
-        align-items: stretch;
-      }
-      @media (max-width: 860px) {
-        .qs {
-          grid-template-columns: 1fr;
-        }
-      }
       .code {
         position: relative;
         border-radius: 18px;
@@ -977,17 +1018,6 @@
       }
       .code .c {
         color: #71717a;
-      }
-      .steps-col {
-        display: grid;
-        gap: 12px;
-        min-width: 0;
-      }
-      .steps-col .card {
-        padding: 20px 22px;
-      }
-      .steps-col .card h3 {
-        font-size: 16px;
       }
 
       /* Final CTA */
@@ -1137,8 +1167,8 @@
       <div class="wrap">
         <span class="pill"
           ><span class="dot"></span
-          ><span lang="zh">開源 · 手機 App &amp; 自架伺服器 · 免訂閱</span
-          ><span lang="en">Open source · Mobile App &amp; Self-Hosted · Free</span></span
+          ><span lang="zh">開源 · Android &amp; iOS 手機 App · 零伺服器免訂閱</span
+          ><span lang="en">Open source · Android &amp; iOS App · Zero-Server &amp; Free</span></span
         >
         <h1>
           <span lang="zh">你的小米手環，<br /><span class="grad">其實知道你今天該不該練</span></span>
@@ -1146,13 +1176,12 @@
         </h1>
         <p class="lead">
           <span lang="zh"
-            >MiBand Pulse 直接取用小米手環的原始心率、HRV、睡眠與運動數據，用公開的運動科學模型算出<strong>恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡</strong>——提供<strong>免自架獨立手機 App</strong> 與 <strong>Docker 自架伺服器</strong>雙模式。</span
+            >MiBand Pulse 直接取用小米手環的原始心率、HRV、睡眠與運動數據，用公開的運動科學模型算出<strong>恢復度、運動負荷、睡眠分數、最大攝氧量與體能年齡</strong>——手機下載 App 即可開用，免架設任何伺服器。</span
           >
           <span lang="en"
             >MiBand Pulse turns your band's raw heart rate, HRV, sleep and workout data into
             <strong>Recovery, Strain, Sleep Score, VO₂ max and Fitness Age</strong> using published
-            sports-science models — available as a <strong>zero-server Mobile App</strong> or a
-            <strong>Self-Hosted Docker Server</strong>.</span
+            sports-science models — ready right on your phone with zero server setup.</span
           >
         </p>
         <div class="cta">
@@ -1162,20 +1191,16 @@
             data-umami-event="download-app-hero"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-            <span lang="zh">下載與安裝 App</span><span lang="en">Download &amp; Install</span>
+            <span lang="zh">下載與安裝 App</span><span lang="en">Download Mobile App</span>
           </a>
           <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-hero">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
             <span lang="zh">立即試玩 Demo</span><span lang="en">Try live demo</span>
           </a>
-          <a class="btn btn-ghost" href="#docker-deploy">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2" /><rect x="2" y="14" width="20" height="7" rx="2" /><line x1="6" y1="6.5" x2="6.01" y2="6.5" /><line x1="6" y1="17.5" x2="6.01" y2="17.5" /></svg>
-            <span lang="zh">Docker 自架部署</span><span lang="en">Self-host with Docker</span>
-          </a>
         </div>
         <div class="hero-note">
-          <span lang="zh">支援 Android 簽章 APK 與 iOS 未簽章 IPA（AltStore 側載）免自架，也支援 Docker 自架與線上 Demo</span>
-          <span lang="en">Signed Android APK &amp; unsigned iOS IPA (AltStore sideload) with zero server, or self-host with Docker</span>
+          <span lang="zh">支援 Android 官方簽章 APK 與 iOS AltStore 安裝，資料留在本機；進階使用者亦選配 <a href="#docker-deploy" style="text-decoration: underline">Docker 自架</a></span>
+          <span lang="en">Signed Android APK &amp; iOS AltStore install with local storage — or explore the <a href="#docker-deploy" style="text-decoration: underline">optional Docker self-host</a></span>
         </div>
 
         <div class="rings">
@@ -1243,7 +1268,7 @@
               <li><span lang="zh">直接同步小米雲端的心率、HRV、睡眠、血氧、步數與運動紀錄</span><span lang="en">Syncs HR, HRV, sleep, SpO₂, steps & workouts straight from Mi Cloud</span></li>
               <li><span lang="zh">以你自己 30–60 天的基準線計算每日恢復度與負荷</span><span lang="en">Scores every day against your own 30–60 day baseline</span></li>
               <li><span lang="zh">每一個數字都來自公開、有單元測試的公式</span><span lang="en">Every number comes from open, unit-tested formulas</span></li>
-              <li><span lang="zh">支援「獨立手機 App（免伺服器）」與「Docker 自架伺服器」雙模式，健康資料全程留在自己的裝置</span><span lang="en">Choose Standalone Mobile App (zero server) or Self-Hosted Docker — your health data stays on your own device</span></li>
+              <li><span lang="zh">手機裝 App 即用、資料全程留在本機 SQLite（另有選配的 Docker 自架模式）</span><span lang="en">Runs standalone on your phone with local SQLite (plus optional Docker self-host)</span></li>
             </ul>
           </div>
         </div>
@@ -1278,8 +1303,8 @@
           </div>
           <div class="feat reveal" style="--c: var(--rose)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></svg></div>
-            <h3><span lang="zh">最大攝氧量與體能年齡</span><span lang="en">VO₂ max & fitness age</span></h3>
-            <p><span lang="zh">從跑步紀錄或心率比值估算 VO₂ max，對照同齡同性別常模算出你的體能年齡。</span><span lang="en">VO₂ max from your runs or HR ratio, mapped to age- and sex-matched norms for a fitness age.</span></p>
+            <h3><span lang="zh">最大攝氧量與體能年齡</span><span lang="en">VO₂ max &amp; fitness age</span></h3>
+            <p><span lang="zh">依近 60 天戶外跑步或快走配速＋心率儲備校正 VO₂ max（不靠靜息心率硬猜），對照 FRIEND 常模算出體能年齡。</span><span lang="en">Calibrates VO₂ max strictly from outdoor runs or brisk walks (no RHR guessing), mapped to FRIEND age-sex norms.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--amber)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></svg></div>
@@ -1289,17 +1314,17 @@
           <div class="feat reveal" style="--c: var(--emerald)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M12 2v3" /></svg></div>
             <h3><span lang="zh">運動紀錄</span><span lang="en">Workout log</span></h3>
-            <p><span lang="zh">每次運動的時長、距離、配速、心率區間、活動熱量與血氧，一次列出。</span><span lang="en">Duration, distance, pace, HR zones, active calories and SpO₂ for every session.</span></p>
+            <p><span lang="zh">每次運動的時長、距離、配速、心率區間、熱量、血氧與達標單次 VO₂ max，一次列出。</span><span lang="en">Duration, distance, pace, HR zones, calories, SpO₂ and qualifying session VO₂ max in one place.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--amber)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20" /><circle cx="12" cy="12" r="9" /></svg></div>
             <h3><span lang="zh">心率熱量估算</span><span lang="en">HR-based calorie burn</span></h3>
-            <p><span lang="zh">用全天心率搭配身高體重估算活動消耗與基礎代謝，沒運動的日子也算得出來。</span><span lang="en">All-day HR plus height & weight estimate active burn and BMR — even on rest days.</span></p>
+            <p><span lang="zh">用全天心率搭配身高體重估算活動消耗與基礎代謝，沒運動的日子也算得出來。</span><span lang="en">All-day HR plus height &amp; weight estimate active burn and BMR — even on rest days.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--cyan)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg></div>
-            <h3><span lang="zh">自架多帳號與 Apple Health</span><span lang="en">Self-hosted family &amp; Apple Health</span></h3>
-            <p><span lang="zh">自架模式支援全家人各自連結小米帳號，並可透過 iOS 捷徑將夜間 HRV 寫入 Apple Health。</span><span lang="en">Self-hosted mode supports isolated family accounts and iOS Shortcuts export for overnight HRV to Apple Health.</span></p>
+            <h3><span lang="zh">選配：多帳號與 Apple Health</span><span lang="en">Optional: family &amp; Apple Health</span></h3>
+            <p><span lang="zh">若選配自架伺服器，可支援全家人各自連結小米帳號，並用 iOS 捷徑將夜間 HRV 寫入 Apple Health。</span><span lang="en">Optional self-hosted mode adds isolated family accounts and iOS Shortcuts export to Apple Health.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--indigo)">
             <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
@@ -1345,8 +1370,8 @@
             <p><span lang="zh">照常使用小米運動健康 App，數據會自動同步到小米雲端。</span><span lang="en">Keep using Mi Fitness as usual; data syncs to Mi Cloud.</span></p>
           </div>
           <div class="step reveal">
-            <h3><span lang="zh">裝 App 或自架伺服器</span><span lang="en">Install App or self-host</span></h3>
-            <p><span lang="zh">下載 Android APK 或 iOS IPA（側載）零伺服器開用；需要全家共用或 24 小時排程則用 Docker 一行啟動。</span><span lang="en">Install the Android APK or sideload the iOS IPA with zero server, or launch a 24/7 Docker server for family &amp; iPhone PWA.</span></p>
+            <h3><span lang="zh">安裝手機 App</span><span lang="en">Install the Mobile App</span></h3>
+            <p><span lang="zh">下載 Android APK 或透過 AltStore 安裝 iOS IPA，零伺服器即裝即用（進階可選 Docker）。</span><span lang="en">Install the Android APK or iOS IPA via AltStore with zero server (optional Docker also supported).</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh">登入小米帳號</span><span lang="en">Link your Mi account</span></h3>
@@ -1369,43 +1394,85 @@
             <span lang="zh">所有指標都是公開、有單元測試的 TypeScript 函式，背後是經同儕審查的運動科學研究。</span>
             <span lang="en">Every metric is an open, unit-tested TypeScript function grounded in peer-reviewed sports science.</span>
           </p>
+          <div>
+            <a
+              class="sci-cta"
+              lang="zh"
+              href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW"
+              target="_blank"
+              rel="noopener"
+              >閱讀完整指標演算法 Wiki（含所有公式與邊界防呆） →</a
+            >
+            <a
+              class="sci-cta"
+              lang="en"
+              href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms"
+              target="_blank"
+              rel="noopener"
+              >Read full equations &amp; safeguards in the Wiki →</a
+            >
+          </div>
         </div>
         <div class="sci">
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--emerald)">45 / 30 / 25</span><span lang="zh">恢復度</span><span lang="en">Recovery</span></h3>
-            <p><span lang="zh">夜間 HRV（對數空間）與靜息心率相對個人基準線的 Z 分數，再加上睡眠表現加權合成。</span><span lang="en">Z-scores of overnight ln(HRV) and resting HR versus your rolling baseline, blended with sleep performance.</span></p>
-            <div class="formula">z = (ln HRV<sub>today</sub> − μ<sub>ln HRV</sub>) / σ<sub>ln HRV</sub></div>
-            <div class="cite">Plews, Laursen, Buchheit et al. — HRV-guided training</div>
+            <p><span lang="zh">夜間 HRV（對數空間）與靜息心率相對個人 60 天基準線的非對稱 Z 分數，再與睡眠分數加權合成。</span><span lang="en">Asymmetric Z-scores of overnight ln(HRV) and resting HR versus your 60-day baseline, blended with sleep score.</span></p>
+            <div class="formula">z = (ln HRV<sub>today</sub> − μ<sub>ln HRV</sub>) / max(σ, 0.12)</div>
+            <div class="sci-card-foot">
+              <div class="cite">Plews, Laursen, Buchheit et al.</div>
+              <a class="wiki-link" lang="zh" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#1-%E6%81%A2%E5%BE%A9%E5%BA%A6-recovery-score0100" target="_blank" rel="noopener">完整公式 →</a>
+              <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#1-recovery-score-0100" target="_blank" rel="noopener">Full formula →</a>
+            </div>
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--cyan)">TRIMP</span><span lang="zh">運動負荷</span><span lang="en">Strain</span></h3>
-            <p><span lang="zh">心率儲備百分比的指數加權累積，反映負荷隨心率呈指數上升。</span><span lang="en">Exponentially weighted heart-rate-reserve impulse — load climbs exponentially with HR.</span></p>
-            <div class="formula">ΔTRIMP = Δt · %HRR · a · e<sup>k·%HRR</sup></div>
-            <div class="cite">Banister (1991) · Tanaka et al. (2001) HR<sub>max</sub></div>
+            <p><span lang="zh">心率儲備百分比的指數加權累積，搭配輕量活動漸進權重與 15 分鐘離腕保護。</span><span lang="en">Exponentially weighted heart-rate-reserve impulse with smooth light-activity ramp &amp; off-wrist guard.</span></p>
+            <div class="formula">ΔTRIMP = w · Δt · %HRR · a · e<sup>k·%HRR</sup></div>
+            <div class="sci-card-foot">
+              <div class="cite">Banister (1991) · Tanaka (2001)</div>
+              <a class="wiki-link" lang="zh" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#2-%E5%BF%83%E8%A1%80%E7%AE%A1%E9%81%8B%E5%8B%95%E8%B2%A0%E8%8D%B7-strain0100--021" target="_blank" rel="noopener">完整公式 →</a>
+              <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#2-cardiovascular-strain-0100--021-index" target="_blank" rel="noopener">Full formula →</a>
+            </div>
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--indigo)">Process S</span><span lang="zh">睡眠</span><span lang="en">Sleep</span></h3>
-            <p><span lang="zh">睡眠需求 = 目標睡眠 + 部分睡眠債 + 昨日高負荷加成；分數由時長、修復性睡眠與效率組成。</span><span lang="en">Need = goal + partial sleep debt + strain bonus; score blends duration, restorative sleep and efficiency.</span></p>
+            <p><span lang="zh">睡眠需求 = 目標睡眠 + 部分睡眠債 + 昨日高負荷加成；分數由時長、深眠/REM 與連續性組成。</span><span lang="en">Need = goal + partial sleep debt + strain bonus; score blends duration, Deep+REM &amp; continuity.</span></p>
             <div class="formula">need = base + min(90, 0.4 · debt) + strain bonus</div>
-            <div class="cite">Borbély — Two-Process Model of sleep regulation</div>
+            <div class="sci-card-foot">
+              <div class="cite">Borbély — Two-Process Model</div>
+              <a class="wiki-link" lang="zh" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#3-%E7%9D%A1%E7%9C%A0%E5%88%86%E6%95%B8%E8%88%87%E5%8B%95%E6%85%8B%E7%9D%A1%E7%9C%A0%E9%9C%80%E6%B1%82" target="_blank" rel="noopener">完整公式 →</a>
+              <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#3-sleep-performance-0100--dynamic-sleep-need" target="_blank" rel="noopener">Full formula →</a>
+            </div>
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--rose)">VO₂ max</span><span lang="zh">心肺適能</span><span lang="en">Cardio fitness</span></h3>
-            <p><span lang="zh">以 ACSM 跑步耗氧公式對照心率儲備校準，或以 Uth 心率比值估算，再對照 FRIEND 常模。</span><span lang="en">ACSM running O₂ cost calibrated against HR reserve, or the Uth HR-ratio method, mapped to FRIEND norms.</span></p>
-            <div class="formula">VO₂max ≈ 15.3 × HR<sub>max</sub> / RHR</div>
-            <div class="cite">Uth et al. (2004) · ACSM · FRIEND Registry</div>
+            <p><span lang="zh">純運動校正（不靠靜息心率硬猜）：優先用戶外跑步配速＋%HRR，無跑步改採戶外快走，並自動排除忘記停錶。</span><span lang="en">Exercise-only calibration (no RHR guessing): ACSM outdoor runs first or Rockport brisk walks, with forgotten-timer guards.</span></p>
+            <div class="formula">VO₂max = 3.5 + (0.2 · v<sub>m/min</sub>) / %HRR</div>
+            <div class="sci-card-foot">
+              <div class="cite">ACSM · Kline (1987) · FRIEND Registry</div>
+              <a class="wiki-link" lang="zh" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#5-%E5%BF%83%E8%82%BA%E9%81%A9%E8%83%BD%E6%8E%A8%E4%BC%B0-vo-max-%E8%88%87%E9%AB%94%E8%83%BD%E5%B9%B4%E9%BD%A1" target="_blank" rel="noopener">完整公式 →</a>
+              <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#5-cardio-fitness-est-vo-max--fitness-age" target="_blank" rel="noopener">Full formula →</a>
+            </div>
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--amber)">Flex-HR</span><span lang="zh">熱量消耗</span><span lang="en">Calorie burn</span></h3>
             <p><span lang="zh">心率高於彈性門檻的每一分鐘以 Keytel 公式計算，加上 Mifflin–St Jeor 基礎代謝。</span><span lang="en">Each minute above the flex threshold uses the Keytel equation, plus Mifflin–St Jeor BMR.</span></p>
             <div class="formula">flex = RHR + 0.25 · (HR<sub>max</sub> − RHR)</div>
-            <div class="cite">Spurr (1988) · Keytel et al. (2005) · Mifflin–St Jeor (1990)</div>
+            <div class="sci-card-foot">
+              <div class="cite">Spurr (1988) · Keytel (2005) · Mifflin–St Jeor</div>
+              <a class="wiki-link" lang="zh" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#6-%E6%AF%8F%E6%97%A5%E7%86%B1%E9%87%8F%E6%B6%88%E8%80%97%E6%B4%BB%E5%8B%95%E6%B6%88%E8%80%97%E8%88%87%E5%9F%BA%E7%A4%8E%E4%BB%A3%E8%AC%9D-bmr" target="_blank" rel="noopener">完整公式 →</a>
+              <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#6-daily-calorie-burn-active-kcal--bmr" target="_blank" rel="noopener">Full formula →</a>
+            </div>
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--emerald)">7 : 28</span><span lang="zh">負荷平衡</span><span lang="en">Load balance</span></h3>
             <p><span lang="zh">近 7 天平均負荷與近 28 天基準相比，0.8–1.0 倍為維持期、1.0–1.35 倍是穩定進步的黃金區間。</span><span lang="en">7-day average load versus the 28-day baseline: 0.8–1.0× maintains fitness, 1.0–1.35× is the productive zone.</span></p>
-            <div class="formula">ratio = acute<sub>7d</sub> / chronic<sub>28d</sub></div>
-            <div class="cite">Acute:Chronic workload ratio — Gabbett (2016)</div>
+            <div class="formula">ratio = acute<sub>7d</sub> / max(8, chronic<sub>28d</sub>)</div>
+            <div class="sci-card-foot">
+              <div class="cite">Acute:Chronic Workload Ratio</div>
+              <a class="wiki-link" lang="zh" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#4-%E8%A8%93%E7%B7%B4%E8%B2%A0%E8%8D%B7%E5%B9%B3%E8%A1%A1acwr%E8%88%87%E6%AF%8F%E6%97%A5%E5%BB%BA%E8%AD%B0%E8%B2%A0%E8%8D%B7%E5%8D%80%E9%96%93" target="_blank" rel="noopener">完整公式 →</a>
+              <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#4-training-load-acwr--daily-target-strain" target="_blank" rel="noopener">Full formula →</a>
+            </div>
           </div>
         </div>
       </div>
@@ -1415,23 +1482,11 @@
       <div class="wrap">
         <div class="reveal">
           <div class="eyebrow"><span lang="zh">下載與快速開始</span><span lang="en">Download &amp; quick start</span></div>
-          <h2><span lang="zh">兩種模式，任你選擇</span><span lang="en">Two ways to run. Zero lock-in.</span></h2>
+          <h2><span lang="zh">在手機上下載安裝，馬上開用</span><span lang="en">Install on your phone in minutes</span></h2>
           <p class="sub">
-            <span lang="zh">想要手機一裝就用？直接下載獨立 App；想要 24 小時排程、iPhone PWA 或全家人共用？用 Docker 一行自架。</span>
-            <span lang="en">Want zero-setup on your phone? Install the Standalone App. Want 24/7 sync, iPhone PWA or family accounts? Self-host with Docker.</span>
+            <span lang="zh">依你的手機系統直接安裝獨立 App，免架設伺服器、資料安全留在手機本機。</span>
+            <span lang="en">Choose Android or iOS below to run MiBand Pulse directly on your phone with zero server setup.</span>
           </p>
-        </div>
-
-        <!-- Mode 1: Standalone Mobile App (Android & iOS separated) -->
-        <div class="mode-heading reveal">
-          <span class="mode-pill emerald">
-            <span lang="zh">模式一 · 零伺服器免自架</span>
-            <span lang="en">Mode 1 · Zero Server</span>
-          </span>
-          <h3>
-            <span lang="zh">獨立手機 App（依手機系統選擇安裝方式）</span>
-            <span lang="en">Standalone Mobile App (Choose Your Platform)</span>
-          </h3>
         </div>
 
         <div class="platform-grid">
@@ -1574,21 +1629,44 @@
           </div>
         </div>
 
-        <!-- Mode 2: Self-Hosted Server -->
-        <div class="mode-heading divider reveal" id="docker-deploy">
-          <span class="mode-pill">
-            <span lang="zh">模式二 · 自架伺服器</span>
-            <span lang="en">Mode 2 · Self-Hosted</span>
-          </span>
-          <h3>
-            <span lang="zh">Docker / Node.js 自架（Linux · macOS · NAS · 樹莓派）</span>
-            <span lang="en">Docker / Node.js Server (Linux · macOS · NAS · Raspberry Pi)</span>
-          </h3>
-        </div>
-
-        <div class="qs">
-          <div class="code reveal">
-            <div class="head"><span>docker-compose.yml</span><button class="copy" data-copy="compose">Copy</button></div>
+        <!-- Optional Self-Hosted Server (compact & collapsible) -->
+        <div class="selfhost-box reveal" id="docker-deploy">
+          <div class="selfhost-head">
+            <div>
+              <h3>
+                <span class="selfhost-pill"><span lang="zh">進階選配</span><span lang="en">Optional</span></span>
+                <span lang="zh">Docker / Node.js 自架伺服器（NAS · 樹莓派 · 家庭多帳號 · 免續簽 Safari PWA）</span>
+                <span lang="en">Self-Hosted Docker / Node.js Server (Family Multi-User &amp; Safari PWA)</span>
+              </h3>
+              <p>
+                <span lang="zh">如果你有 NAS / 家用主機，想讓全家人共用帳號、免每 7 天替 iPhone 續簽，或用 iOS 捷徑將夜間 HRV 寫入 Apple Health，可以用 Docker 一行啟動後端。</span>
+                <span lang="en">Run a container on Linux, macOS, NAS, or Raspberry Pi for 24/7 sync, isolated family accounts, a permanent Safari PWA, or Apple Health Shortcuts export.</span>
+              </p>
+            </div>
+            <a
+              class="wiki-link"
+              lang="zh"
+              href="https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW"
+              target="_blank"
+              rel="noopener"
+              >閱讀自架完整教學（Wiki） →</a
+            >
+            <a
+              class="wiki-link"
+              lang="en"
+              href="https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting"
+              target="_blank"
+              rel="noopener"
+              >Self-Hosting Guide (Wiki) →</a
+            >
+          </div>
+          <details class="selfhost-details">
+            <summary>
+              <span lang="zh">展開 docker-compose.yml 與啟動指令</span>
+              <span lang="en">Show docker-compose.yml &amp; quick command</span>
+            </summary>
+            <div class="code">
+              <div class="head"><span>docker-compose.yml · docker compose up -d</span><button class="copy" data-copy="compose">Copy</button></div>
 <pre id="compose"><span class="k">services:</span>
   <span class="k">miband-pulse:</span>
     <span class="k">image:</span> <span class="s">ghcr.io/chiehmin/miband-pulse:latest</span>
@@ -1598,28 +1676,11 @@
       - <span class="s">"3000:3000"</span>
     <span class="k">environment:</span>
       - TZ=Asia/Taipei
-      <span class="c"># Optional: protect access outside your LAN</span>
       - API_AUTH_PASSWORD=
     <span class="k">volumes:</span>
       - ./data:/app/data</pre>
-          </div>
-          <div class="steps-col">
-            <div class="card reveal">
-              <h3><span lang="zh">1. 啟動伺服器</span><span lang="en">1. Start the server</span></h3>
-              <div class="code" style="margin-top: 10px">
-                <div class="head"><span>terminal</span><button class="copy" data-copy="cmd">Copy</button></div>
-                <pre id="cmd">docker compose up -d</pre>
-              </div>
             </div>
-            <div class="card reveal">
-              <h3><span lang="zh">2. 打開網頁並連結帳號</span><span lang="en">2. Open &amp; link Mi account</span></h3>
-              <p><span lang="zh">瀏覽 <code>http://&lt;你的伺服器&gt;:3000</code>，建立帳號、新增家庭成員並登入小米帳號。</span><span lang="en">Visit <code>http://&lt;your-server&gt;:3000</code>, add optional family members and link your Mi account.</span></p>
-            </div>
-            <div class="card reveal">
-              <h3><span lang="zh">3. 加入主畫面（iPhone PWA）</span><span lang="en">3. Add to Home Screen (iPhone PWA)</span></h3>
-              <p><span lang="zh">在 iPhone Safari 點「分享 → 加入主畫面」，全螢幕如原生 App，並可用捷徑寫入 Apple Health。</span><span lang="en">In iPhone Safari tap Share → Add to Home Screen for a full-screen app + Apple Health Shortcuts.</span></p>
-            </div>
-          </div>
+          </details>
         </div>
 
         <div class="final reveal">
@@ -1637,7 +1698,7 @@
               <span lang="zh">下載與安裝 App</span><span lang="en">Download &amp; Install</span>
             </a>
             <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
-            <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse#readme" target="_blank" rel="noopener"><span lang="zh">閱讀完整文件</span><span lang="en">Read the docs</span></a>
+            <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener"><span lang="zh">演算法 &amp; 文件 Wiki</span><span lang="en">Wiki &amp; Formulas</span></a>
           </div>
         </div>
 
@@ -1676,6 +1737,7 @@
         <span>© 2026 <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
         <span>
           <a href="#start">Android / iOS</a> ·
+          <a href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener">Wiki</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md" target="_blank" rel="noopener">iOS Sideload</a> ·
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a> ·
           <a href="https://www.paypal.com/ncp/payment/9DTDTDPS7HE38" target="_blank" rel="noopener" data-umami-event="donate-paypal">Buy Me a Coffee</a> ·
