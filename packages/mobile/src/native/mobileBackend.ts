@@ -8,6 +8,7 @@ import {
   loginWithPassword,
   miHealthHost,
   MiHttpTransport,
+  resolveWearableModelName,
   sendEmailOtp,
   UserProfileSettings,
   verifyEmailOtp,
@@ -140,6 +141,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           userId: creds?.userId ?? null,
           region: creds?.region ?? null,
           healthHost: creds ? miHealthHost(creds.region) : null,
+          deviceModelName: resolveWearableModelName(syncStatus.deviceModel),
           syncing: syncManager.isInitialSyncing(),
           syncStatus,
         } as T;

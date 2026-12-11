@@ -522,7 +522,7 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
         mode: 'mobile',
         platform: 'android',
         mi_region: 'sg',
-        device_model: 'miwear.watch.q66gln',
+        device_model: 'Xiaomi Smart Band 11 NFC',
         workouts_7d: 1,
         has_hrv: true,
         lang: 'zh-TW',

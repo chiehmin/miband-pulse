@@ -623,7 +623,10 @@ describe('Umami cookieless anonymous app analytics', () => {
   });
 
   it('tracks manual Mi region switches and sanitizes device models strictly against PII', async () => {
+    expect(sanitizeAnalyticsDeviceModel('Xiaomi Smart Band 11 NFC')).toBe('Xiaomi Smart Band 11 NFC');
+    expect(sanitizeAnalyticsDeviceModel('Redmi Watch 5 Lite')).toBe('Redmi Watch 5 Lite');
     expect(sanitizeAnalyticsDeviceModel('miwear.watch.q66gln')).toBe('miwear.watch.q66gln');
+    expect(sanitizeAnalyticsDeviceModel("Chieh-Min's Band")).toBe('unknown');
     expect(sanitizeAnalyticsDeviceModel('mihlth.xiaomi.fitness.phone')).toBe('unknown');
     expect(sanitizeAnalyticsDeviceModel('9876543210')).toBe('unknown');
     expect(sanitizeAnalyticsDeviceModel('AA:BB:CC:DD:EE:FF')).toBe('unknown');

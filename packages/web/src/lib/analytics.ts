@@ -313,17 +313,21 @@ export interface HeartbeatSnapshot {
 
 const PUBLIC_WEARABLE_MODEL_RE =
   /^[a-z][a-z0-9_-]{1,20}\.[a-z][a-z0-9_-]{1,20}\.[a-z0-9_-]{1,32}$/;
+const KNOWN_WEARABLE_NAME_RE = /^(?:Xiaomi|Redmi|Mi|POCO) [A-Za-z0-9][A-Za-z0-9 .+-]{1,40}$/;
 
 /**
- * Ensures only a clean public Xiaomi wearable model slug (never SN, MAC, DID, phone mirror,
- * or free-form alias) can ever be transmitted to Umami.
+ * Ensures only a verified Xiaomi/Redmi wearable marketing name (e.g. `Xiaomi Smart Band 11 NFC`)
+ * or a clean public model slug (`miwear.watch.*`) — never SN, MAC, DID, phone mirror, or
+ * free-form user alias — can ever be transmitted to Umami.
  */
 export function sanitizeAnalyticsDeviceModel(raw: string | null | undefined): string {
   if (!raw) return 'unknown';
-  const cleaned = raw.trim().toLowerCase();
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 48) return 'unknown';
+  if (KNOWN_WEARABLE_NAME_RE.test(trimmed)) return trimmed;
+
+  const cleaned = trimmed.toLowerCase();
   if (
-    !cleaned ||
-    cleaned.length > 48 ||
     cleaned.startsWith('mihlth.xiaomi.fitness.') ||
     cleaned.startsWith('hlth.gen_') ||
     cleaned.endsWith('.phone') ||
@@ -387,7 +391,7 @@ export async function collectAnalyticsSnapshot(
     Boolean(options.isSyncingLocally);
   const hasCompletedInitialSync =
     status.syncStatus?.lastSyncAt !== null || status.syncStatus?.lastSyncStatus === 'error';
-  const statusDeviceModel = status.syncStatus?.deviceModel ?? null;
+  const statusDeviceModel = status.deviceModelName ?? status.syncStatus?.deviceModel ?? null;
 
   if (!hasCompletedInitialSync || (activeSync && !options.allowBusyReturningFallback)) {
     return {

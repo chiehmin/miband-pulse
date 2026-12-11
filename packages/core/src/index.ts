@@ -2,6 +2,7 @@ export * from './miclient/types.js';
 export * from './miclient/crypto.js';
 export * from './miclient/http.js';
 export * from './miclient/parsers.js';
+export * from './miclient/deviceModels.js';
 export * from './miclient/client.js';
 export * from './miclient/auth.js';
 

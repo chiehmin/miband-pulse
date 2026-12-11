@@ -15,6 +15,7 @@ import {
   formatDateInTz,
   loginWithPassword,
   miHealthHost,
+  resolveWearableModelName,
   sendEmailOtp,
   verifyEmailOtp,
 } from '@miband-pulse/core';
@@ -480,6 +481,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       userId: creds?.userId ?? null,
       region: creds?.region ?? null,
       healthHost: creds ? miHealthHost(creds.region) : null,
+      deviceModelName: resolveWearableModelName(syncStatus.deviceModel),
       syncing: scheduler.isSyncing(userId),
       syncStatus,
     });

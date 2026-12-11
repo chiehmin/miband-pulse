@@ -25,6 +25,7 @@ import {
   parsePrimaryWearableModel,
   PulseDataReader,
   rc4Transform,
+  resolveWearableModelName,
   sanitizeDeviceModel,
   sha1,
   sha256,
@@ -526,5 +527,16 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       { model: 'mihlth.xiaomi.fitness.app', status: 1, update_time: 9999 },
     ]);
     expect(model).toBe('miwear.watch.q66gln');
+    expect(resolveWearableModelName(model)).toBe('Xiaomi Smart Band 11 NFC');
+    expect(resolveWearableModelName('miwear.watch.n66gl')).toBe('Xiaomi Smart Band 9');
+    expect(resolveWearableModelName('miwear.watch.o66tc')).toBe('Xiaomi Smart Band 10 Ceramic');
+    expect(resolveWearableModelName('lchz.watch.n65bgl')).toBe('Redmi Watch 5 Lite');
+    expect(resolveWearableModelName('mijia.watch.o62')).toBe('Xiaomi Watch S4');
+    expect(resolveWearableModelName('hmpace.watch.v7')).toBe('Xiaomi Smart Band 7');
+    // Uncatalogued future wearable falls back cleanly to its sanitized code
+    expect(resolveWearableModelName('miwear.watch.r66gl')).toBe('miwear.watch.r66gl');
+    // Virtual / PII inputs return null
+    expect(resolveWearableModelName('mihlth.xiaomi.fitness.phone')).toBeNull();
+    expect(resolveWearableModelName('9876543210')).toBeNull();
   });
 });

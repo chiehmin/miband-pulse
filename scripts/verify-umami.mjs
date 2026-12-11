@@ -106,7 +106,7 @@ async function sendUmamiSequence(endpoint, websiteId, hostname, version) {
         lang: 'zh-TW',
         theme: 'dark',
         mi_region: 'sg',
-        device_model: 'miwear.watch.q66gln',
+        device_model: 'Xiaomi Smart Band 11 NFC',
         workouts_7d: 3,
         has_hrv: true,
         install_age: '0d',
@@ -195,7 +195,7 @@ async function checkLocalWireContract(version) {
     );
     assert.equal(res.length, 4);
     assert.equal(seen[2].data.mi_region, 'sg');
-    assert.equal(seen[2].data.device_model, 'miwear.watch.q66gln');
+    assert.equal(seen[2].data.device_model, 'Xiaomi Smart Band 11 NFC');
     assert.equal(seen[2].data.workouts_7d, 3);
     assert.equal(seen[2].data.has_hrv, true);
     assert.equal(seen[2].data.mi_connected, undefined);

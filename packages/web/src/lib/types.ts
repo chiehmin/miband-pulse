@@ -236,6 +236,7 @@ export interface MiStatusResponse {
   userId: string | null;
   region: string | null;
   healthHost: string | null;
+  deviceModelName?: string | null;
   syncing: boolean;
   syncStatus: SyncStatusInfo;
 }
