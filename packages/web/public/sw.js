@@ -1,4 +1,4 @@
-const CACHE_NAME = 'miband-pulse-shell-v5';
+const CACHE_NAME = 'miband-pulse-shell-v6';
 
 function getScopeBaseUrl() {
   const scope = (self.registration && self.registration.scope) || self.location.href;
@@ -46,6 +46,23 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
+  const isHashedAsset = url.pathname.includes('/assets/');
+  if (isHashedAsset) {
+    // Cache-first for Vite content-hashed immutable bundles (/assets/*)
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        const res = await fetch(event.request);
+        if (res.status === 200 && res.type === 'basic') {
+          event.waitUntil(cache.put(event.request, res.clone()).catch(() => undefined));
+        }
+        return res;
+      }),
+    );
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((res) => {

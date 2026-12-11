@@ -138,8 +138,8 @@ export function TodayView({
             isToday={isToday}
             label={
               isToday
-                ? `${t.today} · ${data?.date.slice(5) ?? ''}`
-                : (data?.date ?? selectedDate) || '—'
+                ? `${t.today} · ${(selectedDate || data?.date || '').slice(5)}`
+                : (selectedDate || data?.date) || '—'
             }
             dayZones={dayZones}
             onSelectDate={onSelectDate}
@@ -167,12 +167,15 @@ export function TodayView({
           type="button"
           onClick={onSyncNow}
           disabled={syncing}
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
+          aria-label={syncing ? t.syncing : t.syncNow}
+          className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''}`}
           />
-          {syncing ? t.syncing : t.syncNow}
+          <span className={!isToday ? 'hidden sm:inline' : ''}>
+            {syncing ? t.syncing : t.syncNow}
+          </span>
         </button>
       </div>
 
@@ -504,7 +507,7 @@ export function TodayView({
           </div>
 
           <div className="flex h-full flex-col justify-between rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <Moon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
                 {t.sleepStages}
@@ -672,34 +675,34 @@ export function TodayView({
 
           {data.bmrCalories != null && data.totalCalories != null ? (
             <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
-                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              <div className="min-w-0 rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3">
+                <div className="text-[11px] font-medium leading-tight text-zinc-500 dark:text-zinc-400">
                   {t.activeCaloriesLabel}
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
-                  <span className="text-lg font-bold leading-none text-amber-600 dark:text-amber-400 sm:text-xl">
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-1 tabular-nums">
+                  <span className="text-base font-bold leading-none text-amber-600 dark:text-amber-400 sm:text-xl">
                     {(data.activeCalories ?? 0).toLocaleString()}
                   </span>
                   <span className="text-[10px] font-medium text-zinc-500">kcal</span>
                 </div>
               </div>
-              <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
-                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              <div className="min-w-0 rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3">
+                <div className="text-[11px] font-medium leading-tight text-zinc-500 dark:text-zinc-400">
                   {t.bmrLabel}
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
-                  <span className="text-lg font-bold leading-none text-zinc-800 dark:text-zinc-200 sm:text-xl">
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-1 tabular-nums">
+                  <span className="text-base font-bold leading-none text-zinc-800 dark:text-zinc-200 sm:text-xl">
                     {data.bmrCalories.toLocaleString()}
                   </span>
                   <span className="text-[10px] font-medium text-zinc-500">kcal</span>
                 </div>
               </div>
-              <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
-                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              <div className="min-w-0 rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3">
+                <div className="text-[11px] font-medium leading-tight text-zinc-500 dark:text-zinc-400">
                   {t.totalBurnLabel}
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
-                  <span className="text-lg font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-xl">
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-1 tabular-nums">
+                  <span className="text-base font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-xl">
                     {data.totalCalories.toLocaleString()}
                   </span>
                   <span className="text-[10px] font-medium text-zinc-500">kcal</span>

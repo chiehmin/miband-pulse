@@ -81,7 +81,10 @@ async function bootstrapMobileApp(): Promise<void> {
       </StrictMode>,
     );
 
-    syncManager.attachLifecycleHooks();
+    // Defer lifecycle auto-sync slightly so the initial Today render paints immediately
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => syncManager.attachLifecycleHooks(), 150);
+    });
   } finally {
     hideNativeSplashScreen();
   }

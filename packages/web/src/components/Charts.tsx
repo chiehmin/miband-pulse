@@ -1,5 +1,38 @@
-import { CSSProperties, PointerEvent as ReactPointerEvent, RefObject, useEffect, useRef, useState } from 'react';
+import {
+  CSSProperties,
+  memo,
+  PointerEvent as ReactPointerEvent,
+  RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { TrendPoint } from '../lib/types';
+
+const HR_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function formatHrTime(ts: number): string {
+  return HR_TIME_FORMATTER.format(new Date(ts * 1000));
+}
+
+function findNearestSortedIndex(targetX: number, len: number, getX: (idx: number) => number): number {
+  let lo = 0;
+  let hi = len - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (getX(mid) < targetX) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo > 0 && Math.abs(getX(lo - 1) - targetX) < Math.abs(getX(lo) - targetX)) {
+    return lo - 1;
+  }
+  return lo;
+}
 
 function pointerToSvgX(e: ReactPointerEvent<SVGSVGElement>, viewBoxWidth: number): number {
   const rect = e.currentTarget.getBoundingClientRect();
@@ -62,7 +95,7 @@ interface HrChartProps {
   series: Array<{ ts: number; bpm: number }>;
 }
 
-export function HeartRateLineChart({ series }: HrChartProps) {
+export const HeartRateLineChart = memo(function HeartRateLineChart({ series }: HrChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
@@ -71,52 +104,67 @@ export function HeartRateLineChart({ series }: HrChartProps) {
   }, [series]);
   useDismissOutside(containerRef, activeIdx !== null, () => setActiveIdx(null));
 
-  if (series.length < 2) {
-    return (
-      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
-    );
-  }
-
   const W = 720;
   const H = 165;
   const padX = 32;
   const padY = 16;
 
-  const minTs = series[0].ts;
-  const maxTs = Math.max(minTs + 60, series[series.length - 1].ts);
-  const bpms = series.map((p) => p.bpm);
-  const rawMin = Math.floor(Math.min(...bpms) - 8);
-  const rawMax = Math.ceil(Math.max(...bpms) + 8);
-  const minBpm = Math.max(30, Math.min(200, rawMin));
-  const maxBpm = Math.min(230, Math.max(minBpm + 20, rawMax));
-  const spanBpm = Math.max(20, maxBpm - minBpm);
+  const geometry = useMemo(() => {
+    if (series.length < 2) return null;
+    const minTs = series[0].ts;
+    const maxTs = Math.max(minTs + 60, series[series.length - 1].ts);
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (const p of series) {
+      if (p.bpm < minVal) minVal = p.bpm;
+      if (p.bpm > maxVal) maxVal = p.bpm;
+    }
+    const minBpm = Math.max(30, Math.min(200, Math.floor(minVal - 8)));
+    const maxBpm = Math.min(230, Math.max(minBpm + 20, Math.ceil(maxVal + 8)));
+    const spanBpm = Math.max(20, maxBpm - minBpm);
 
-  const toX = (ts: number) => padX + ((ts - minTs) / (maxTs - minTs)) * (W - padX * 2);
-  const toY = (bpm: number) => H - padY - ((bpm - minBpm) / spanBpm) * (H - padY * 2);
+    const toX = (ts: number) => padX + ((ts - minTs) / (maxTs - minTs)) * (W - padX * 2);
+    const toY = (bpm: number) => H - padY - ((bpm - minBpm) / spanBpm) * (H - padY * 2);
 
-  const pathD = series
-    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${toX(p.ts).toFixed(1)} ${toY(p.bpm).toFixed(1)}`)
-    .join(' ');
-  const areaD = `${pathD} L ${toX(series[series.length - 1].ts).toFixed(1)} ${H - padY} L ${toX(series[0].ts).toFixed(1)} ${H - padY} Z`;
+    const pathD = series
+      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${toX(p.ts).toFixed(1)} ${toY(p.bpm).toFixed(1)}`)
+      .join(' ');
+    const areaD = `${pathD} L ${toX(series[series.length - 1].ts).toFixed(1)} ${H - padY} L ${toX(series[0].ts).toFixed(1)} ${H - padY} Z`;
+    const ticks = [minBpm, Math.round((minBpm + maxBpm) / 2), maxBpm];
+    return {
+      minTs,
+      maxTs,
+      toX,
+      toY,
+      pathD,
+      areaD,
+      ticks,
+      startLabel: formatHrTime(minTs),
+      endLabel: formatHrTime(maxTs),
+    };
+  }, [series]);
 
-  const formatTime = (ts: number) =>
-    new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (!geometry) {
+    return (
+      <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
+    );
+  }
 
-  const allIndices = series.map((_, i) => i);
+  const { toX, toY, pathD, areaD, ticks, startLabel, endLabel } = geometry;
   const activePoint = activeIdx != null ? series[activeIdx] : null;
   const ax = activePoint ? toX(activePoint.ts) : 0;
   const ay = activePoint ? toY(activePoint.bpm) : 0;
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
     const x = pointerToSvgX(e, W);
-    setActiveIdx(findNearestIndex(x, allIndices, (i) => toX(series[i].ts)));
+    setActiveIdx(findNearestSortedIndex(x, series.length, (i) => toX(series[i].ts)));
   }
 
   return (
-    <div ref={containerRef} data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
-          <span className="text-zinc-500 dark:text-zinc-400">{formatTime(activePoint.ts)}</span>
+          <span className="text-zinc-500 dark:text-zinc-400">{formatHrTime(activePoint.ts)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
           <strong className="text-cyan-600 dark:text-cyan-400">{activePoint.bpm} bpm</strong>
         </div>
@@ -128,7 +176,9 @@ export function HeartRateLineChart({ series }: HrChartProps) {
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={() => setActiveIdx(null)}
+        onPointerCancel={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         <defs>
@@ -137,7 +187,7 @@ export function HeartRateLineChart({ series }: HrChartProps) {
             <stop offset="100%" stopColor="#06b6d4" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {[minBpm, Math.round((minBpm + maxBpm) / 2), maxBpm].map((tick) => (
+        {ticks.map((tick) => (
           <g key={tick}>
             <line
               x1={padX}
@@ -170,15 +220,15 @@ export function HeartRateLineChart({ series }: HrChartProps) {
           </g>
         )}
         <text x={padX} y={H + 10} fill="var(--chart-axis)" fontSize="10">
-          {formatTime(minTs)}
+          {startLabel}
         </text>
         <text x={W - padX} y={H + 10} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
-          {formatTime(maxTs)}
+          {endLabel}
         </text>
       </svg>
     </div>
   );
-}
+});
 
 interface BaselineLineChartProps {
   points: Array<{ date: string; value: number | null }>;
@@ -250,7 +300,7 @@ export function BaselineLineChart({
   }
 
   return (
-    <div ref={containerRef} data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
       {activePoint && activePoint.value != null && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -273,7 +323,9 @@ export function BaselineLineChart({
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={() => setActiveIdx(null)}
+        onPointerCancel={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {mean != null && std != null && (
@@ -385,7 +437,7 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
   }
 
   return (
-    <div ref={containerRef} data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -404,7 +456,9 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={() => setActiveIdx(null)}
+        onPointerCancel={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {[0, 50, 100].map((tick) => (
@@ -523,7 +577,7 @@ export function CaloriesTrendChart({
   const ticks = [0, Math.round(maxVal / 2), maxVal];
 
   return (
-    <div ref={containerRef} data-no-swipe="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -548,7 +602,9 @@ export function CaloriesTrendChart({
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={() => setActiveIdx(null)}
+        onPointerCancel={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {ticks.map((tick) => (

@@ -1,5 +1,5 @@
 import { getCurrentAppVersion } from './appUpdate';
-import { IS_DEMO_MODE } from './demoData';
+import { IS_DEMO_MODE } from './demoMode';
 import { Lang } from './i18n';
 import { getLocalApiAdapter } from './localAdapter';
 import type { Theme } from './theme';
@@ -26,6 +26,8 @@ const INSTALL_SENT_KEY = 'miband_pulse_analytics_install_v1';
 const LAST_DAILY_KEY = 'miband_pulse_analytics_daily_v1';
 const LAST_MONTHLY_KEY = 'miband_pulse_analytics_monthly_v1';
 const SERVER_INSTANCE_KEY = 'miband_pulse_analytics_instance_v1';
+const SERVER_CLAIMED_DAY_KEY = 'miband_pulse_analytics_server_day_v1';
+const SERVER_CLAIMED_MONTH_KEY = 'miband_pulse_analytics_server_month_v1';
 const SYNC_ERROR_KEY = 'miband_pulse_analytics_sync_error_v1';
 
 function readStorage(key: string): string | null {
@@ -368,6 +370,7 @@ export async function collectAnalyticsSnapshot(
   api: AnalyticsApiSource,
   options: {
     isSyncingLocally?: boolean;
+    cachedToday?: DailyOverview | null;
     cachedTrends?: TrendsResponse | null;
     allowBusyReturningFallback?: boolean;
   } = {},
@@ -405,7 +408,13 @@ export async function collectAnalyticsSnapshot(
     };
   }
 
-  const today = await api.getToday();
+  const cachedToday = options.cachedToday;
+  const canReuseCachedToday =
+    cachedToday != null &&
+    cachedToday.miConnected === true &&
+    !cachedToday.syncing &&
+    cachedToday.syncStatus?.lastSyncAt === status.syncStatus?.lastSyncAt;
+  const today = canReuseCachedToday ? cachedToday : await api.getToday();
   if (today.syncing && !options.allowBusyReturningFallback) {
     return {
       miConnected: true,
@@ -475,10 +484,27 @@ async function planHeartbeat(
   token: string | undefined,
   nowMs: number,
   fetchFn: typeof fetch,
+  force?: boolean,
 ): Promise<HeartbeatPlan> {
   const periods = localPeriodKeys(nowMs);
 
   if (mode === 'server') {
+    const cachedInstance = readStorage(SERVER_INSTANCE_KEY);
+    if (
+      !force &&
+      cachedInstance &&
+      readStorage(SERVER_CLAIMED_DAY_KEY) === periods.day &&
+      readStorage(SERVER_CLAIMED_MONTH_KEY) === periods.month
+    ) {
+      return {
+        distinctId: cachedInstance,
+        firstSeenMs: nowMs,
+        claims: { install: false, daily: false, monthly: false },
+        persistLocally: false,
+        periods,
+      };
+    }
+
     // Self-hosted: one random UUID per deployment, and the server hands out each
     // period once so N browsers on the same instance still count as one.
     let allowLocalFallback = false;
@@ -494,6 +520,12 @@ async function planHeartbeat(
         };
         if (body.instanceId && body.claims) {
           writeStorage(SERVER_INSTANCE_KEY, body.instanceId);
+          if (!body.claims.install && !body.claims.daily) {
+            writeStorage(SERVER_CLAIMED_DAY_KEY, periods.day);
+          }
+          if (!body.claims.install && !body.claims.monthly) {
+            writeStorage(SERVER_CLAIMED_MONTH_KEY, periods.month);
+          }
           return {
             distinctId: body.instanceId,
             firstSeenMs: Number(body.instanceCreatedAt ?? 0) * 1000 || nowMs,
@@ -594,7 +626,7 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
   const sent: HeartbeatEvent[] = [];
 
   try {
-    const plan = await planHeartbeat(ctx.mode, options.token, nowMs, fetchFn);
+    const plan = await planHeartbeat(ctx.mode, options.token, nowMs, fetchFn, options.force);
     const { claims } = plan;
     if (!claims.install && !claims.daily && !claims.monthly) return [];
 
@@ -670,7 +702,14 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
             daily: sent.includes('daily_active'),
             monthly: sent.includes('monthly_active'),
           }),
-        }).catch(() => undefined);
+        })
+          .then((res) => {
+            if (res.ok) {
+              if (sent.includes('daily_active')) writeStorage(SERVER_CLAIMED_DAY_KEY, plan.periods.day);
+              if (sent.includes('monthly_active')) writeStorage(SERVER_CLAIMED_MONTH_KEY, plan.periods.month);
+            }
+          })
+          .catch(() => undefined);
       }
     }
   } catch {
