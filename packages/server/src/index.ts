@@ -55,11 +55,29 @@ function main(): void {
     },
   );
 
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     scheduler.stop();
-    server.close();
-    db.close();
-    process.exit(0);
+    const forceTimer = setTimeout(() => {
+      try {
+        db.close();
+      } catch {
+        // ignore close error on forced exit
+      }
+      process.exit(0);
+    }, 5000);
+    forceTimer.unref?.();
+    server.close(() => {
+      clearTimeout(forceTimer);
+      try {
+        db.close();
+      } catch {
+        // ignore close error
+      }
+      process.exit(0);
+    });
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

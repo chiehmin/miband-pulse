@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { DEFAULT_USER_ID, PulseDatabase, StoredUserRow, UserRole } from '../storage/db.js';
-import { passwordRevision, verifyPasswordHash } from './password.js';
+import { dummyPasswordVerify, passwordRevision, verifyPasswordHash } from './password.js';
 
 export interface AuthManagerOptions {
   password: string;
@@ -19,16 +19,14 @@ export interface ResolvedAuth {
 }
 
 const DEFAULT_SESSION_TTL_SEC = 30 * 24 * 3600; // 30 days
+const MAX_RATE_LIMIT_ENTRIES = 10_000;
+const PROCESS_HMAC_KEY = crypto.randomBytes(32);
 
 function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) {
-    // Compare against dummy buffer to avoid timing leak on length
-    crypto.timingSafeEqual(bufA, bufA);
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
+  // HMAC both inputs with a per-process random key so timing never leaks secret length.
+  const digestA = crypto.createHmac('sha256', PROCESS_HMAC_KEY).update(a, 'utf8').digest();
+  const digestB = crypto.createHmac('sha256', PROCESS_HMAC_KEY).update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(digestA, digestB);
 }
 
 /**
@@ -67,10 +65,27 @@ export class BearerAuthManager {
     return this.password.length > 0;
   }
 
+  private pruneRateLimitMap(now: number): void {
+    for (const [k, entry] of this.loginAttempts.entries()) {
+      if (entry.resetAt <= now) {
+        this.loginAttempts.delete(k);
+      }
+    }
+    while (this.loginAttempts.size >= MAX_RATE_LIMIT_ENTRIES) {
+      const oldest = this.loginAttempts.keys().next().value;
+      if (oldest === undefined) break;
+      this.loginAttempts.delete(oldest);
+    }
+  }
+
   checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSec: number } {
     const now = Date.now();
     const entry = this.loginAttempts.get(clientKey);
-    if (!entry || entry.resetAt <= now) {
+    if (!entry) {
+      return { allowed: true, retryAfterSec: 0 };
+    }
+    if (entry.resetAt <= now) {
+      this.loginAttempts.delete(clientKey);
       return { allowed: true, retryAfterSec: 0 };
     }
     if (entry.count >= 10) {
@@ -83,6 +98,9 @@ export class BearerAuthManager {
     const now = Date.now();
     const entry = this.loginAttempts.get(clientKey);
     if (!entry || entry.resetAt <= now) {
+      if (this.loginAttempts.size >= MAX_RATE_LIMIT_ENTRIES) {
+        this.pruneRateLimitMap(now);
+      }
       this.loginAttempts.set(clientKey, { count: 1, resetAt: now + 15 * 60 * 1000 });
     } else {
       entry.count += 1;
@@ -123,13 +141,17 @@ export class BearerAuthManager {
       const user =
         this.db?.getUserByUsername(trimmedUser) ??
         (trimmedUser.toLowerCase() === 'admin' && !this.db ? fallbackAdmin : null);
-      if (!user) return null;
+      if (!user) {
+        dummyPasswordVerify(password);
+        return null;
+      }
       if (user.passwordHash) {
         return verifyPasswordHash(password, user.passwordHash) ? user : null;
       }
       if (user.id === DEFAULT_USER_ID && this.password) {
         return safeEqual(password, this.password) ? user : null;
       }
+      dummyPasswordVerify(password);
       return null;
     }
 
@@ -143,6 +165,12 @@ export class BearerAuthManager {
     return null;
   }
 
+  private effectivePasswordRevision(uid: string, passwordHash: string | null | undefined): string {
+    const material =
+      passwordHash ?? (uid === DEFAULT_USER_ID && this.password ? `env:${this.password}` : null);
+    return passwordRevision(material);
+  }
+
   issueSessionToken(
     user?: { id: string; role: UserRole; passwordHash?: string | null },
     nowSec = Math.floor(Date.now() / 1000),
@@ -153,7 +181,7 @@ export class BearerAuthManager {
     const exp = nowSec + this.sessionTtlSec;
     const uid = user?.id ?? DEFAULT_USER_ID;
     const role: UserRole = user?.role ?? 'admin';
-    const pr = passwordRevision(user?.passwordHash ?? null);
+    const pr = this.effectivePasswordRevision(uid, user?.passwordHash ?? null);
     const payload = Buffer.from(
       JSON.stringify({
         v: 2,
@@ -209,16 +237,20 @@ export class BearerAuthManager {
             exp?: number;
           };
           if (typeof parsed.exp !== 'number' || parsed.exp <= nowSec) return null;
+          // Reject legacy v1 tokens that lack password revision tracking
+          if (parsed.v !== 2 || typeof parsed.uid !== 'string') return null;
 
-          const targetUid =
-            parsed.v === 2 && typeof parsed.uid === 'string' ? parsed.uid : DEFAULT_USER_ID;
+          const targetUid = parsed.uid;
           if (this.db) {
             const user = this.db.getUserById(targetUid);
             if (!user) return null;
-            if (parsed.v === 2 && parsed.pr !== passwordRevision(user.passwordHash)) {
+            if (parsed.pr !== this.effectivePasswordRevision(user.id, user.passwordHash)) {
               return null;
             }
             return { userId: user.id, role: user.role, authMethod: 'session' };
+          }
+          if (parsed.pr !== this.effectivePasswordRevision(targetUid, null)) {
+            return null;
           }
           return {
             userId: targetUid,
@@ -230,7 +262,7 @@ export class BearerAuthManager {
         }
       }
 
-      // 3. Per-user personal API token (e.g., iOS Shortcuts HRV export)
+      // 3. Per-user personal API token (strictly scoped to /api/export/* by middleware)
       if (this.db) {
         const personalUid = this.db.findUserIdByPersonalApiToken(trimmed);
         if (personalUid) {
@@ -240,9 +272,13 @@ export class BearerAuthManager {
           }
         }
       }
+
+      // Any explicitly supplied unrecognized token (including rotated/revoked mpk_* or mp_*)
+      // must be rejected with 401 rather than falling back to Admin in Open Mode.
+      return null;
     }
 
-    if (!this.isAuthRequired() && (!trimmed || !trimmed.startsWith('mp_'))) {
+    if (!this.isAuthRequired()) {
       return { userId: DEFAULT_USER_ID, role: 'admin', authMethod: 'open' };
     }
 

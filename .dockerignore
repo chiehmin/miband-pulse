@@ -1,8 +1,13 @@
-node_modules
+**/node_modules
 .git
 .env
 .env.*
 data
+_site
+docs
+packages/mobile
 *.db
+*.db-wal
+*.db-shm
 *.log
 packages/*/dist

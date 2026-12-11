@@ -1,17 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Hono } from 'hono';
+import { Hono, Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { AppConfig } from './config.js';
-import { BearerAuthManager, extractBearerFromHeader } from './auth/bearer.js';
-import { hashPassword } from './auth/password.js';
+import { AuthMethod, BearerAuthManager, extractBearerFromHeader } from './auth/bearer.js';
+import { hashPassword, MAX_PASSWORD_LENGTH } from './auth/password.js';
 import {
   ALL_MI_REGIONS,
   buildDailyOverview,
   buildTrends,
   discoverRegion,
+  EMPTY_SYNC_STATUS,
   formatDateInTz,
   loginWithPassword,
   miHealthHost,
@@ -38,10 +41,11 @@ function resolveServiceVersion(): string {
   } catch {
     // Fallback below if package.json cannot be read
   }
-  return '0.1.2';
+  return '0.1.7';
 }
 
 const SERVICE_VERSION = resolveServiceVersion();
+const CHALLENGE_TTL_MS = 15 * 60 * 1000;
 
 export interface CreateAppContext {
   config: AppConfig;
@@ -55,6 +59,7 @@ type AppEnv = {
   Variables: {
     userId: string;
     userRole: UserRole;
+    authMethod: AuthMethod;
   };
 };
 
@@ -63,30 +68,119 @@ function toPublicUser(user: StoredUserRow): UserRecord {
   return pub;
 }
 
+function asOptionalString(v: unknown): string | undefined {
+  return typeof v === 'string' ? v : undefined;
+}
+
+function isValidIsoCalendarDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+function resolveClientIpKey(c: Context<AppEnv>, trustProxy: boolean): string {
+  if (trustProxy) {
+    const xff = c.req.header('x-forwarded-for');
+    if (xff) {
+      // Pick the rightmost hop appended by the trusted proxy rather than client-spoofable leftmost IP.
+      const parts = xff
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (parts.length > 0) return parts[parts.length - 1];
+    }
+    const realIp = c.req.header('x-real-ip')?.trim();
+    if (realIp) return realIp;
+  }
+  try {
+    const info = getConnInfo(c);
+    if (info.remote.address) return info.remote.address;
+  } catch {
+    // Non-socket test environments (e.g. app.request in Vitest)
+  }
+  return 'local';
+}
+
 export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   const { config, db, auth, scheduler, staticWebDir } = ctx;
   const app = new Hono<AppEnv>();
-  const challengeOwners = new Map<string, string>();
+  const challengeOwners = new Map<string, { userId: string; createdAt: number }>();
 
-  // Optional CORS headers for cross-origin API access (same-origin PWA requires none)
+  const pruneChallenges = () => {
+    const cutoff = Date.now() - CHALLENGE_TTL_MS;
+    for (const [id, entry] of challengeOwners.entries()) {
+      if (entry.createdAt < cutoff) challengeOwners.delete(id);
+    }
+  };
+
+  // Baseline security headers for all responses
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'no-referrer');
+  });
+
+  // Cap JSON request payloads to 2 MiB to prevent memory exhaustion
+  app.use(
+    '/api/*',
+    bodyLimit({
+      maxSize: 2 * 1024 * 1024,
+      onError: (c) => c.json({ error: 'Request payload too large.' }, 413),
+    }),
+  );
+
+  // Optional CORS headers ONLY when CORS_ORIGIN is explicitly configured (same-origin PWA needs none)
   const allowedOrigins = config.corsOrigin
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
 
-  app.use(
-    '/api/*',
-    cors({
-      origin: (origin) => {
-        if (allowedOrigins.includes('*')) return origin || '*';
-        if (origin && allowedOrigins.includes(origin)) return origin;
-        return '';
-      },
-      allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
-      maxAge: 86400,
-    }),
-  );
+  if (allowedOrigins.length > 0) {
+    app.use(
+      '/api/*',
+      cors({
+        origin: (origin) => {
+          if (allowedOrigins.includes('*')) return '*';
+          if (origin && allowedOrigins.includes(origin)) return origin;
+          return '';
+        },
+        allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        allowHeaders: ['Content-Type', 'Authorization'],
+        maxAge: 86400,
+      }),
+    );
+  }
+
+  // Open-mode CSRF protection: block cross-site browser requests & non-JSON body mutations
+  app.use('/api/*', async (c, next) => {
+    const method = c.req.method.toUpperCase();
+    if (
+      !auth.isAuthRequired() &&
+      (method === 'POST' || method === 'PUT' || method === 'DELETE')
+    ) {
+      const fetchSite = c.req.header('sec-fetch-site')?.toLowerCase();
+      if (fetchSite === 'cross-site') {
+        const reqOrigin = c.req.header('origin') ?? '';
+        const explicitlyAllowed =
+          allowedOrigins.length > 0 &&
+          (allowedOrigins.includes('*') || (reqOrigin && allowedOrigins.includes(reqOrigin)));
+        if (!explicitlyAllowed) {
+          return c.json({ error: 'Cross-site mutation rejected in open mode.' }, 403);
+        }
+      }
+      const contentType = c.req.header('content-type')?.toLowerCase() ?? '';
+      if (contentType && !contentType.includes('application/json')) {
+        return c.json({ error: 'Content-Type must be application/json.' }, 415);
+      }
+    }
+    return next();
+  });
 
   // Public health check & server auth probe
   app.get('/api/health', (c) => {
@@ -121,15 +215,22 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   });
 
   app.post('/api/auth/login', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as {
-      username?: string;
-      password?: string;
-      token?: string;
-    };
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const username = asOptionalString(raw.username);
+    const password = asOptionalString(raw.password);
+    const tokenInput = asOptionalString(raw.token);
+
+    if (
+      (raw.username !== undefined && username === undefined) ||
+      (raw.password !== undefined && password === undefined) ||
+      (raw.token !== undefined && tokenInput === undefined)
+    ) {
+      return c.json({ error: 'Invalid credentials payload.' }, 400);
+    }
 
     if (!auth.isAuthRequired()) {
-      const requested = body.username?.trim()
-        ? db.getUserByUsername(body.username.trim())
+      const requested = username?.trim()
+        ? db.getUserByUsername(username.trim())
         : db.getUserById(DEFAULT_USER_ID);
       if (!requested) {
         return c.json({ error: 'User not found.' }, 404);
@@ -144,10 +245,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       });
     }
 
-    const clientKey =
-      c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
-      c.req.header('x-real-ip') ||
-      'local';
+    const clientKey = resolveClientIpKey(c, Boolean(config.trustProxy));
     const limit = auth.checkRateLimit(clientKey);
     if (!limit.allowed) {
       return c.json(
@@ -156,23 +254,23 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       );
     }
 
-    // Support direct static/personal access token verification
-    if (body.token) {
-      const resolved = auth.resolveToken(body.token);
-      if (resolved) {
+    // Support direct static access token verification (reject export-only personal mpk_* tokens here)
+    if (tokenInput) {
+      const resolved = auth.resolveToken(tokenInput);
+      if (resolved && resolved.authMethod !== 'personal_token') {
         auth.clearAttempts(clientKey);
         const userRow = db.getUserById(resolved.userId);
         return c.json({
           ok: true,
-          token: body.token.trim(),
+          token: tokenInput.trim(),
           expiresAt: null,
           user: userRow ? toPublicUser(userRow) : null,
         });
       }
     }
 
-    if (body.password) {
-      const authenticated = auth.authenticateUser(body.username, body.password);
+    if (password) {
+      const authenticated = auth.authenticateUser(username, password);
       if (authenticated) {
         auth.clearAttempts(clientKey);
         const issued = auth.issueSessionToken(authenticated);
@@ -200,8 +298,19 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     if (!resolved) {
       return c.json({ error: 'Unauthorized. Provide a valid Bearer token.' }, 401);
     }
+    // Personal API tokens (mpk_*) are strictly scoped to read-only export endpoints (iOS Shortcuts).
+    if (
+      resolved.authMethod === 'personal_token' &&
+      !(c.req.method.toUpperCase() === 'GET' && p.startsWith('/api/export/'))
+    ) {
+      return c.json(
+        { error: 'Personal API tokens are restricted to read-only /api/export/* endpoints.' },
+        403,
+      );
+    }
     c.set('userId', resolved.userId);
     c.set('userRole', resolved.role);
+    c.set('authMethod', resolved.authMethod);
     return next();
   });
 
@@ -214,8 +323,8 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
         403,
       );
     }
-    const body = (await c.req.json().catch(() => ({}))) as { userId?: string };
-    const targetId = body.userId?.trim();
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const targetId = asOptionalString(raw.userId)?.trim() ?? '';
     if (!targetId) {
       return c.json({ error: 'userId is required.' }, 400);
     }
@@ -286,34 +395,53 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       return c.json({ error: 'User not found.' }, 404);
     }
 
-    const body = (await c.req.json().catch(() => ({}))) as {
-      displayName?: string;
-      username?: string;
-      currentPassword?: string;
-      newPassword?: string;
-    };
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const displayName = asOptionalString(raw.displayName);
+    const username = asOptionalString(raw.username);
+    const currentPassword = asOptionalString(raw.currentPassword);
+    const newPassword = asOptionalString(raw.newPassword);
+
+    if (
+      (raw.displayName !== undefined && displayName === undefined) ||
+      (raw.username !== undefined && username === undefined) ||
+      (raw.currentPassword !== undefined && currentPassword === undefined) ||
+      (raw.newPassword !== undefined && newPassword === undefined)
+    ) {
+      return c.json({ error: 'Invalid account payload.' }, 400);
+    }
 
     let nextPasswordHash: string | undefined;
-    if (body.newPassword !== undefined && body.newPassword !== '') {
-      if (typeof body.newPassword !== 'string' || body.newPassword.length < 4) {
-        return c.json({ error: 'Password must be at least 4 characters.' }, 400);
+    if (newPassword !== undefined && newPassword !== '') {
+      if (newPassword.length < 4 || newPassword.length > MAX_PASSWORD_LENGTH) {
+        return c.json(
+          { error: `Password must be between 4 and ${MAX_PASSWORD_LENGTH} characters.` },
+          400,
+        );
+      }
+      // Prevent permanent Admin lockout in Open Mode: a member cannot set the first password
+      // before an Admin account has a password (or API_AUTH_PASSWORD is set).
+      if (!auth.isAuthRequired() && user.role !== 'admin' && !auth.hasEnvPassword()) {
+        return c.json(
+          {
+            error:
+              'An Admin must set a password first (or configure API_AUTH_PASSWORD) before family members can set passwords.',
+          },
+          400,
+        );
       }
       const needsCurrentCheck =
         auth.isAuthRequired() &&
         (Boolean(user.passwordHash) || (user.id === DEFAULT_USER_ID && auth.hasEnvPassword()));
-      if (
-        needsCurrentCheck &&
-        !auth.verifyCurrentPasswordForUser(user, body.currentPassword ?? '')
-      ) {
+      if (needsCurrentCheck && !auth.verifyCurrentPasswordForUser(user, currentPassword ?? '')) {
         return c.json({ error: 'Current password is incorrect.' }, 403);
       }
-      nextPasswordHash = hashPassword(body.newPassword);
+      nextPasswordHash = hashPassword(newPassword);
     }
 
     try {
       db.updateUser(userId, {
-        ...(body.displayName !== undefined ? { displayName: body.displayName } : {}),
-        ...(body.username !== undefined ? { username: body.username } : {}),
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(username !== undefined ? { username } : {}),
         ...(nextPasswordHash !== undefined ? { passwordHash: nextPasswordHash } : {}),
       });
       const updated = db.getUserById(userId)!;
@@ -357,19 +485,29 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     if (c.get('userRole') !== 'admin') {
       return c.json({ error: 'Admin permission required.' }, 403);
     }
-    const body = (await c.req.json().catch(() => ({}))) as {
-      username?: string;
-      displayName?: string;
-      password?: string;
-      role?: UserRole;
-    };
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const username = asOptionalString(raw.username);
+    const displayName = asOptionalString(raw.displayName);
+    const rawPassword = raw.password === undefined || raw.password === null ? '' : asOptionalString(raw.password);
+    if (
+      (raw.username !== undefined && username === undefined) ||
+      (raw.displayName !== undefined && displayName === undefined) ||
+      rawPassword === undefined
+    ) {
+      return c.json({ error: 'Invalid user payload.' }, 400);
+    }
+    if (raw.role !== undefined && raw.role !== 'admin' && raw.role !== 'member') {
+      return c.json({ error: 'Role must be either "admin" or "member".' }, 400);
+    }
 
-    const rawPassword = body.password ?? '';
     if (auth.isAuthRequired() && rawPassword.length < 4) {
       return c.json({ error: 'Password must be at least 4 characters.' }, 400);
     }
-    if (rawPassword && rawPassword.length < 4) {
-      return c.json({ error: 'Password must be at least 4 characters.' }, 400);
+    if (rawPassword && (rawPassword.length < 4 || rawPassword.length > MAX_PASSWORD_LENGTH)) {
+      return c.json(
+        { error: `Password must be between 4 and ${MAX_PASSWORD_LENGTH} characters.` },
+        400,
+      );
     }
     if (rawPassword && !auth.isAuthRequired()) {
       const adminRow = db.getUserById(c.get('userId'));
@@ -386,10 +524,10 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
     try {
       const created = db.createUser({
-        username: body.username ?? '',
-        displayName: body.displayName ?? '',
+        username: username ?? '',
+        displayName: displayName ?? '',
         passwordHash: rawPassword ? hashPassword(rawPassword) : null,
-        role: body.role === 'admin' ? 'admin' : 'member',
+        role: raw.role === 'admin' ? 'admin' : 'member',
       });
       return c.json({ ok: true, user: created }, 201);
     } catch (err) {
@@ -403,19 +541,43 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     }
     const userId = c.get('userId');
     const targetId = c.req.param('id');
-    const body = (await c.req.json().catch(() => ({}))) as {
-      username?: string;
-      displayName?: string;
-      password?: string;
-      role?: UserRole;
-    };
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const username = asOptionalString(raw.username);
+    const displayName = asOptionalString(raw.displayName);
+    const password = asOptionalString(raw.password);
+    const currentPassword = asOptionalString(raw.currentPassword);
+
+    if (
+      (raw.username !== undefined && username === undefined) ||
+      (raw.displayName !== undefined && displayName === undefined) ||
+      (raw.password !== undefined && password === undefined) ||
+      (raw.currentPassword !== undefined && currentPassword === undefined)
+    ) {
+      return c.json({ error: 'Invalid user update payload.' }, 400);
+    }
+    if (raw.role !== undefined && raw.role !== 'admin' && raw.role !== 'member') {
+      return c.json({ error: 'Role must be either "admin" or "member".' }, 400);
+    }
 
     let passwordHash: string | undefined;
-    if (body.password !== undefined && body.password !== '') {
-      if (typeof body.password !== 'string' || body.password.length < 4) {
-        return c.json({ error: 'Password must be at least 4 characters.' }, 400);
+    if (password !== undefined && password !== '') {
+      if (password.length < 4 || password.length > MAX_PASSWORD_LENGTH) {
+        return c.json(
+          { error: `Password must be between 4 and ${MAX_PASSWORD_LENGTH} characters.` },
+          400,
+        );
       }
-      if (!auth.isAuthRequired() && targetId !== userId) {
+      if (targetId === userId) {
+        const selfUser = db.getUserById(userId);
+        const needsCurrentCheck =
+          selfUser != null &&
+          auth.isAuthRequired() &&
+          (Boolean(selfUser.passwordHash) ||
+            (selfUser.id === DEFAULT_USER_ID && auth.hasEnvPassword()));
+        if (needsCurrentCheck && !auth.verifyCurrentPasswordForUser(selfUser, currentPassword ?? '')) {
+          return c.json({ error: 'Current password is required to change your own password.' }, 403);
+        }
+      } else if (!auth.isAuthRequired()) {
         const adminRow = db.getUserById(userId);
         if (!adminRow?.passwordHash && !auth.hasEnvPassword()) {
           return c.json(
@@ -427,14 +589,14 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
           );
         }
       }
-      passwordHash = hashPassword(body.password);
+      passwordHash = hashPassword(password);
     }
 
     try {
       const updated = db.updateUser(targetId, {
-        ...(body.username !== undefined ? { username: body.username } : {}),
-        ...(body.displayName !== undefined ? { displayName: body.displayName } : {}),
-        ...(body.role !== undefined ? { role: body.role } : {}),
+        ...(username !== undefined ? { username } : {}),
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(raw.role !== undefined ? { role: raw.role as UserRole } : {}),
         ...(passwordHash !== undefined ? { passwordHash } : {}),
       });
       const updatedRow = targetId === userId && passwordHash !== undefined ? db.getUserById(targetId) : null;
@@ -464,6 +626,9 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       if (!deleted) {
         return c.json({ error: 'User not found.' }, 404);
       }
+      for (const [cid, entry] of challengeOwners.entries()) {
+        if (entry.userId === targetId) challengeOwners.delete(cid);
+      }
       return c.json({ ok: true });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
@@ -487,70 +652,78 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     });
   });
 
-  app.put('/api/mi/region', (c) => {
+  app.put('/api/mi/region', async (c) => {
     const userId = c.get('userId');
-    return c.req
-      .json()
-      .catch(() => ({}))
-      .then((raw) => {
-        const body = raw as { region?: string };
-        const creds = db.loadMiCredentials(userId);
-        if (!creds) {
-          return c.json({ error: 'Mi Fitness account is not connected.' }, 400);
-        }
-        const region = (body.region ?? '').trim().toLowerCase();
-        if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
-          return c.json(
-            { error: `Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}` },
-            400,
-          );
-        }
-        const updated = { ...creds, region };
-        db.saveMiCredentials(updated, userId);
-        return c.json({
-          ok: true,
-          region: updated.region,
-          healthHost: miHealthHost(updated.region),
-        });
-      });
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const creds = db.loadMiCredentials(userId);
+    if (!creds) {
+      return c.json({ error: 'Mi Fitness account is not connected.' }, 400);
+    }
+    const region = (asOptionalString(raw.region) ?? '').trim().toLowerCase();
+    if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
+      return c.json(
+        { error: `Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}` },
+        400,
+      );
+    }
+    const updated = { ...creds, region };
+    db.saveMiCredentials(updated, userId);
+    // Reset incremental cursor so next sync fetches the full requested window from the new shard.
+    const prevStatus = db.getSyncStatus(userId);
+    db.saveSyncStatus(
+      {
+        ...EMPTY_SYNC_STATUS,
+        deviceModel: prevStatus.deviceModel ?? null,
+      },
+      userId,
+    );
+    return c.json({
+      ok: true,
+      region: updated.region,
+      healthHost: miHealthHost(updated.region),
+    });
   });
 
   app.post('/api/mi/login/password', async (c) => {
+    pruneChallenges();
     const userId = c.get('userId');
-    const body = (await c.req.json().catch(() => ({}))) as {
-      email?: string;
-      password?: string;
-      challengeId?: string;
-      captchaCode?: string;
-    };
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const email = asOptionalString(raw.email) ?? '';
+    const password = asOptionalString(raw.password) ?? '';
+    const challengeId = (asOptionalString(raw.challengeId) ?? '').trim();
+    const captchaCode = (asOptionalString(raw.captchaCode) ?? '').trim();
 
-    if (!body.challengeId && (!body.email?.trim() || !body.password)) {
+    if (!challengeId && (!email.trim() || !password)) {
       return c.json({ error: 'Email/phone and password are required.' }, 400);
     }
 
-    if (body.challengeId) {
-      const owner = challengeOwners.get(body.challengeId.trim());
-      if (owner && owner !== userId) {
+    if (challengeId) {
+      if (!captchaCode) {
+        return c.json({ error: 'Captcha code is required.' }, 400);
+      }
+      const entry = challengeOwners.get(challengeId);
+      if (!entry) {
+        return c.json({ error: 'Captcha session expired. Please try signing in again.' }, 400);
+      }
+      if (entry.userId !== userId) {
         return c.json({ error: 'Challenge does not belong to the active user.' }, 403);
       }
     }
 
     try {
       const outcome = await loginWithPassword(
-        body.email ?? '',
-        body.password ?? '',
+        email,
+        password,
         db.getStableDeviceId(userId) ?? undefined,
-        body.challengeId && body.captchaCode
-          ? { challengeId: body.challengeId, code: body.captchaCode }
-          : undefined,
+        challengeId ? { challengeId, code: captchaCode } : undefined,
       );
 
-      if (body.challengeId) {
-        challengeOwners.delete(body.challengeId.trim());
+      if (challengeId) {
+        challengeOwners.delete(challengeId);
       }
 
       if (outcome.status === 'challenge') {
-        challengeOwners.set(outcome.challenge.challengeId, userId);
+        challengeOwners.set(outcome.challenge.challengeId, { userId, createdAt: Date.now() });
         return c.json({ ok: false, challenge: outcome.challenge }, 202);
       }
 
@@ -567,26 +740,31 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
         healthHost: miHealthHost(saved.region),
       });
     } catch (err) {
+      if (challengeId) {
+        challengeOwners.delete(challengeId);
+      }
       return c.json({ error: (err as Error).message }, 400);
     }
   });
 
   app.post('/api/mi/login/otp', async (c) => {
+    pruneChallenges();
     const userId = c.get('userId');
-    const body = (await c.req.json().catch(() => ({}))) as {
-      challengeId?: string;
-      code?: string;
-    };
-    if (!body.challengeId?.trim() || !body.code?.trim()) {
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const challengeId = (asOptionalString(raw.challengeId) ?? '').trim();
+    const code = (asOptionalString(raw.code) ?? '').trim();
+    if (!challengeId || !code) {
       return c.json({ error: 'challengeId and code are required.' }, 400);
     }
-    const challengeId = body.challengeId.trim();
-    const owner = challengeOwners.get(challengeId);
-    if (owner && owner !== userId) {
+    const entry = challengeOwners.get(challengeId);
+    if (!entry) {
+      return c.json({ error: 'Verification session expired. Please sign in again.' }, 400);
+    }
+    if (entry.userId !== userId) {
       return c.json({ error: 'Challenge does not belong to the active user.' }, 403);
     }
     try {
-      const creds = await verifyEmailOtp(challengeId, body.code.trim());
+      const creds = await verifyEmailOtp(challengeId, code);
       challengeOwners.delete(challengeId);
       const region = await discoverRegion(creds);
       const saved = { ...creds, region };
@@ -606,14 +784,18 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   });
 
   app.post('/api/mi/login/otp/resend', async (c) => {
+    pruneChallenges();
     const userId = c.get('userId');
-    const body = (await c.req.json().catch(() => ({}))) as { challengeId?: string };
-    if (!body.challengeId?.trim()) {
+    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const challengeId = (asOptionalString(raw.challengeId) ?? '').trim();
+    if (!challengeId) {
       return c.json({ error: 'challengeId is required.' }, 400);
     }
-    const challengeId = body.challengeId.trim();
-    const owner = challengeOwners.get(challengeId);
-    if (owner && owner !== userId) {
+    const entry = challengeOwners.get(challengeId);
+    if (!entry) {
+      return c.json({ error: 'Verification session expired. Please sign in again.' }, 400);
+    }
+    if (entry.userId !== userId) {
       return c.json({ error: 'Challenge does not belong to the active user.' }, 403);
     }
     try {
@@ -665,11 +847,16 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   app.get('/api/dashboard/day/:date', (c) => {
     const userId = c.get('userId');
     const date = c.req.param('date');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return c.json({ error: 'Invalid date format. Expected YYYY-MM-DD.' }, 400);
+    if (!isValidIsoCalendarDate(date)) {
+      return c.json({ error: 'Invalid date format. Expected valid YYYY-MM-DD.' }, 400);
     }
     const overview = buildDailyOverview(db, date, config.timeZone, userId);
-    return c.json(overview);
+    return c.json({
+      ...overview,
+      miConnected: db.loadMiCredentials(userId) !== null,
+      syncStatus: db.getSyncStatus(userId),
+      syncing: scheduler.isSyncing(userId),
+    });
   });
 
   app.get('/api/dashboard/trends', (c) => {
@@ -720,14 +907,18 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     return c.json({ ok: true, profile: updated });
   });
 
+  // Always return JSON 404 for unknown /api/* routes instead of falling through to SPA HTML
+  app.all('/api/*', (c) => c.json({ error: 'API endpoint not found.' }, 404));
+
   // --- Optional Same-Origin Static PWA Hosting (All-in-One mode) ---
   if (staticWebDir && fs.existsSync(staticWebDir)) {
     const relRoot = path.relative(process.cwd(), staticWebDir) || '.';
+    const indexPath = path.join(staticWebDir, 'index.html');
+    const cachedIndexHtml = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : null;
     app.use('/*', serveStatic({ root: relRoot }));
     app.get('*', (c) => {
-      const indexHtml = path.join(staticWebDir, 'index.html');
-      if (fs.existsSync(indexHtml)) {
-        return c.html(fs.readFileSync(indexHtml, 'utf8'));
+      if (cachedIndexHtml !== null) {
+        return c.html(cachedIndexHtml);
       }
       return c.text('Not Found', 404);
     });
