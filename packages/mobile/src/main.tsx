@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, registerLocalApiAdapter } from '@miband-pulse/web';
+import { App, ErrorBoundary, registerLocalApiAdapter } from '@miband-pulse/web';
 import './mobile.css';
 import { createCapacitorHttpTransport } from './native/capacitorHttpTransport';
 import { createMobileBackendAdapter } from './native/mobileBackend';
@@ -75,7 +75,9 @@ async function bootstrapMobileApp(): Promise<void> {
 
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </StrictMode>,
     );
 

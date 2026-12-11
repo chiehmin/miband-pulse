@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   base64ToBytes,
   bytesToBase64,
@@ -212,6 +212,14 @@ function createMockMiTransport(nowSec: number): MiHttpTransport {
 }
 
 describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
+  beforeEach(() => {
+    // Pin wall clock to 14:00 Asia/Taipei so `nowSec - 3600` stays on today's local date regardless of CI time.
+    vi.useFakeTimers({ now: Date.parse('2026-12-10T06:00:00Z'), shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('signs into Xiaomi, persists tokens securely, syncs metrics locally, and computes Today & Trends', async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const tz = 'Asia/Taipei';
@@ -615,5 +623,97 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
     expect(await store.getLastMiUserId()).toBe('880011');
     const afterSwitch = await adapter.request<DailyOverview>('/api/dashboard/today');
     expect(afterSwitch.steps).not.toBe(4500);
+  });
+
+  it('never deadlocks dbWriteChain on cancellation, restores syncStatus on mid-upsert cancel, and clears v0.1.7 upgraded data on account switch', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const store = new InMemoryHealthStore();
+    const credentials = new InMemoryCredentialStore();
+    const baseTransport = createMockMiTransport(nowSec);
+
+    // 1. Simulate mid-upsert cancellation: ensure dbWriteChain does not deadlock & status resets cleanly
+    let startedUpsert!: () => void;
+    const upsertStarted = new Promise<void>((r) => {
+      startedUpsert = r;
+    });
+    let releaseUpsert!: () => void;
+    const upsertGate = new Promise<void>((r) => {
+      releaseUpsert = r;
+    });
+
+    const origUpsert = store.upsertBatch.bind(store);
+    let interceptOnce = true;
+    store.upsertBatch = async (batch, tz, shouldCancel) => {
+      if (interceptOnce) {
+        interceptOnce = false;
+        startedUpsert();
+        await upsertGate;
+      }
+      return origUpsert(batch, tz, shouldCancel);
+    };
+
+    // Seed v0.1.7 upgraded credentials WITHOUT `last_mi_user_id` persisted in kv_store
+    await credentials.saveCredentials({
+      userId: 'legacy_user_A',
+      ssecurity: bytesToBase64(utf8ToBytes('mobile-test-ssecurity-key-01')),
+      serviceToken: 'svc_a',
+      passToken: 'pt_a',
+      deviceId: 'dev_a',
+      region: 'sg',
+    });
+    await origUpsert(
+      {
+        heartRate: [{ timestamp: nowSec - 60, bpm: 75 }],
+        restingHr: [],
+        sleep: [],
+        spo2: [],
+        steps: [{ timestamp: Math.floor(nowSec / 3600) * 3600, steps: 6200 }],
+        calories: [],
+        workouts: [],
+      },
+      'Asia/Taipei',
+    );
+
+    const { adapter, syncManager } = createMobileBackendAdapter({
+      store,
+      credentials,
+      transport: baseTransport,
+      getTimeZone: () => 'Asia/Taipei',
+      platform: 'android',
+    });
+
+    // Trigger sync that pauses inside enqueueDbOp(upsertBatch), then cancel mid-write
+    const syncPromise = syncManager.syncNow(7, 'manual', { incremental: false });
+    await upsertStarted;
+    syncManager.cancelPending();
+    releaseUpsert();
+    await syncPromise;
+
+    // Status must NOT be stuck on 'syncing', and subsequent enqueueDbOp (resetSyncCursor) must not deadlock!
+    const statusAfterCancel = await store.getSyncStatus();
+    expect(statusAfterCancel.lastSyncStatus).not.toBe('syncing');
+    await expect(
+      Promise.race([
+        syncManager.resetSyncCursor().then(() => 'ok'),
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('deadlock')), 500)),
+      ]),
+    ).resolves.toBe('ok');
+
+    // 2. Logout after v0.1.7 upgrade records legacy_user_A into last_mi_user_id,
+    // so logging in as a different user (880011) wipes legacy_user_A's 6200 steps!
+    await store.setLastMiUserId(null);
+    await adapter.request('/api/mi/logout', { method: 'POST' });
+    expect(await store.getLastMiUserId()).toBe('legacy_user_A');
+
+    await adapter.request('/api/mi/login/password', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'newuser@example.com', password: 'secret' }),
+    });
+    while (syncManager.isInitialSyncing()) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(await store.getLastMiUserId()).toBe('880011');
+    const todayAfterNewLogin = await adapter.request<DailyOverview>('/api/dashboard/today');
+    expect(todayAfterNewLogin.steps).not.toBe(6200);
   });
 });

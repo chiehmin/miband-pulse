@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { CapacitorSqliteHealthStore } from '../native/sqliteStore';
+
+/**
+ * Simulates Android `sqlcipher-android` + `@capacitor-community/sqlite` strict execSQL behavior:
+ *  - `execute()` splits statements strictly on `;\n` (NOT `; `), and throws the exact
+ *    SQLCipher error if any row-returning statement (such as `PRAGMA journal_mode = WAL`
+ *    or `SELECT`) is passed to `execute()` instead of `query()`.
+ */
+function createAndroidStrictMockSqlite(options: { failPragmas?: boolean } = {}) {
+  const executed: string[] = [];
+  const queried: string[] = [];
+  const runCalls: Array<{ sql: string; values: unknown[] }> = [];
+
+  const mockConn = {
+    isDBOpen: vi.fn(async () => ({ result: false })),
+    open: vi.fn(async () => undefined),
+    execute: vi.fn(async (sql: string) => {
+      // Mirrors UtilsSQLite.getStatementsArray(): splits ONLY on `;\n`
+      const stmts = sql
+        .split(';\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const stmt of stmts) {
+        // Detect multiple statements joined on one line with `; ` (silently truncated on Android)
+        if (/;\s+\S/.test(stmt)) {
+          throw new Error(
+            `Android UtilsSQLite splits only on ";\\n", not "; ": ${stmt.slice(0, 80)}`,
+          );
+        }
+        // SQLCipher Android execSQL() throws on any row-returning PRAGMA or SELECT
+        if (/^\s*(SELECT\b|PRAGMA\s+(journal_mode|table_info|user_version|foreign_keys\s*;))/i.test(stmt)) {
+          throw new Error(
+            'Execute: unknown error (code 0): Queries can be performed using SQLiteDatabase query or rawQuery methods only.',
+          );
+        }
+        if (options.failPragmas && /^\s*PRAGMA\b/i.test(stmt)) {
+          throw new Error('Simulated PRAGMA error');
+        }
+        executed.push(stmt);
+      }
+      return { changes: { changes: 0 } };
+    }),
+    query: vi.fn(async (sql: string) => {
+      if (options.failPragmas && /^\s*PRAGMA\b/i.test(sql)) {
+        throw new Error('Simulated PRAGMA query error');
+      }
+      queried.push(sql.trim());
+      if (/SELECT value FROM kv_store WHERE key = 'schema_version'/i.test(sql)) {
+        return { values: [] };
+      }
+      return { values: [{ journal_mode: 'wal' }] };
+    }),
+    run: vi.fn(async (sql: string, values: unknown[] = []) => {
+      runCalls.push({ sql: sql.trim(), values });
+      return { changes: { changes: 1 } };
+    }),
+  } as unknown as SQLiteDBConnection;
+
+  const mockSqlite = {
+    checkConnectionsConsistency: vi.fn(async () => ({ result: false })),
+    isConnection: vi.fn(async () => ({ result: false })),
+    createConnection: vi.fn(async () => mockConn),
+    retrieveConnection: vi.fn(async () => mockConn),
+  } as unknown as SQLiteConnection;
+
+  return { mockSqlite, mockConn, executed, queried, runCalls };
+}
+
+describe('CapacitorSqliteHealthStore Android SQLite contract', () => {
+  it('enables WAL via conn.query() (never conn.execute()) and completes schema migration cleanly', async () => {
+    const { mockSqlite, executed, queried, runCalls } = createAndroidStrictMockSqlite();
+    const store = new CapacitorSqliteHealthStore(mockSqlite);
+
+    await expect(store.init()).resolves.toBeUndefined();
+
+    // Must run WAL PRAGMA via query() rather than execute()
+    expect(queried.some((q) => /^PRAGMA journal_mode = WAL;?$/i.test(q))).toBe(true);
+    expect(executed.some((s) => /PRAGMA\s+synchronous\s*=\s*NORMAL/i.test(s))).toBe(true);
+    expect(executed.some((s) => /CREATE TABLE IF NOT EXISTS heart_rate_samples/i.test(s))).toBe(true);
+    expect(executed.some((s) => /CREATE INDEX IF NOT EXISTS idx_hr_date_ts/i.test(s))).toBe(true);
+    expect(runCalls.some((r) => r.sql.includes("VALUES ('schema_version'"))).toBe(true);
+  });
+
+  it('treats PRAGMA failures as non-fatal warnings so startup never bricks', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { mockSqlite } = createAndroidStrictMockSqlite({ failPragmas: true });
+      const store = new CapacitorSqliteHealthStore(mockSqlite);
+
+      await expect(store.init()).resolves.toBeUndefined();
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+});

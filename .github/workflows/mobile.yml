@@ -350,3 +350,71 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
+
+  publish-nightly:
+    name: Publish Nightly Preview (APK & IPA)
+    needs: [android, android-smoke, ios]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: miband-pulse-android-apk
+          path: nightly-raw
+
+      - name: Download iOS IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: miband-pulse-ios-ipa
+          path: nightly-raw
+
+      - name: Stage stable nightly asset filenames
+        run: |
+          mkdir -p nightly-assets
+          APK_SRC="$(ls nightly-raw/*.apk | head -n 1)"
+          IPA_SRC="$(ls nightly-raw/*.ipa | head -n 1)"
+          cp "${APK_SRC}" "nightly-assets/miband-pulse-nightly-android.apk"
+          cp "${IPA_SRC}" "nightly-assets/miband-pulse-nightly-ios-unsigned.ipa"
+          ls -lh nightly-assets
+
+      - name: Update rolling nightly tag & pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          SHORT_SHA="${SHA:0:7}"
+          NOTES=$(cat <<EOF
+          Rolling **Nightly Preview** built from \`${REF_NAME}\` (\`${SHORT_SHA}\`, run #${RUN_NUMBER}) after passing Android Emulator Smoke Test.
+
+          - **Android APK:** \`miband-pulse-nightly-android.apk\` (signed with the release keystore — installs directly over existing releases)
+          - **iOS IPA (Unsigned):** \`miband-pulse-nightly-ios-unsigned.ipa\` (sideload via AltStore)
+          - **Workflow Run:** https://github.com/${REPO}/actions/runs/${RUN_ID}
+
+          > Pre-release for on-device verification before tagging a stable \`vX.Y.Z\` release. Stable downloads and \`altstore-source.json\` are unaffected.
+          EOF
+          )
+          if gh release view nightly --repo "${REPO}" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/${REPO}/git/refs/tags/nightly" -f sha="${SHA}" -F force=true >/dev/null
+            gh release edit nightly --repo "${REPO}" \
+              --title "Nightly Preview (${SHORT_SHA})" \
+              --notes "${NOTES}" \
+              --prerelease
+            gh release upload nightly --repo "${REPO}" --clobber \
+              nightly-assets/miband-pulse-nightly-android.apk \
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
+          else
+            gh release create nightly --repo "${REPO}" \
+              --target "${SHA}" \
+              --title "Nightly Preview (${SHORT_SHA})" \
+              --notes "${NOTES}" \
+              --prerelease \
+              nightly-assets/miband-pulse-nightly-android.apk \
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
+          fi

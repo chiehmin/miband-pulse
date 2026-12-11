@@ -17,18 +17,38 @@ public class MiSecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let serviceName = "dev.cmwang.mibandpulse.credentials"
+    private let legacyServiceName = "cap_sec"
     private let installSentinelKey = "miband_pulse_keychain_initialized_v1"
+
+    private func hasExistingSqliteDatabase() -> Bool {
+        guard let libraryDir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else {
+            return false
+        }
+        let dbUrl = libraryDir
+            .appendingPathComponent("CapacitorDatabase", isDirectory: true)
+            .appendingPathComponent("miband_pulseSQLite.db")
+        return FileManager.default.fileExists(atPath: dbUrl.path)
+    }
 
     override public func load() {
         super.load()
         let defaults = UserDefaults.standard
         if !defaults.bool(forKey: installSentinelKey) {
-            // Fresh install (or reinstall after uninstall): wipe any lingering Keychain items.
+            // Wipe any lingering items for our current Keychain service on first launch after install/reinstall.
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: serviceName
             ]
             SecItemDelete(query as CFDictionary)
+            // On a true fresh install / reinstall (no prior SQLite DB), also purge legacy `cap_sec`
+            // Keychain items; on an in-place upgrade from v0.1.7, keep `cap_sec` so JS can migrate them.
+            if !hasExistingSqliteDatabase() {
+                let legacyQuery: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: legacyServiceName
+                ]
+                SecItemDelete(legacyQuery as CFDictionary)
+            }
             defaults.set(true, forKey: installSentinelKey)
         }
     }
@@ -71,11 +91,17 @@ public class MiSecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: key
         ]
-        SecItemDelete(baseQuery as CFDictionary)
         var addQuery = baseQuery
         addQuery[kSecValueData as String] = data
         addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(addQuery as CFDictionary, nil)
+        var status = SecItemAdd(addQuery as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let attrsToUpdate: [String: Any] = [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            ]
+            status = SecItemUpdate(baseQuery as CFDictionary, attrsToUpdate as CFDictionary)
+        }
         guard status == errSecSuccess else {
             call.reject("Keychain write failed (OSStatus \(status)).", "KEYCHAIN_ERROR")
             return
