@@ -3,7 +3,7 @@
 //   _site/altstore-source.json  ← live AltStore source feed from GitHub Releases
 //   _site/demo/                 ← demo build of the real PWA (packages/web/dist, VITE_DEMO_MODE=true)
 // Run `npm run build:pages` (builds the demo first) and preview with `npx serve _site`.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateAltStoreSourceFile } from './generate-altstore-source.mjs';
@@ -27,7 +27,32 @@ for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.p
 cpSync(join(root, 'docs/screenshots'), join(out, 'screenshots'), { recursive: true });
 cpSync(demoDist, join(out, 'demo'), { recursive: true });
 
-await generateAltStoreSourceFile(join(out, 'altstore-source.json'));
+const { latestRelease } = await generateAltStoreSourceFile(join(out, 'altstore-source.json'), {
+  latestReleaseOutputPath: join(out, 'latest-release.json'),
+});
+
+// Bake latest direct APK / IPA download URLs & version into the built landing page HTML
+// so visitors get zero-latency direct downloads even if GitHub's client API is rate-limited.
+const rootPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const fallbackVersion = String(rootPkg.version || '0.1.6').replace(/^v/i, '');
+const resolvedVersion = latestRelease.version || fallbackVersion;
+const apkVersion = latestRelease.apkVersion || resolvedVersion;
+const ipaVersion = latestRelease.ipaVersion || resolvedVersion;
+const apkUrl =
+  latestRelease.apkUrl ||
+  `https://github.com/chiehmin/miband-pulse/releases/download/v${apkVersion}/miband-pulse-${apkVersion}-android.apk`;
+const ipaUrl =
+  latestRelease.ipaUrl ||
+  `https://github.com/chiehmin/miband-pulse/releases/download/v${ipaVersion}/miband-pulse-${ipaVersion}-ios-unsigned.ipa`;
+
+const builtIndexPath = join(out, 'index.html');
+let indexHtml = readFileSync(builtIndexPath, 'utf8');
+indexHtml = indexHtml
+  .replaceAll('__LATEST_APK_URL__', apkUrl)
+  .replaceAll('__LATEST_IPA_URL__', ipaUrl)
+  .replaceAll('__LATEST_APK_VERSION__', `v${apkVersion}`)
+  .replaceAll('__LATEST_IPA_VERSION__', `v${ipaVersion}`);
+writeFileSync(builtIndexPath, indexHtml, 'utf8');
 
 // Unknown paths: send /demo/* deep links to the demo, everything else to the landing page.
 writeFileSync(

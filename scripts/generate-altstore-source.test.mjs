@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAltStoreSource,
   BUNDLE_ID,
+  extractLatestReleaseMeta,
   normalizeIosVersion,
   sanitizeReleaseNotes,
   SOURCE_URL,
@@ -112,5 +113,62 @@ describe('AltStore / SideStore source manifest generator', () => {
       '0.1.3',
     );
     expect(notes).toBe('What’s Changed\n- Fixed bug in auth.ts');
+  });
+
+  it('extracts latest stable Android APK and iOS IPA direct download links', () => {
+    const meta = extractLatestReleaseMeta([
+      {
+        tag_name: 'v0.1.3',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-10T15:30:00Z',
+        html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.3',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.3-android.apk',
+            size: 24_000_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-android.apk',
+          },
+          {
+            name: 'miband-pulse-0.1.3-ios-unsigned.ipa',
+            size: 3_800_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.3/miband-pulse-0.1.3-ios-unsigned.ipa',
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.1.6',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-11T07:00:00Z',
+        html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.1.6',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.6-android.apk',
+            size: 25_100_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.6/miband-pulse-0.1.6-android.apk',
+          },
+          {
+            name: 'miband-pulse-0.1.6-ios-unsigned.ipa',
+            size: 3_900_000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.6/miband-pulse-0.1.6-ios-unsigned.ipa',
+          },
+        ],
+      },
+    ]);
+
+    expect(meta.version).toBe('0.1.6');
+    expect(meta.apkName).toBe('miband-pulse-0.1.6-android.apk');
+    expect(meta.apkUrl).toBe(
+      'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.6/miband-pulse-0.1.6-android.apk',
+    );
+    expect(meta.ipaName).toBe('miband-pulse-0.1.6-ios-unsigned.ipa');
+    expect(meta.ipaUrl).toBe(
+      'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.6/miband-pulse-0.1.6-ios-unsigned.ipa',
+    );
   });
 });

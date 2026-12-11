@@ -70,6 +70,75 @@ export function findIpaAsset(assets) {
 }
 
 /**
+ * Picks the `.apk` asset from a GitHub Release's asset list.
+ */
+export function findApkAsset(assets) {
+  if (!Array.isArray(assets)) return null;
+  return (
+    assets.find(
+      (a) =>
+        a &&
+        typeof a.name === 'string' &&
+        a.name.toLowerCase().endsWith('.apk') &&
+        typeof a.browser_download_url === 'string' &&
+        a.browser_download_url.startsWith('https://github.com/'),
+    ) ?? null
+  );
+}
+
+/**
+ * Extracts direct download URLs for the latest published Android APK and iOS IPA
+ * from GitHub Releases (preferring stable releases over prereleases).
+ */
+export function extractLatestReleaseMeta(releases, repo = DEFAULT_REPO) {
+  const published = (Array.isArray(releases) ? releases : [])
+    .filter((rel) => rel && !rel.draft)
+    .map((rel) => {
+      const version = normalizeIosVersion(rel.tag_name || rel.name);
+      if (!version) return null;
+      const date = rel.published_at || rel.created_at || '';
+      const apk = findApkAsset(rel.assets);
+      const ipa = findIpaAsset(rel.assets);
+      return {
+        prerelease: Boolean(rel.prerelease),
+        version,
+        tag: String(rel.tag_name || `v${version}`),
+        publishedAt: date,
+        releaseUrl:
+          typeof rel.html_url === 'string' && rel.html_url.startsWith('https://github.com/')
+            ? rel.html_url
+            : `https://github.com/${repo}/releases/tag/${rel.tag_name}`,
+        apk,
+        ipa,
+      };
+    })
+    .filter(Boolean);
+
+  const stable = published.filter((r) => !r.prerelease);
+  const pool = stable.length > 0 ? stable : published;
+  pool.sort((a, b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0));
+
+  const latestApkRel = pool.find((r) => r.apk) ?? null;
+  const latestIpaRel = pool.find((r) => r.ipa) ?? null;
+  const primary = latestApkRel ?? latestIpaRel ?? pool[0] ?? null;
+
+  return {
+    version: primary?.version ?? null,
+    tag: primary?.tag ?? null,
+    publishedAt: primary?.publishedAt ?? null,
+    releaseUrl: primary?.releaseUrl ?? `https://github.com/${repo}/releases/latest`,
+    apkUrl: latestApkRel?.apk?.browser_download_url ?? null,
+    apkName: latestApkRel?.apk?.name ?? null,
+    apkVersion: latestApkRel?.version ?? null,
+    apkSizeBytes: latestApkRel?.apk ? Number(latestApkRel.apk.size) || null : null,
+    ipaUrl: latestIpaRel?.ipa?.browser_download_url ?? null,
+    ipaName: latestIpaRel?.ipa?.name ?? null,
+    ipaVersion: latestIpaRel?.version ?? null,
+    ipaSizeBytes: latestIpaRel?.ipa ? Number(latestIpaRel.ipa.size) || null : null,
+  };
+}
+
+/**
  * Builds the AltStore / SideStore source JSON object from an array of GitHub Release
  * payloads (as returned by `GET /repos/:owner/:repo/releases`).
  *
@@ -245,15 +314,24 @@ export async function generateAltStoreSourceFile(outputPath, options = {}) {
   }
 
   const manifest = buildAltStoreSource(releases);
+  const latestRelease = extractLatestReleaseMeta(releases, repo);
   mkdirSync(dirname(outputPath), { recursive: true });
   writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  if (options.latestReleaseOutputPath) {
+    mkdirSync(dirname(options.latestReleaseOutputPath), { recursive: true });
+    writeFileSync(
+      options.latestReleaseOutputPath,
+      `${JSON.stringify(latestRelease, null, 2)}\n`,
+      'utf8',
+    );
+  }
 
   const count = manifest.apps[0]?.versions?.length ?? 0;
   const latestVer = manifest.apps[0]?.versions?.[0]?.version ?? 'none yet';
   console.log(
-    `Generated ${outputPath} (${count} iOS IPA version(s), latest: ${latestVer}).`,
+    `Generated ${outputPath} (${count} iOS IPA version(s), latest: ${latestVer}, apk: ${latestRelease.apkName ?? 'none'}).`,
   );
-  return manifest;
+  return { manifest, latestRelease };
 }
 
 const isCliEntry =

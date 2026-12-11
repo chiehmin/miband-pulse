@@ -688,78 +688,147 @@
       }
 
       /* Quick start */
-      .app-banner {
-        margin-top: 36px;
+      section[id],
+      #android-download,
+      #altstore-source,
+      #sidestore-source,
+      #docker-deploy {
+        scroll-margin-top: 100px;
+      }
+      .platform-grid {
+        margin-top: 20px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        align-items: stretch;
+      }
+      @media (max-width: 860px) {
+        .platform-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .platform-card {
+        position: relative;
         border-radius: 22px;
-        padding: 26px 28px;
-        border: 1px solid rgba(16, 185, 129, 0.28);
-        background: radial-gradient(420px 180px at 0% 0%, rgba(16, 185, 129, 0.14), transparent 72%),
+        padding: 26px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 18px;
+        min-width: 0;
+      }
+      .platform-card.android {
+        border-color: rgba(16, 185, 129, 0.3);
+        background: radial-gradient(380px 180px at 0% 0%, rgba(16, 185, 129, 0.13), transparent 72%),
           var(--card);
+      }
+      .platform-card.ios {
+        border-color: rgba(34, 211, 238, 0.3);
+        background: radial-gradient(380px 180px at 100% 0%, rgba(34, 211, 238, 0.13), transparent 72%),
+          var(--card);
+      }
+      .platform-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 24px;
+        gap: 10px;
         flex-wrap: wrap;
       }
-      .app-banner .mode-tag {
-        display: inline-flex;
+      .platform-title {
+        display: flex;
         align-items: center;
-        gap: 6px;
-        font-size: 11.5px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
+        gap: 10px;
+        margin: 0;
+        font-size: 20px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+      }
+      .platform-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .platform-card.android .platform-icon {
+        background: rgba(16, 185, 129, 0.14);
+        color: var(--emerald);
+      }
+      .platform-card.ios .platform-icon {
+        background: rgba(34, 211, 238, 0.14);
+        color: var(--cyan);
+      }
+      .platform-icon svg {
+        width: 20px;
+        height: 20px;
+      }
+      .ver-pill {
+        font-size: 12px;
+        font-weight: 700;
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        padding: 3px 9px;
+        border-radius: 999px;
         color: var(--emerald);
         background: rgba(16, 185, 129, 0.12);
         border: 1px solid rgba(16, 185, 129, 0.28);
-        border-radius: 999px;
-        padding: 3px 10px;
-        margin-bottom: 10px;
       }
-      .app-banner h3 {
-        margin: 0;
-        font-size: 20px;
-        letter-spacing: -0.02em;
+      .platform-card.ios .ver-pill {
+        color: var(--cyan);
+        background: rgba(34, 211, 238, 0.12);
+        border-color: rgba(34, 211, 238, 0.28);
       }
-      .app-banner p {
-        margin: 8px 0 0;
-        max-width: 56ch;
+      .platform-desc {
+        margin: 12px 0 0;
         color: var(--muted);
         font-size: 14.5px;
-        line-height: 1.6;
+        line-height: 1.65;
       }
-      .app-banner .actions {
+      .mini-steps {
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .mini-steps li {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      .mini-steps .n {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 800;
+        margin-top: 2px;
+        background: color-mix(in srgb, var(--cyan) 16%, transparent);
+        color: var(--cyan);
+      }
+      .platform-card.android .mini-steps .n {
+        background: color-mix(in srgb, var(--emerald) 16%, transparent);
+        color: var(--emerald);
+      }
+      .platform-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .platform-btns {
         display: flex;
         gap: 10px;
         flex-wrap: wrap;
         align-items: center;
       }
-      .source-strip {
-        margin-top: 14px;
-        border-radius: 18px;
-        padding: 18px 22px;
-        border: 1px solid var(--border);
-        background: var(--card);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        flex-wrap: wrap;
-        min-width: 0;
-      }
-      .source-strip .source-meta {
-        min-width: 0;
-        flex: 1 1 320px;
-      }
-      .source-strip .source-title {
-        font-size: 14px;
-        font-weight: 700;
-        color: var(--text);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .source-strip .source-url-row {
-        margin-top: 8px;
+      .source-url-row {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -770,7 +839,7 @@
         max-width: 100%;
         min-width: 0;
       }
-      .source-strip .source-url-row code {
+      .source-url-row code {
         flex: 1;
         min-width: 0;
         overflow-x: auto;
@@ -779,17 +848,35 @@
         font-size: 12px;
         color: #86efac;
       }
-      .source-strip .source-btns {
+      .platform-foot {
+        font-size: 12.5px;
+        color: var(--faint);
         display: flex;
-        gap: 8px;
         flex-wrap: wrap;
+        gap: 6px 12px;
         align-items: center;
       }
+      .platform-foot a {
+        color: var(--muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .platform-foot a:hover {
+        color: var(--text);
+      }
+      .anchor-guard {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1px;
+        height: 1px;
+        pointer-events: none;
+      }
       .btn-sm {
-        height: 38px;
-        padding: 0 14px;
-        border-radius: 11px;
-        font-size: 13.5px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 12px;
+        font-size: 14px;
       }
       .mode-heading {
         margin-top: 36px;
@@ -797,6 +884,11 @@
         align-items: center;
         gap: 10px;
         flex-wrap: wrap;
+      }
+      .mode-heading.divider {
+        margin-top: 48px;
+        padding-top: 34px;
+        border-top: 1px solid var(--border);
       }
       .mode-heading .mode-pill {
         font-size: 11.5px;
@@ -807,6 +899,11 @@
         border: 1px solid rgba(6, 182, 212, 0.28);
         border-radius: 999px;
         padding: 3px 10px;
+      }
+      .mode-heading .mode-pill.emerald {
+        color: var(--emerald);
+        background: rgba(16, 185, 129, 0.12);
+        border-color: rgba(16, 185, 129, 0.28);
       }
       .mode-heading h3 {
         margin: 0;
@@ -997,19 +1094,17 @@
         <div class="cta">
           <a
             class="btn btn-primary"
-            href="https://github.com/chiehmin/miband-pulse/releases/latest"
-            target="_blank"
-            rel="noopener"
+            href="#start"
             data-umami-event="download-app-hero"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-            <span lang="zh">下載手機 App（APK / IPA）</span><span lang="en">Download App (APK / IPA)</span>
+            <span lang="zh">下載與安裝 App</span><span lang="en">Download &amp; Install</span>
           </a>
           <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-hero">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
             <span lang="zh">立即試玩 Demo</span><span lang="en">Try live demo</span>
           </a>
-          <a class="btn btn-ghost" href="#start">
+          <a class="btn btn-ghost" href="#docker-deploy">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2" /><rect x="2" y="14" width="20" height="7" rx="2" /><line x1="6" y1="6.5" x2="6.01" y2="6.5" /><line x1="6" y1="17.5" x2="6.01" y2="17.5" /></svg>
             <span lang="zh">Docker 自架部署</span><span lang="en">Self-host with Docker</span>
           </a>
@@ -1263,79 +1358,161 @@
           </p>
         </div>
 
-        <!-- Mode 1: Standalone Mobile App -->
-        <div class="app-banner reveal">
-          <div>
-            <div class="mode-tag">
-              <span lang="zh">模式一 · 零伺服器免自架</span>
-              <span lang="en">Mode 1 · Zero Server</span>
-            </div>
-            <h3>
-              <span lang="zh">獨立手機 App（Android APK / iOS IPA）</span>
-              <span lang="en">Standalone Mobile App (Android APK / iOS IPA)</span>
-            </h3>
-            <p>
-              <span lang="zh">免 NAS、免主機、免設定伺服器！提供 <strong>Android 簽章 APK</strong> 直接安裝，以及 <strong>iOS 未簽章 IPA</strong>（免費 Apple ID 透過 AltStore / Sideloadly 側載）。近 60 天數據保存在本機 SQLite，憑證加密存於 Keystore / Keychain，並內建自動檢查新版更新。</span>
-              <span lang="en">No NAS or server required. Download the <strong>signed Android APK</strong> directly, or sideload the <strong>unsigned iOS IPA</strong> with a free Apple ID via AltStore / Sideloadly. Keeps 60 days in on-device SQLite with Keystore / Keychain token encryption and automatic GitHub Releases update alerts.</span>
-            </p>
-          </div>
-          <div class="actions">
-            <a
-              class="btn btn-primary"
-              href="https://github.com/chiehmin/miband-pulse/releases/latest"
-              target="_blank"
-              rel="noopener"
-              data-umami-event="download-app-start"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-              <span lang="zh">下載 Android APK / iOS IPA</span><span lang="en">Download APK / IPA</span>
-            </a>
-            <a
-              class="btn btn-ghost"
-              href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md"
-              target="_blank"
-              rel="noopener"
-              data-umami-event="open-ios-sideload-guide"
-            >
-              <span lang="zh">iOS Sideload 安裝指南</span><span lang="en">iOS Sideload guide</span>
-            </a>
-          </div>
+        <!-- Mode 1: Standalone Mobile App (Android & iOS separated) -->
+        <div class="mode-heading reveal">
+          <span class="mode-pill emerald">
+            <span lang="zh">模式一 · 零伺服器免自架</span>
+            <span lang="en">Mode 1 · Zero Server</span>
+          </span>
+          <h3>
+            <span lang="zh">獨立手機 App（依手機系統選擇安裝方式）</span>
+            <span lang="en">Standalone Mobile App (Choose Your Platform)</span>
+          </h3>
         </div>
 
-        <span id="sidestore-source"></span>
-        <div class="source-strip reveal" id="altstore-source">
-          <div class="source-meta">
-            <div class="source-title">
-              <span lang="zh">🍎 AltStore 官方一鍵軟體源（自動推送 iOS 新版更新）</span>
-              <span lang="en">🍎 Official AltStore Source (One-Tap Install &amp; Auto Updates)</span>
+        <div class="platform-grid">
+          <!-- Android Card -->
+          <div class="platform-card android reveal" id="android-download">
+            <div>
+              <div class="platform-head">
+                <h4 class="platform-title">
+                  <span class="platform-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>
+                  </span>
+                  <span>Android</span>
+                </h4>
+                <span class="ver-pill" data-latest-apk-version>__LATEST_APK_VERSION__</span>
+              </div>
+              <p class="platform-desc">
+                <span lang="zh">點按鈕<strong>直接下載最新官方簽章 APK</strong>，免找 GitHub 檔案、點開就能安裝。近 60 天數據保存在本機 SQLite，未來新版可直接覆蓋升級不掉資料。</span>
+                <span lang="en">Tap below to <strong>download the latest signed APK directly</strong> — no GitHub browsing needed. Keeps 60 days on-device in SQLite and upgrades cleanly in place.</span>
+              </p>
+              <ul class="mini-steps">
+                <li>
+                  <span class="n">1</span>
+                  <span lang="zh">點擊下方按鈕，手機會直接下載最新版 <code>.apk</code> 安裝檔</span>
+                  <span lang="en">Tap the download button to grab the latest <code>.apk</code> directly</span>
+                </li>
+                <li>
+                  <span class="n">2</span>
+                  <span lang="zh">點開下載的 APK（首次需允許「安裝未知來源應用程式」）</span>
+                  <span lang="en">Open the APK to install (allow installing from browser if prompted)</span>
+                </li>
+                <li>
+                  <span class="n">3</span>
+                  <span lang="zh">開啟 App 登入小米帳號，之後新版會自動在 App 內提示一鍵升級</span>
+                  <span lang="en">Sign in to your Mi account — future releases notify you inside the app</span>
+                </li>
+              </ul>
             </div>
-            <div class="source-url-row">
-              <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
-              <button class="copy" data-copy="altstore-url" data-umami-event="copy-altstore-source">Copy</button>
+
+            <div class="platform-actions">
+              <div class="platform-btns">
+                <a
+                  id="android-apk-btn"
+                  class="btn btn-primary btn-sm"
+                  href="__LATEST_APK_URL__"
+                  data-umami-event="download-android-apk"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                  <span lang="zh">直接下載最新 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
+                  <span lang="en">Download Latest APK (<span data-latest-apk-version>__LATEST_APK_VERSION__</span>)</span>
+                </a>
+              </div>
+              <div class="platform-foot">
+                <span>Android 8.0+</span>
+                <span>·</span>
+                <a href="https://github.com/chiehmin/miband-pulse/releases" target="_blank" rel="noopener">
+                  <span lang="zh">查看歷史版本</span><span lang="en">All releases</span>
+                </a>
+              </div>
             </div>
           </div>
-          <div class="source-btns">
-            <a
-              class="btn btn-primary btn-sm"
-              href="altstore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
-              data-umami-event="add-altstore-source"
-            >
-              <span lang="zh">一鍵加入 AltStore</span><span lang="en">Add to AltStore</span>
-            </a>
-            <a
-              class="btn btn-ghost btn-sm"
-              href="https://altstore.io/"
-              target="_blank"
-              rel="noopener"
-              data-umami-event="get-altstore"
-            >
-              <span lang="zh">下載 AltStore</span><span lang="en">Get AltStore</span>
-            </a>
+
+          <!-- iOS Card -->
+          <div class="platform-card ios reveal" id="altstore-source">
+            <span id="sidestore-source" class="anchor-guard" aria-hidden="true"></span>
+            <div>
+              <div class="platform-head">
+                <h4 class="platform-title">
+                  <span class="platform-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" /></svg>
+                  </span>
+                  <span>iOS (iPhone)</span>
+                </h4>
+                <span class="ver-pill" data-latest-ipa-version>__LATEST_IPA_VERSION__</span>
+              </div>
+              <p class="platform-desc">
+                <span lang="zh">iPhone 無法直接點擊安裝 IPA，請透過免費的 <strong>AltStore</strong> 訂閱我們的官方軟體源安裝——免付費開發者帳號，新版會自動在 AltStore 推送更新。</span>
+                <span lang="en">iPhones cannot install raw IPA files directly. Install via free <strong>AltStore</strong> using our official source — no paid Apple Developer account needed, with automatic in-app updates.</span>
+              </p>
+              <ul class="mini-steps">
+                <li>
+                  <span class="n">1</span>
+                  <span lang="zh">若還沒安裝，先透過電腦把 <strong>AltStore</strong> 裝到 iPhone（免費 Apple ID 即可）</span>
+                  <span lang="en">Install <strong>AltStore</strong> onto your iPhone from macOS or Windows (free Apple ID)</span>
+                </li>
+                <li>
+                  <span class="n">2</span>
+                  <span lang="zh">用 iPhone Safari 點下方 <strong>「一鍵加入 AltStore」</strong>，或複製軟體源網址貼進 AltStore → Sources → <code>+</code></span>
+                  <span lang="en">Tap <strong>Add to AltStore</strong> in iPhone Safari, or paste the source URL into AltStore → Sources → <code>+</code></span>
+                </li>
+                <li>
+                  <span class="n">3</span>
+                  <span lang="zh">在 AltStore 裡點安裝即可；不想每 7 天續簽可改用下方 <strong>Docker + Safari PWA</strong></span>
+                  <span lang="en">Tap Install inside AltStore — or use <strong>Docker + Safari PWA</strong> below to skip 7-day refreshes</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="platform-actions">
+              <div class="platform-btns">
+                <a
+                  class="btn btn-primary btn-sm"
+                  href="altstore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
+                  data-umami-event="add-altstore-source"
+                >
+                  <span lang="zh">一鍵加入 AltStore</span><span lang="en">Add to AltStore</span>
+                </a>
+                <a
+                  class="btn btn-ghost btn-sm"
+                  href="https://altstore.io/"
+                  target="_blank"
+                  rel="noopener"
+                  data-umami-event="get-altstore"
+                >
+                  <span lang="zh">下載 AltStore</span><span lang="en">Get AltStore</span>
+                </a>
+              </div>
+              <div class="source-url-row">
+                <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
+                <button class="copy" data-copy="altstore-url" data-umami-event="copy-altstore-source">Copy</button>
+              </div>
+              <div class="platform-foot">
+                <a
+                  href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md"
+                  target="_blank"
+                  rel="noopener"
+                  data-umami-event="open-ios-sideload-guide"
+                >
+                  <span lang="zh">完整 iOS 安裝指南</span><span lang="en">Full iOS guide</span>
+                </a>
+                <span>·</span>
+                <a
+                  id="ios-ipa-link"
+                  href="__LATEST_IPA_URL__"
+                  data-umami-event="download-ios-ipa"
+                >
+                  <span lang="zh">手動下載 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
+                  <span lang="en">Manual IPA (<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>)</span>
+                </a>
+              </div>
+            </div>
           </div>
         </div>
 
         <!-- Mode 2: Self-Hosted Server -->
-        <div class="mode-heading reveal">
+        <div class="mode-heading divider reveal" id="docker-deploy">
           <span class="mode-pill">
             <span lang="zh">模式二 · 自架伺服器</span>
             <span lang="en">Mode 2 · Self-Hosted</span>
@@ -1391,12 +1568,10 @@
           <div class="cta">
             <a
               class="btn btn-primary"
-              href="https://github.com/chiehmin/miband-pulse/releases/latest"
-              target="_blank"
-              rel="noopener"
+              href="#start"
               data-umami-event="download-app-footer"
             >
-              <span lang="zh">下載 APK / IPA</span><span lang="en">Download APK / IPA</span>
+              <span lang="zh">下載與安裝 App</span><span lang="en">Download &amp; Install</span>
             </a>
             <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
             <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse#readme" target="_blank" rel="noopener"><span lang="zh">閱讀完整文件</span><span lang="en">Read the docs</span></a>
@@ -1414,7 +1589,7 @@
       <div class="wrap">
         <span>© 2026 <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
         <span>
-          <a href="https://github.com/chiehmin/miband-pulse/releases/latest" target="_blank" rel="noopener">APK / IPA</a> ·
+          <a href="#start">Android / iOS</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md" target="_blank" rel="noopener">iOS Sideload</a> ·
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a> ·
           <a href="https://www.paypal.com/ncp/payment/9DTDTDPS7HE38" target="_blank" rel="noopener" data-umami-event="donate-paypal">Buy Me a Coffee</a> ·
@@ -1462,6 +1637,52 @@
         document.querySelectorAll('.reveal').forEach(function (el) {
           io.observe(el);
         });
+        // Keep direct APK / IPA links & version badges fresh from GitHub Releases even between Pages rebuilds.
+        function applyReleaseLinks(apkUrl, apkVer, ipaUrl, ipaVer) {
+          var apkBtn = document.getElementById('android-apk-btn');
+          if (apkBtn && apkUrl && /^https:\/\/github\.com\/chiehmin\/miband-pulse\/releases\/download\//.test(apkUrl)) {
+            apkBtn.href = apkUrl;
+          }
+          if (apkVer) {
+            document.querySelectorAll('[data-latest-apk-version]').forEach(function (el) {
+              el.textContent = apkVer;
+            });
+          }
+          var ipaLink = document.getElementById('ios-ipa-link');
+          if (ipaLink && ipaUrl && /^https:\/\/github\.com\/chiehmin\/miband-pulse\/releases\/download\//.test(ipaUrl)) {
+            ipaLink.href = ipaUrl;
+          }
+          if (ipaVer) {
+            document.querySelectorAll('[data-latest-ipa-version]').forEach(function (el) {
+              el.textContent = ipaVer;
+            });
+          }
+        }
+        fetch('https://api.github.com/repos/chiehmin/miband-pulse/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+        })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (rel) {
+            if (!rel || !Array.isArray(rel.assets)) return;
+            var tag = String(rel.tag_name || '').trim();
+            var ver = tag ? (tag.charAt(0).toLowerCase() === 'v' ? tag : 'v' + tag) : '';
+            var apk = rel.assets.find(function (a) {
+              return a && typeof a.name === 'string' && /\.apk$/i.test(a.name);
+            });
+            var ipa = rel.assets.find(function (a) {
+              return a && typeof a.name === 'string' && /\.ipa$/i.test(a.name);
+            });
+            applyReleaseLinks(
+              apk && apk.browser_download_url,
+              apk ? ver : '',
+              ipa && ipa.browser_download_url,
+              ipa ? ver : '',
+            );
+          })
+          .catch(function () {});
+
         // The demo used to live at this path; drop its old service worker so this page is never served stale.
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.getRegistrations().then(function (regs) {
