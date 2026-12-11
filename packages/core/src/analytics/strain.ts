@@ -80,15 +80,28 @@ export function calculateDailyStrain(
     };
   }
 
-  // Deduplicate identical timestamps (keeping highest BPM per second) before integrating.
-  const dedupedByTs = new Map<number, HeartRateSample>();
-  for (const s of samples) {
-    const prev = dedupedByTs.get(s.timestamp);
-    if (!prev || s.bpm > prev.bpm) {
-      dedupedByTs.set(s.timestamp, s);
+  // Fast-path pre-sorted, strictly increasing DB rows without allocating a Map or sorting.
+  let isStrictlyIncreasing = true;
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i].timestamp <= samples[i - 1].timestamp) {
+      isStrictlyIncreasing = false;
+      break;
     }
   }
-  const sorted = [...dedupedByTs.values()].sort((a, b) => a.timestamp - b.timestamp);
+  let sorted: HeartRateSample[];
+  if (isStrictlyIncreasing) {
+    sorted = samples;
+  } else {
+    // Deduplicate identical timestamps (keeping highest BPM per second) before integrating.
+    const dedupedByTs = new Map<number, HeartRateSample>();
+    for (const s of samples) {
+      const prev = dedupedByTs.get(s.timestamp);
+      if (!prev || s.bpm > prev.bpm) {
+        dedupedByTs.set(s.timestamp, s);
+      }
+    }
+    sorted = [...dedupedByTs.values()].sort((a, b) => a.timestamp - b.timestamp);
+  }
 
   let totalTrimp = 0;
   let peakBpm = 0;
@@ -99,14 +112,23 @@ export function calculateDailyStrain(
     const s = sorted[i];
     if (s.bpm > peakBpm) peakBpm = s.bpm;
 
-    let dtMin = 1;
+    const inferBoundaryMin = (): number => {
+      const next = sorted[i + 1];
+      if (next) {
+        const nextGap = next.timestamp - s.timestamp;
+        if (nextGap > 0 && nextGap < 60) return nextGap / 60;
+      }
+      return 1;
+    };
+
+    let dtMin = i === 0 ? inferBoundaryMin() : 1;
     let effectiveBpm = s.bpm;
     if (i > 0) {
       const gapSec = s.timestamp - sorted[i - 1].timestamp;
       if (gapSec <= 0) continue;
       if (gapSec > 900) {
-        // Off-wrist gap (> 15 min): credit only a single 1-min slice at current HR
-        dtMin = 1;
+        // Off-wrist gap (> 15 min): credit only a single slice (inferred for 1s bursts, else 1 min)
+        dtMin = inferBoundaryMin();
       } else {
         dtMin = Math.min(10, gapSec / 60);
         // For multi-minute periodic gaps, use midpoint HR so isolated spikes don't inflate the whole interval

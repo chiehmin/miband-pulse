@@ -76,6 +76,14 @@ export function dedupeStoredSleepRows(sessions: StoredSleepRow[]): StoredSleepRo
           primary.remMin = donor.remMin;
           primary.awakeMin = donor.awakeMin;
           if (donor.efficiency > 0) primary.efficiency = donor.efficiency;
+          if (donor.durationMin > primary.durationMin) {
+            primary.durationMin = donor.durationMin;
+            primary.startTime = Math.min(primary.startTime, donor.startTime);
+            if (donor.endTime > primary.endTime) {
+              primary.endTime = donor.endTime;
+              primary.date = donor.date;
+            }
+          }
         }
         if (primary.stages.length === 0 && donor.stages.length > 0) primary.stages = donor.stages;
       }
@@ -156,11 +164,15 @@ export function calculateSleepAnalysis(
   const deduped = dedupeStoredSleepRows(sessions);
   const durationMin = deduped.reduce((acc, s) => acc + s.durationMin, 0);
   const episodes = groupSleepEpisodes(deduped);
-  const overnightEpisodes = episodes.filter(
-    (ep) => ep.reduce((sum, s) => sum + s.durationMin, 0) >= 180,
-  );
+  const overnightEpisodes = episodes
+    .map((ep) => ({ ep, totalMin: ep.reduce((sum, s) => sum + s.durationMin, 0) }))
+    .filter((x) => x.totalMin >= 180)
+    .sort((a, b) => b.totalMin - a.totalMin);
   const hasOvernight = overnightEpisodes.length > 0;
-  const qualitySessions = hasOvernight ? overnightEpisodes.flat() : deduped;
+  // Align with dashboard's primary overnight episode: treat only the longest >= 3h episode
+  // as primary overnight sleep so any secondary episode on the same day is credited as a nap.
+  const primaryEpisode = hasOvernight ? overnightEpisodes[0].ep : null;
+  const qualitySessions = primaryEpisode ?? deduped;
 
   const primaryDurationMin = qualitySessions.reduce((acc, s) => acc + s.durationMin, 0);
   const napMin = Math.max(0, durationMin - primaryDurationMin);
@@ -172,15 +184,41 @@ export function calculateSleepAnalysis(
   const deepMin = qualitySessions.reduce((acc, s) => acc + s.deepMin, 0);
   const lightMin = qualitySessions.reduce((acc, s) => acc + s.lightMin, 0);
   const remMin = qualitySessions.reduce((acc, s) => acc + s.remMin, 0);
-  const awakeMin = qualitySessions.reduce((acc, s) => acc + s.awakeMin, 0);
+  const segmentAwakeMin = qualitySessions.reduce((acc, s) => acc + s.awakeMin, 0);
 
-  const weightedEff =
-    primaryDurationMin > 0
-      ? Math.round(
-          qualitySessions.reduce((acc, s) => acc + s.efficiency * s.durationMin, 0) /
-            primaryDurationMin,
-        )
-      : 0;
+  // Include inter-segment awake gaps in split overnight episodes so awakeMin, efficiency,
+  // and continuityScore match the awake gap rendered in the hypnogram.
+  let splitGapAwakeMin = 0;
+  if (primaryEpisode && primaryEpisode.length > 1) {
+    const ordered = [...primaryEpisode].sort((a, b) => a.startTime - b.startTime);
+    for (let i = 1; i < ordered.length; i++) {
+      const gapSec = ordered[i].startTime - ordered[i - 1].endTime;
+      if (gapSec >= 60) {
+        splitGapAwakeMin += Math.round(gapSec / 60);
+      }
+    }
+  }
+  const awakeMin = segmentAwakeMin + splitGapAwakeMin;
+
+  let weightedEff = 0;
+  if (primaryDurationMin > 0) {
+    if (splitGapAwakeMin > 0) {
+      const inSegmentAwake = qualitySessions.reduce((acc, s) => {
+        const effAwake =
+          s.efficiency > 0 && s.efficiency < 100
+            ? Math.round((s.durationMin * (100 - s.efficiency)) / s.efficiency)
+            : 0;
+        return acc + Math.max(s.awakeMin, effAwake);
+      }, 0);
+      const totalBedMin = primaryDurationMin + inSegmentAwake + splitGapAwakeMin;
+      weightedEff = Math.max(0, Math.min(100, Math.round((primaryDurationMin / totalBedMin) * 100)));
+    } else {
+      weightedEff = Math.round(
+        qualitySessions.reduce((acc, s) => acc + s.efficiency * s.durationMin, 0) /
+          primaryDurationMin,
+      );
+    }
+  }
 
   const restorativeMin = deepMin + remMin;
   const stagedMin = deepMin + lightMin + remMin;

@@ -86,23 +86,41 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
   const acuteSlice = activeSlice.slice(-Math.min(7, activeSpanDays));
 
   const lastIsPartial = activeSlice[activeSlice.length - 1]?.isPartialDay === true && activeSpanDays >= 2;
-  const acuteSum = acuteSlice.reduce((sum, e) => sum + e.rawTrimp, 0);
-  const chronicSum = activeSlice.reduce((sum, e) => sum + e.rawTrimp, 0);
-  const currentAcuteAvg = acuteSum / acuteSlice.length;
-  const currentChronicAvg = chronicSum / activeSpanDays;
+  const countWornDays = (slice: DailyLoadEntry[]): number =>
+    slice.reduce((acc, e) => acc + (e.hasHrData ? 1 : 0), 0);
+
+  const acuteWornDays = countWornDays(acuteSlice);
+  const chronicWornDays = countWornDays(activeSlice);
+  const acuteSum = acuteSlice.reduce((sum, e) => sum + (e.hasHrData ? e.rawTrimp : 0), 0);
+  const chronicSum = activeSlice.reduce((sum, e) => sum + (e.hasHrData ? e.rawTrimp : 0), 0);
+  // Divide chronic & acute averages by actual worn days (hasHrData: true) so non-wear gaps
+  // never masquerade as 0-TRIMP rest days and trigger false overreaching upon return.
+  const currentAcuteAvg = acuteWornDays > 0 ? acuteSum / acuteWornDays : 0;
+  const currentChronicAvg = chronicWornDays > 0 ? chronicSum / chronicWornDays : 0;
 
   let acuteTrimp7d = round1(currentAcuteAvg);
   let chronicTrimp28d = round1(currentChronicAvg);
   let weeklyTrimpTotal = round1(acuteSum);
   let weeklyAerobicMin = Math.round(acuteSlice.reduce((sum, e) => sum + e.aerobicMin, 0));
+  let effectiveChronicWornDays = chronicWornDays;
+  let effectiveAcuteWornDays = acuteWornDays;
 
   if (lastIsPartial) {
     const completedSlice = activeSlice.slice(0, -1);
     const completedAcute = completedSlice.slice(-Math.min(7, completedSlice.length));
-    const completedAcuteSum = completedAcute.reduce((sum, e) => sum + e.rawTrimp, 0);
-    const completedAcuteAvg = completedAcuteSum / completedAcute.length;
+    const completedAcuteWorn = countWornDays(completedAcute);
+    const completedChronicWorn = countWornDays(completedSlice);
+    const completedAcuteSum = completedAcute.reduce(
+      (sum, e) => sum + (e.hasHrData ? e.rawTrimp : 0),
+      0,
+    );
+    const completedChronicSum = completedSlice.reduce(
+      (sum, e) => sum + (e.hasHrData ? e.rawTrimp : 0),
+      0,
+    );
+    const completedAcuteAvg = completedAcuteWorn > 0 ? completedAcuteSum / completedAcuteWorn : 0;
     const completedChronicAvg =
-      completedSlice.reduce((sum, e) => sum + e.rawTrimp, 0) / completedSlice.length;
+      completedChronicWorn > 0 ? completedChronicSum / completedChronicWorn : 0;
 
     // Use one consistent window (prior completed days vs including partial today)
     // so morning partial days never drag down acute load, chronic load, or weekly totals.
@@ -114,11 +132,14 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
         completedAcute.reduce((sum, e) => sum + e.aerobicMin, 0),
       );
       weeklyAerobicMin = Math.max(completedAerobic, weeklyAerobicMin);
+      effectiveChronicWornDays = completedChronicWorn;
+      effectiveAcuteWornDays = completedAcuteWorn;
     }
   }
 
-  // Require >= 14 days so acute (7d) is at most half of chronic and ACWR is non-tautological.
-  const calibrating = activeSpanDays < 14;
+  // Require >= 14 actual worn days (and >= 4 worn days in the 7-day acute window) so ACWR
+  // is non-tautological and never fabricated from sparse non-wear gaps.
+  const calibrating = effectiveChronicWornDays < 14 || effectiveAcuteWornDays < 4;
   const acwr = !calibrating ? round2(acuteTrimp7d / Math.max(8, chronicTrimp28d)) : null;
 
   let status: TrainingLoadStatus;

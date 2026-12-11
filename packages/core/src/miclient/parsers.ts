@@ -307,14 +307,10 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
     }
   }
 
-  // Prefer wearable rich sessions over phone-inferred streams when overlapping.
-  const wearable = candidates.filter((c) => !c.phone || c.rich);
-  const pool = wearable.length > 0 ? wearable : candidates;
-  if (pool.length === 0) return [];
-
-  // Cluster overlapping sessions (e.g. `sleep` + `watch_night_sleep` differing by a few seconds)
-  // so they never double-count sleep duration or let an HRV-less mirror overwrite overnight HRV.
-  const sortedPool = [...pool].sort((a, b) => a.session.startTime - b.session.startTime);
+  // Cluster all candidate sessions so overlapping wearable rows beat phone mirrors inside
+  // each cluster without wiping phone sleep on days the wearable wasn't worn.
+  if (candidates.length === 0) return [];
+  const sortedPool = [...candidates].sort((a, b) => a.session.startTime - b.session.startTime);
   const clusters: Array<Array<{ session: SleepSession; phone: boolean; rich: boolean }>> = [];
 
   for (const item of sortedPool) {
@@ -384,6 +380,11 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
         primary.remMin = donor.remMin;
         primary.awakeMin = donor.awakeMin;
         if (donor.efficiency > 0) primary.efficiency = donor.efficiency;
+        if (donor.durationMin > primary.durationMin) {
+          primary.durationMin = donor.durationMin;
+          primary.startTime = Math.min(primary.startTime, donor.startTime);
+          primary.endTime = Math.max(primary.endTime, donor.endTime);
+        }
       }
       if (primary.stages.length === 0 && donor.stages.length > 0) primary.stages = donor.stages;
     }
@@ -565,8 +566,42 @@ export function parseSportRecords(rawList: RawSportRecord[]): WorkoutRecord[] {
     }
   }
 
-  return [...deduped.values()]
-    .map((v) => v.record)
+  // Cluster overlapping wearable/app workout mirrors (e.g. `outdoor_running` at t vs `running` at t+2)
+  // and keep the highest-richness entry per cluster.
+  const candidates = [...deduped.values()].sort((a, b) => a.record.startTime - b.record.startTime);
+  const clusters: Array<Array<{ record: WorkoutRecord; richness: number }>> = [];
+  for (const item of candidates) {
+    let matched: Array<{ record: WorkoutRecord; richness: number }> | null = null;
+    for (const cluster of clusters) {
+      const overlaps = cluster.some(({ record: other }) => {
+        const overlapSec =
+          Math.min(item.record.endTime, other.endTime) -
+          Math.max(item.record.startTime, other.startTime);
+        if (overlapSec <= 0) return false;
+        const minSpan = Math.max(
+          1,
+          Math.min(item.record.endTime - item.record.startTime, other.endTime - other.startTime),
+        );
+        return overlapSec / minSpan >= 0.8;
+      });
+      if (overlaps) {
+        matched = cluster;
+        break;
+      }
+    }
+    if (matched) matched.push(item);
+    else clusters.push([item]);
+  }
+
+  return clusters
+    .map((cluster) =>
+      cluster.reduce((best, cur) =>
+        cur.richness > best.richness ||
+        (cur.richness === best.richness && cur.record.durationSec > best.record.durationSec)
+          ? cur
+          : best,
+      ).record,
+    )
     .sort((a, b) => b.startTime - a.startTime);
 }
 

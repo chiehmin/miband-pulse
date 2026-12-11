@@ -198,6 +198,12 @@ export interface PulseDataReader {
     endTs: number,
     userId?: string,
   ): number[];
+  /** Optional batched timestamped SpO2 query used by dashboard/trends to eliminate N+1 lookups. */
+  getSpO2SamplesWithTimestampsByDateRange?(
+    startDate: string,
+    endDate: string,
+    userId?: string,
+  ): SpO2Sample[];
   getStepsByDateRange(
     startDate: string,
     endDate: string,
@@ -242,6 +248,12 @@ export interface AsyncPulseDataReader {
     endTs: number,
     userId?: string,
   ): Promise<number[]>;
+  /** Optional batched timestamped SpO2 query used by dashboard/trends to eliminate N+1 lookups. */
+  getSpO2SamplesWithTimestampsByDateRange?(
+    startDate: string,
+    endDate: string,
+    userId?: string,
+  ): Promise<SpO2Sample[]>;
   getStepsByDateRange(
     startDate: string,
     endDate: string,
