@@ -54,6 +54,8 @@ const USERNAME_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/i;
 
 export class PulseDatabase implements PulseDataReader {
   readonly db: DatabaseSync;
+  private hasAnyPasswordCache: boolean | null = null;
+  private readonly userDataVersion = new Map<string, number>();
 
   constructor(
     dbPath: string,
@@ -174,7 +176,7 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, ts),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_steps_user_date ON steps_hourly(user_id, date);
+      CREATE INDEX IF NOT EXISTS idx_steps_user_date_val ON steps_hourly(user_id, date, steps);
 
       CREATE TABLE IF NOT EXISTS workouts (
         user_id TEXT NOT NULL DEFAULT 'default',
@@ -207,19 +209,21 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, ts),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_calories_user_date ON calories_hourly(user_id, date);
+      CREATE INDEX IF NOT EXISTS idx_calories_user_date_val ON calories_hourly(user_id, date, calories);
       CREATE INDEX IF NOT EXISTS idx_hr_user_date_ts ON heart_rate_samples(user_id, date, ts);
       CREATE INDEX IF NOT EXISTS idx_sleep_user_date_ts ON sleep_sessions(user_id, date, start_ts);
       CREATE INDEX IF NOT EXISTS idx_spo2_user_date_ts ON spo2_samples(user_id, date, ts);
       CREATE INDEX IF NOT EXISTS idx_workouts_user_date_ts ON workouts(user_id, date, start_ts);
+      DROP INDEX IF EXISTS idx_steps_user_date;
+      DROP INDEX IF EXISTS idx_calories_user_date;
       DROP INDEX IF EXISTS idx_hr_user_date;
       DROP INDEX IF EXISTS idx_sleep_user_date;
       DROP INDEX IF EXISTS idx_spo2_user_date;
       DROP INDEX IF EXISTS idx_workouts_user_date;
     `);
 
-    if (this.getKv('schema_version') !== '2') {
-      this.setKv('schema_version', '2');
+    if (this.getKv('schema_version') !== '3') {
+      this.setKv('schema_version', '3');
     }
   }
 
@@ -553,11 +557,21 @@ export class PulseDatabase implements PulseDataReader {
     return Number(row?.cnt ?? 0);
   }
 
+  getDataVersion(userId = DEFAULT_USER_ID): number {
+    return this.userDataVersion.get(userId) ?? 0;
+  }
+
+  private bumpDataVersion(userId = DEFAULT_USER_ID): void {
+    this.userDataVersion.set(userId, (this.userDataVersion.get(userId) ?? 0) + 1);
+  }
+
   hasAnyUserPassword(): boolean {
+    if (this.hasAnyPasswordCache !== null) return this.hasAnyPasswordCache;
     const row = this.db
       .prepare("SELECT 1 as found FROM users WHERE password_hash IS NOT NULL AND password_hash != '' LIMIT 1")
       .get() as { found: number } | undefined;
-    return Boolean(row?.found);
+    this.hasAnyPasswordCache = Boolean(row?.found);
+    return this.hasAnyPasswordCache;
   }
 
   private countAdmins(): number {
@@ -594,6 +608,7 @@ export class PulseDatabase implements PulseDataReader {
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(id, username, displayName, input.passwordHash ?? null, role, createdAt);
+    this.hasAnyPasswordCache = null;
 
     const created = this.getUserById(id)!;
     const { passwordHash: _omit, ...pub } = created;
@@ -658,6 +673,7 @@ export class PulseDatabase implements PulseDataReader {
          WHERE id = ?`,
       )
       .run(nextUsername, nextDisplayName, nextPasswordHash, nextRole, id);
+    this.hasAnyPasswordCache = null;
 
     const updated = this.getUserById(id)!;
     const { passwordHash: _omit, ...pub } = updated;
@@ -674,6 +690,8 @@ export class PulseDatabase implements PulseDataReader {
       throw new Error('Cannot delete the last admin account.');
     }
     const result = this.db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    this.hasAnyPasswordCache = null;
+    this.userDataVersion.delete(id);
     return Number(result.changes ?? 0) > 0;
   }
 
@@ -721,6 +739,14 @@ export class PulseDatabase implements PulseDataReader {
       this.setUserKv(userId, 'mi_credentials', encrypted);
       this.setUserKv(userId, 'mi_device_id', creds.deviceId);
     });
+    this.bumpDataVersion(userId);
+  }
+
+  hasMiCredentials(userId = DEFAULT_USER_ID): boolean {
+    const row = this.db
+      .prepare("SELECT 1 as found FROM user_kv WHERE user_id = ? AND key = 'mi_credentials' LIMIT 1")
+      .get(userId) as { found: number } | undefined;
+    return Boolean(row?.found);
   }
 
   loadMiCredentials(userId = DEFAULT_USER_ID): MiCredentials | null {
@@ -735,6 +761,7 @@ export class PulseDatabase implements PulseDataReader {
 
   clearMiCredentials(userId = DEFAULT_USER_ID): void {
     this.deleteUserKv(userId, 'mi_credentials');
+    this.bumpDataVersion(userId);
   }
 
   getStableDeviceId(userId = DEFAULT_USER_ID): string | null {
@@ -785,6 +812,7 @@ export class PulseDatabase implements PulseDataReader {
       const { syncIntervalMinutes: _omit, ...withoutInterval } = next;
       this.setUserKv(userId, 'user_profile', JSON.stringify(withoutInterval));
     }
+    this.bumpDataVersion(userId);
     return next;
   }
 
@@ -802,6 +830,7 @@ export class PulseDatabase implements PulseDataReader {
 
   saveSyncStatus(status: SyncStatusInfo, userId = DEFAULT_USER_ID): void {
     this.setUserKv(userId, 'sync_status', JSON.stringify(status));
+    this.bumpDataVersion(userId);
   }
 
   hasCustomSyncInterval(userId = DEFAULT_USER_ID): boolean {
@@ -845,6 +874,7 @@ export class PulseDatabase implements PulseDataReader {
         );
       }
     });
+    this.bumpDataVersion(userId);
     return samples.length;
   }
 
@@ -859,6 +889,7 @@ export class PulseDatabase implements PulseDataReader {
         stmt.run(userId, s.date, s.timestamp, s.bpm);
       }
     });
+    this.bumpDataVersion(userId);
     return samples.length;
   }
 
@@ -877,12 +908,12 @@ export class PulseDatabase implements PulseDataReader {
          end_ts = excluded.end_ts,
          date = excluded.date,
          duration_min = excluded.duration_min,
-         deep_min = excluded.deep_min,
-         light_min = excluded.light_min,
-         rem_min = excluded.rem_min,
-         awake_min = excluded.awake_min,
-         efficiency = excluded.efficiency,
-         stages_json = excluded.stages_json,
+         deep_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.deep_min ELSE sleep_sessions.deep_min END,
+         light_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.light_min ELSE sleep_sessions.light_min END,
+         rem_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.rem_min ELSE sleep_sessions.rem_min END,
+         awake_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.awake_min ELSE sleep_sessions.awake_min END,
+         efficiency = CASE WHEN excluded.efficiency > 0 THEN excluded.efficiency ELSE sleep_sessions.efficiency END,
+         stages_json = CASE WHEN excluded.stages_json != '[]' THEN excluded.stages_json ELSE sleep_sessions.stages_json END,
          avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
          min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
          max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
@@ -913,6 +944,7 @@ export class PulseDatabase implements PulseDataReader {
         );
       }
     });
+    this.bumpDataVersion(userId);
     return sessions.length;
   }
 
@@ -927,6 +959,7 @@ export class PulseDatabase implements PulseDataReader {
         stmt.run(userId, s.timestamp, formatDateInTz(s.timestamp, timeZone), s.value);
       }
     });
+    this.bumpDataVersion(userId);
     return samples.length;
   }
 
@@ -943,6 +976,7 @@ export class PulseDatabase implements PulseDataReader {
         stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.steps);
       }
     });
+    this.bumpDataVersion(userId);
     return records.length;
   }
 
@@ -995,6 +1029,7 @@ export class PulseDatabase implements PulseDataReader {
         );
       }
     });
+    this.bumpDataVersion(userId);
     return records.length;
   }
 
@@ -1011,6 +1046,7 @@ export class PulseDatabase implements PulseDataReader {
         stmt.run(userId, r.timestamp, formatDateInTz(r.timestamp, timeZone), r.calories);
       }
     });
+    this.bumpDataVersion(userId);
     return records.length;
   }
 
@@ -1065,8 +1101,12 @@ export class PulseDatabase implements PulseDataReader {
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(user_id, start_ts) DO UPDATE SET
              end_ts = excluded.end_ts, date = excluded.date, duration_min = excluded.duration_min,
-             deep_min = excluded.deep_min, light_min = excluded.light_min, rem_min = excluded.rem_min,
-             awake_min = excluded.awake_min, efficiency = excluded.efficiency, stages_json = excluded.stages_json,
+             deep_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.deep_min ELSE sleep_sessions.deep_min END,
+             light_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.light_min ELSE sleep_sessions.light_min END,
+             rem_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.rem_min ELSE sleep_sessions.rem_min END,
+             awake_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.awake_min ELSE sleep_sessions.awake_min END,
+             efficiency = CASE WHEN excluded.efficiency > 0 THEN excluded.efficiency ELSE sleep_sessions.efficiency END,
+             stages_json = CASE WHEN excluded.stages_json != '[]' THEN excluded.stages_json ELSE sleep_sessions.stages_json END,
              avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
              min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
              max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
@@ -1138,6 +1178,7 @@ export class PulseDatabase implements PulseDataReader {
       }
       this.setUserKv(userId, 'sync_status', JSON.stringify(doneStatus));
     });
+    this.bumpDataVersion(userId);
   }
 
   // --- Queries ---
@@ -1158,7 +1199,7 @@ export class PulseDatabase implements PulseDataReader {
   ): Map<string, HeartRateSample[]> {
     const rows = this.db
       .prepare(
-        'SELECT ts, date, bpm, source FROM heart_rate_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY ts ASC',
+        'SELECT ts, date, bpm, source FROM heart_rate_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
       )
       .all(userId, startDate, endDate) as Array<{
       ts: number;
@@ -1202,7 +1243,7 @@ export class PulseDatabase implements PulseDataReader {
       .prepare(
         `SELECT start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
                 efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
-         FROM sleep_sessions WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY start_ts ASC`,
+         FROM sleep_sessions WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, start_ts ASC`,
       )
       .all(userId, startDate, endDate) as Array<{
       start_ts: number;
@@ -1255,7 +1296,7 @@ export class PulseDatabase implements PulseDataReader {
   ): Map<string, number[]> {
     const rows = this.db
       .prepare(
-        'SELECT date, value FROM spo2_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY ts ASC',
+        'SELECT date, value FROM spo2_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
       )
       .all(userId, startDate, endDate) as Array<{ date: string; value: number }>;
     const map = new Map<string, number[]>();
@@ -1297,7 +1338,7 @@ export class PulseDatabase implements PulseDataReader {
                 avg_pace, max_speed, steps, avg_cadence, zones_json
          FROM workouts
          WHERE user_id = ? AND date >= ? AND date <= ?
-         ORDER BY start_ts DESC`,
+         ORDER BY date DESC, start_ts DESC`,
       )
       .all(userId, startDate, endDate) as Array<{
       start_ts: number;
@@ -1364,6 +1405,27 @@ export class PulseDatabase implements PulseDataReader {
       )
       .all(userId, Math.floor(startTs), Math.floor(endTs)) as Array<{ value: number }>;
     return rows.map((r) => r.value);
+  }
+
+  getSpO2SamplesWithTimestampsByDateRange(
+    startDate: string,
+    endDate: string,
+    userId = DEFAULT_USER_ID,
+  ): SpO2Sample[] {
+    const rows = this.db
+      .prepare(
+        'SELECT ts, value FROM spo2_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
+      )
+      .all(userId, startDate, endDate) as Array<{ ts: number; value: number }>;
+    const samples = rows.map((r) => ({ timestamp: r.ts, value: r.value }));
+    // Ensure monotonic timestamp order even across rare timezone offset changes
+    for (let i = 1; i < samples.length; i++) {
+      if (samples[i].timestamp < samples[i - 1].timestamp) {
+        samples.sort((a, b) => a.timestamp - b.timestamp);
+        break;
+      }
+    }
+    return samples;
   }
 
   getCaloriesByDateRange(

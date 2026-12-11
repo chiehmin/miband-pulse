@@ -18,10 +18,10 @@ export class MiAuthExpiredError extends Error {
 const MAX_CONCURRENT_REQUESTS = 6;
 const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
-function isRetryableNetworkError(err: unknown): boolean {
+export function isRetryableNetworkError(err: unknown): boolean {
   if (err instanceof MiAuthExpiredError) return false;
   if (!(err instanceof Error)) return false;
-  return /timeout|abort|network|fetch|econnreset|etimedout|socket|empty response|http (408|429|500|502|503|504)/i.test(
+  return /\[timeout\]|\[network\]|timeout|timed out|abort|network|fetch|econnreset|econnrefused|ehostunreach|enetunreach|etimedout|socket|unknownhost|connectexception|eofexception|streamreset|unable to resolve host|connection (reset|lost|closed|aborted)|cannot connect|offline|empty response|http (408|429|500|502|503|504)/i.test(
     err.message,
   );
 }

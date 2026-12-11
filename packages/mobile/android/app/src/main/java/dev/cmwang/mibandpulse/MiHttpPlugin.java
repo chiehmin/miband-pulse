@@ -9,16 +9,25 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import javax.net.ssl.SSLException;
 import okhttp3.Call;
 import okhttp3.Callback;
+import okhttp3.ConnectionPool;
 import okhttp3.CookieJar;
+import okhttp3.Dispatcher;
 import okhttp3.Headers;
 import okhttp3.HttpUrl;
 import okhttp3.Interceptor;
@@ -41,11 +50,46 @@ public class MiHttpPlugin extends Plugin {
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024; // 16 MiB
     private static final int MAX_REDIRECT_HOPS = 10;
 
-    private static final OkHttpClient BASE_CLIENT = new OkHttpClient.Builder()
-        .cookieJar(CookieJar.NO_COOKIES)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build();
+    private static final OkHttpClient BASE_CLIENT = createBaseClient();
+
+    private static OkHttpClient createBaseClient() {
+        Dispatcher dispatcher = new Dispatcher();
+        dispatcher.setMaxRequestsPerHost(8);
+        return new OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(new ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .cookieJar(CookieJar.NO_COOKIES)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build();
+    }
+
+    private static String classifyIoExceptionPrefix(IOException ex) {
+        if (ex instanceof SocketTimeoutException) {
+            return "[timeout] ";
+        }
+        if (ex instanceof InterruptedIOException) {
+            String msg = ex.getMessage();
+            if (msg != null && msg.toLowerCase(Locale.ROOT).contains("timeout")) {
+                return "[timeout] ";
+            }
+            return "[network] ";
+        }
+        if (
+            ex instanceof UnknownHostException ||
+            ex instanceof ConnectException ||
+            ex instanceof SocketException ||
+            ex instanceof EOFException ||
+            ex instanceof SSLException
+        ) {
+            return "[network] ";
+        }
+        String simpleName = ex.getClass().getSimpleName();
+        if ("StreamResetException".equals(simpleName) || "ConnectionShutdownException".equals(simpleName)) {
+            return "[network] ";
+        }
+        return "";
+    }
 
     private static boolean isAllowedXiaomiUrl(HttpUrl url) {
         if (url == null || !"https".equalsIgnoreCase(url.scheme())) {
@@ -189,7 +233,9 @@ public class MiHttpPlugin extends Plugin {
             client.newCall(reqBuilder.build()).enqueue(new Callback() {
                 @Override
                 public void onFailure(@NonNull Call httpCall, @NonNull IOException ex) {
-                    call.reject("MiHttp request failed: " + ex.getMessage(), ex);
+                    String prefix = classifyIoExceptionPrefix(ex);
+                    String detail = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                    call.reject("MiHttp request failed: " + prefix + ex.getClass().getSimpleName() + ": " + detail, ex);
                 }
 
                 @Override

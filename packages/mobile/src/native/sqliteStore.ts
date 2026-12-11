@@ -15,6 +15,7 @@ import {
   ParsedSyncBatch,
   shiftIsoDate,
   SleepStage,
+  SpO2Sample,
   STANDALONE_SQLITE_SCHEMA_STATEMENTS,
   StoredSleepRow,
   StoredWorkoutRow,
@@ -25,14 +26,14 @@ import {
 } from '@miband-pulse/core';
 
 const DB_NAME = 'miband_pulse';
-const TARGET_SCHEMA_VERSION = 2;
+const TARGET_SCHEMA_VERSION = 3;
 /** Keep 120d of dense HR/SpO2 samples so 60D Trends + 60d rolling baselines have full server parity. */
 const SAMPLE_RETENTION_DAYS = 120;
 /** Keep 365d of lightweight daily/summary tables (sleep, RHR, workouts, hourly steps/calories). */
 const DAILY_RETENTION_DAYS = 365;
 /** Max SQLite bind parameters per multi-row INSERT statement (SQLite limit is 999). */
 const MAX_SQL_VARS = 850;
-const STATEMENTS_PER_TX = 25;
+const STATEMENTS_PER_TX = 8;
 
 export interface MobileHealthStore extends AsyncPulseDataReader {
   init(): Promise<void>;
@@ -85,6 +86,10 @@ async function runBatchedStatements(
     if (shouldCancel?.()) return false;
     const chunk = statements.slice(i, i + STATEMENTS_PER_TX);
     await db.executeSet(chunk, true);
+    // Yield between chunks so concurrent UI reads aren't starved during 60-day backfills
+    if (i + STATEMENTS_PER_TX < statements.length) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
   return true;
 }
@@ -129,31 +134,50 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       await conn.open();
     }
 
-    // Enable WAL mode & NORMAL sync for non-blocking UI reads and faster batched writes.
-    // On Android (`sqlcipher-android`), `PRAGMA journal_mode = WAL` returns a result row
-    // and throws if executed via `execSQL()` (`conn.execute()`), so it MUST use `conn.query()`.
+    // Enable WAL mode, busy_timeout & NORMAL sync for non-blocking UI reads and faster batched writes.
+    // On Android (`sqlcipher-android`), PRAGMAs that return a result row (`journal_mode`, `busy_timeout`)
+    // throw if executed via `execSQL()` (`conn.execute()`), so they MUST use `conn.query()`.
     try {
       await conn.query('PRAGMA journal_mode = WAL;', []);
     } catch (err) {
       console.warn('[MiBand Pulse Mobile] Failed to enable WAL journal mode:', err);
     }
     try {
+      await conn.query('PRAGMA busy_timeout = 5000;', []);
+    } catch (err) {
+      console.warn('[MiBand Pulse Mobile] Failed to set busy_timeout:', err);
+    }
+    try {
       await conn.execute('PRAGMA synchronous = NORMAL;', false);
     } catch (err) {
       console.warn('[MiBand Pulse Mobile] Failed to set synchronous = NORMAL:', err);
     }
-    await conn.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
 
-    // Track schema_version in kv_store for clean forward migrations
-    const verRes = await conn.query("SELECT value FROM kv_store WHERE key = 'schema_version'", []);
-    const currentVer = Number((verRes.values?.[0] as { value?: string } | undefined)?.value ?? 0);
+    // Fast-path cold boot: skip 14+ DDL statements when schema_version is already current.
+    let currentVer = 0;
+    try {
+      const verRes = await conn.query("SELECT value FROM kv_store WHERE key = 'schema_version'", []);
+      currentVer = Number((verRes.values?.[0] as { value?: string } | undefined)?.value ?? 0);
+    } catch {
+      currentVer = 0;
+    }
+
     if (currentVer < TARGET_SCHEMA_VERSION) {
+      await conn.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
       await conn.execute(
         [
           'CREATE INDEX IF NOT EXISTS idx_hr_date_ts ON heart_rate_samples(date, ts);',
           'CREATE INDEX IF NOT EXISTS idx_sleep_date_ts ON sleep_sessions(date, start_ts);',
           'CREATE INDEX IF NOT EXISTS idx_spo2_date_ts ON spo2_samples(date, ts);',
           'CREATE INDEX IF NOT EXISTS idx_workouts_date_ts ON workouts(date, start_ts);',
+          'CREATE INDEX IF NOT EXISTS idx_steps_date_val ON steps_hourly(date, steps);',
+          'CREATE INDEX IF NOT EXISTS idx_calories_date_val ON calories_hourly(date, calories);',
+          'DROP INDEX IF EXISTS idx_hr_date;',
+          'DROP INDEX IF EXISTS idx_sleep_date;',
+          'DROP INDEX IF EXISTS idx_spo2_date;',
+          'DROP INDEX IF EXISTS idx_workouts_date;',
+          'DROP INDEX IF EXISTS idx_steps_date;',
+          'DROP INDEX IF EXISTS idx_calories_date;',
         ].join('\n'),
       );
       await conn.run(
@@ -272,8 +296,12 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
          ) VALUES`,
         `ON CONFLICT(start_ts) DO UPDATE SET
            end_ts = excluded.end_ts, date = excluded.date, duration_min = excluded.duration_min,
-           deep_min = excluded.deep_min, light_min = excluded.light_min, rem_min = excluded.rem_min,
-           awake_min = excluded.awake_min, efficiency = excluded.efficiency, stages_json = excluded.stages_json,
+           deep_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.deep_min ELSE sleep_sessions.deep_min END,
+           light_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.light_min ELSE sleep_sessions.light_min END,
+           rem_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.rem_min ELSE sleep_sessions.rem_min END,
+           awake_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 THEN excluded.awake_min ELSE sleep_sessions.awake_min END,
+           efficiency = CASE WHEN excluded.efficiency > 0 THEN excluded.efficiency ELSE sleep_sessions.efficiency END,
+           stages_json = CASE WHEN excluded.stages_json != '[]' THEN excluded.stages_json ELSE sleep_sessions.stages_json END,
            avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
            min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
            max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
@@ -415,7 +443,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
   ): Promise<Map<string, HeartRateSample[]>> {
     const db = await this.ensureDb();
     const res = await db.query(
-      'SELECT ts, date, bpm, source FROM heart_rate_samples WHERE date >= ? AND date <= ? ORDER BY ts ASC',
+      'SELECT ts, date, bpm, source FROM heart_rate_samples WHERE date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
       [startDate, endDate],
     );
     const map = new Map<string, HeartRateSample[]>();
@@ -456,7 +484,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     const res = await db.query(
       `SELECT start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
               efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
-       FROM sleep_sessions WHERE date >= ? AND date <= ? ORDER BY start_ts ASC`,
+       FROM sleep_sessions WHERE date >= ? AND date <= ? ORDER BY date ASC, start_ts ASC`,
       [startDate, endDate],
     );
     return ((res.values ?? []) as Array<{
@@ -504,7 +532,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
   async getSpO2ByDateRange(startDate: string, endDate: string): Promise<Map<string, number[]>> {
     const db = await this.ensureDb();
     const res = await db.query(
-      'SELECT date, value FROM spo2_samples WHERE date >= ? AND date <= ? ORDER BY ts ASC',
+      'SELECT date, value FROM spo2_samples WHERE date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
       [startDate, endDate],
     );
     const map = new Map<string, number[]>();
@@ -526,6 +554,28 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       [Math.floor(startTs), Math.floor(endTs)],
     );
     return ((res.values ?? []) as Array<{ value: number }>).map((r) => r.value);
+  }
+
+  async getSpO2SamplesWithTimestampsByDateRange(
+    startDate: string,
+    endDate: string,
+  ): Promise<SpO2Sample[]> {
+    const db = await this.ensureDb();
+    const res = await db.query(
+      'SELECT ts, value FROM spo2_samples WHERE date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
+      [startDate, endDate],
+    );
+    const samples = ((res.values ?? []) as Array<{ ts: number; value: number }>).map((r) => ({
+      timestamp: r.ts,
+      value: r.value,
+    }));
+    for (let i = 1; i < samples.length; i++) {
+      if (samples[i].timestamp < samples[i - 1].timestamp) {
+        samples.sort((a, b) => a.timestamp - b.timestamp);
+        break;
+      }
+    }
+    return samples;
   }
 
   async getStepsByDateRange(startDate: string, endDate: string): Promise<Map<string, number>> {
@@ -560,7 +610,7 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       `SELECT start_ts, end_ts, date, sport_key, category, sport_type,
               duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
               avg_pace, max_speed, steps, avg_cadence, zones_json
-       FROM workouts WHERE date >= ? AND date <= ? ORDER BY start_ts DESC`,
+       FROM workouts WHERE date >= ? AND date <= ? ORDER BY date DESC, start_ts DESC`,
       [startDate, endDate],
     );
     return ((res.values ?? []) as Array<{
@@ -832,6 +882,16 @@ export class InMemoryHealthStore implements MobileHealthStore {
       .filter(([ts]) => ts >= Math.floor(startTs) && ts <= Math.floor(endTs))
       .sort(([a], [b]) => a - b)
       .map(([, v]) => v.value);
+  }
+
+  async getSpO2SamplesWithTimestampsByDateRange(
+    startDate: string,
+    endDate: string,
+  ): Promise<SpO2Sample[]> {
+    return [...this.spo2.entries()]
+      .filter(([, v]) => v.date >= startDate && v.date <= endDate)
+      .sort(([a], [b]) => a - b)
+      .map(([ts, v]) => ({ timestamp: ts, value: v.value }));
   }
 
   async getStepsByDateRange(startDate: string, endDate: string): Promise<Map<string, number>> {

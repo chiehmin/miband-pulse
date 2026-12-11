@@ -36,6 +36,9 @@ export interface MobileCredentialStore {
  */
 export class NativeSecureCredentialStore implements MobileCredentialStore {
   private readonly isNative = Capacitor.isNativePlatform();
+  private cachedCreds: MiCredentials | null | undefined = undefined;
+  private cachedDeviceId: string | null | undefined = undefined;
+  private readonly legacyMigrationChecked = new Set<string>();
 
   private useNativePlugin(): boolean {
     return this.isNative && Capacitor.isPluginAvailable('MiSecureStorage');
@@ -61,15 +64,18 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
         }
       }
       // One-time transparent migration from legacy capacitor-secure-storage-plugin
-      try {
-        const { value } = await SecureStoragePlugin.get({ key });
-        if (value) {
-          await MiSecureStorage.set({ key, value });
-          await SecureStoragePlugin.remove({ key }).catch(() => undefined);
-          return value;
+      if (!this.legacyMigrationChecked.has(key)) {
+        this.legacyMigrationChecked.add(key);
+        try {
+          const { value } = await SecureStoragePlugin.get({ key });
+          if (value) {
+            await MiSecureStorage.set({ key, value });
+            await SecureStoragePlugin.remove({ key }).catch(() => undefined);
+            return value;
+          }
+        } catch {
+          // Key absent in legacy storage too
         }
-      } catch {
-        // Key absent in legacy storage too
       }
       return null;
     }
@@ -118,14 +124,21 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
   }
 
   async loadCredentials(): Promise<MiCredentials | null> {
+    if (this.cachedCreds !== undefined) {
+      return this.cachedCreds ? { ...this.cachedCreds } : null;
+    }
     const raw = await this.getItem(CREDENTIALS_KEY);
-    if (!raw) return null;
+    if (!raw) {
+      this.cachedCreds = null;
+      return null;
+    }
     try {
       const parsed = JSON.parse(raw) as Partial<MiCredentials>;
       if (!parsed.userId || !parsed.ssecurity || !parsed.serviceToken) {
+        this.cachedCreds = null;
         return null;
       }
-      return {
+      const creds: MiCredentials = {
         userId: String(parsed.userId),
         ssecurity: String(parsed.ssecurity),
         serviceToken: String(parsed.serviceToken),
@@ -134,24 +147,35 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
         region: String(parsed.region ?? 'sg'),
         cUserId: parsed.cUserId ? String(parsed.cUserId) : undefined,
       };
+      this.cachedCreds = creds;
+      return { ...creds };
     } catch {
+      this.cachedCreds = null;
       return null;
     }
   }
 
   async saveCredentials(creds: MiCredentials): Promise<void> {
     await this.setItem(CREDENTIALS_KEY, JSON.stringify(creds));
+    this.cachedCreds = { ...creds };
     if (creds.deviceId) {
       await this.setItem(DEVICE_ID_KEY, creds.deviceId);
+      this.cachedDeviceId = creds.deviceId;
     }
   }
 
   async clearCredentials(): Promise<void> {
+    this.cachedCreds = null;
     await this.removeItem(CREDENTIALS_KEY);
   }
 
   async getStableDeviceId(): Promise<string | null> {
-    return this.getItem(DEVICE_ID_KEY);
+    if (this.cachedDeviceId !== undefined) {
+      return this.cachedDeviceId;
+    }
+    const id = await this.getItem(DEVICE_ID_KEY);
+    this.cachedDeviceId = id;
+    return id;
   }
 }
 

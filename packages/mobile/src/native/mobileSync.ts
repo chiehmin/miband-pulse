@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { BackgroundTask } from '@capawesome/capacitor-background-task';
 import {
   EMPTY_SYNC_STATUS,
+  formatDateInTz,
   MiAuthExpiredError,
   MiHttpTransport,
   pullMiFitnessWithAutoRefresh,
@@ -36,6 +37,8 @@ export class MobileSyncManager {
   private cachedHasCreds = false;
   private cachedLastSyncAt: number | null = null;
   private cachedSyncIntervalMin = 60;
+  private cachedAuthExpired = false;
+  private lastPrunedDate: string | null = null;
 
   constructor(
     private readonly store: MobileHealthStore,
@@ -63,6 +66,7 @@ export class MobileSyncManager {
       this.cachedHasCreds = creds !== null;
       this.cachedSyncIntervalMin = profile.syncIntervalMinutes;
       this.cachedLastSyncAt = status.lastSyncAt;
+      this.cachedAuthExpired = Boolean(status.authExpired);
     } catch {
       // best-effort cache refresh
     }
@@ -98,6 +102,7 @@ export class MobileSyncManager {
     this.activeIncremental = false;
     this.initialSyncGen = null;
     this.initialSyncPromise = null;
+    this.cachedAuthExpired = false;
     this.notify();
   }
 
@@ -323,6 +328,7 @@ export class MobileSyncManager {
           {
             ...(sinceSec ? { sinceSec } : {}),
             ...(lastHrDataSec ? { lastHrDataSec } : {}),
+            knownDeviceModel: prevStatus.deviceModel ?? null,
             onCredentialsRefreshed: async (refreshed) => {
               if (this.generation === expectedGen) {
                 await this.credentials.saveCredentials(refreshed);
@@ -386,7 +392,11 @@ export class MobileSyncManager {
           };
         }
 
-        await this.store.pruneOldData(timeZone);
+        const todayIso = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
+        if (this.lastPrunedDate !== todayIso) {
+          await this.store.pruneOldData(timeZone);
+          this.lastPrunedDate = todayIso;
+        }
         if (this.generation !== expectedGen) {
           await restoreSyncStatusUnlocked();
           return {
@@ -422,11 +432,14 @@ export class MobileSyncManager {
         };
         await this.store.saveSyncStatus(doneStatus);
         this.cachedLastSyncAt = nowDone;
+        this.cachedAuthExpired = false;
         return result;
       });
     } catch (err) {
       if (this.generation === expectedGen) {
         const message = (err as Error).message || 'Sync failed';
+        const isExpired = err instanceof MiAuthExpiredError;
+        if (isExpired) this.cachedAuthExpired = true;
         await this.enqueueDbOp(async () => {
           if (this.generation !== expectedGen) return;
           await this.store.saveSyncStatus({
@@ -435,7 +448,7 @@ export class MobileSyncManager {
             lastSyncError: message,
             lastAttemptAt: attemptAt,
             consecutiveFailures: (prevStatus.consecutiveFailures ?? 0) + 1,
-            authExpired: err instanceof MiAuthExpiredError,
+            authExpired: isExpired,
           });
         });
       } else {
@@ -459,6 +472,7 @@ export class MobileSyncManager {
 
     const status = await this.store.getSyncStatus();
     this.cachedLastSyncAt = status.lastSyncAt;
+    this.cachedAuthExpired = Boolean(status.authExpired);
     if (status.authExpired) return false;
 
     const failures = status.consecutiveFailures ?? 0;
@@ -475,7 +489,9 @@ export class MobileSyncManager {
   }
 
   private isProbablyDueFromCache(nowSec = Math.floor(Date.now() / 1000)): boolean {
-    if (!this.cachedHasCreds || this.cachedSyncIntervalMin <= 0) return false;
+    if (!this.cachedHasCreds || this.cachedAuthExpired || this.cachedSyncIntervalMin <= 0) {
+      return false;
+    }
     if (!this.cachedLastSyncAt) return true;
     const minGapSec = Math.max(MIN_AUTO_SYNC_GAP_SEC, this.cachedSyncIntervalMin * 60);
     return nowSec - this.cachedLastSyncAt >= minGapSec;

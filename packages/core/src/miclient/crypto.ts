@@ -40,7 +40,14 @@ export function concatBytes(...chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
+const HAS_NODE_BUFFER =
+  typeof Buffer !== 'undefined' && typeof Buffer.from === 'function';
+const STRICT_BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+
 export function bytesToBase64(bytes: Uint8Array): string {
+  if (HAS_NODE_BUFFER) {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  }
   let out = '';
   const len = bytes.length;
   for (let i = 0; i < len; i += 3) {
@@ -70,6 +77,14 @@ export function base64ToBytes(b64: string): Uint8Array {
   }
   if (pad > 0 && (cleaned.length % 4 !== 0 || usableLen < 2)) {
     throw new Error('Invalid Base64 padding');
+  }
+
+  if (HAS_NODE_BUFFER) {
+    if (!STRICT_BASE64_RE.test(cleaned)) {
+      throw new Error('Invalid Base64 character');
+    }
+    const buf = Buffer.from(cleaned, 'base64');
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
   }
 
   const outLen = Math.floor((usableLen * 3) / 4);
