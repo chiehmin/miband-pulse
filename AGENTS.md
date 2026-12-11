@@ -37,7 +37,7 @@ Before bumping the version, creating a `v*` release tag, or publishing Docker / 
    - Run `npm run telemetry:verify` and verify HTTP 200 CORS preflights for `https://localhost` (Android), `capacitor://localhost` (iOS), and `http://localhost:3000` (Server), plus local Umami wire contract (`x-umami-cache` chaining & schema).
    - When verifying live Umami Cloud ingestion, target a dedicated staging site via `UMAMI_TEST_WEBSITE_ID=<test-uuid> npm run telemetry:verify` so automated runs never pollute production metrics.
 3. **Real Xiaomi Account API Verification (真實帳號 API 實測)**
-   - Run a live sync check against a real Xiaomi Mi Fitness account (prompting the user to sign in if local tokens are absent or expired; never mutating `data/`).
+   - Run a live sync check against a real Xiaomi Mi Fitness account (first checking the local-only encrypted QA store at `~/.config/miband-pulse-qa/` — stored outside git with `0700`/`0600` permissions — by loading credentials read-only into an `:memory:` DB, or prompting the user to sign in if absent/expired; never mutating `data/`).
    - Verify:
      - Regional shard discovery (`discoverRegion`) selects the expected host (e.g. `sg.hlth.io.mi.com` for Taiwan/Singapore).
      - Health & sport sync returns real sleep, HRV, resting HR, SpO₂, steps, calories, and workouts.
