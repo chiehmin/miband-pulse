@@ -36,6 +36,8 @@ export interface DailyOverview {
   trainingLoad: TrainingLoadSummary;
   cardioFitness: CardioFitnessResult;
   workouts: WorkoutSummary[];
+  /** True when the user has any synced workout in the recent 60-day baseline window. */
+  hasRecentWorkouts: boolean;
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;
@@ -366,6 +368,7 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     trainingLoad,
     cardioFitness,
     workouts: todayWorkouts,
+    hasRecentWorkouts: allRecentWorkouts.length > 0,
     hrvMs: todayHrv.avg,
     hrvRange: todayHrv.range,
     restingHrBpm: todayRhr,

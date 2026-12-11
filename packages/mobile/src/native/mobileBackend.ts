@@ -112,7 +112,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           ...overview,
           miConnected: creds !== null,
           syncStatus,
-          syncing: syncManager.isSyncing(),
+          syncing: syncManager.isInitialSyncing(),
         } as T;
       }
 
@@ -140,7 +140,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           userId: creds?.userId ?? null,
           region: creds?.region ?? null,
           healthHost: creds ? miHealthHost(creds.region) : null,
-          syncing: syncManager.isSyncing(),
+          syncing: syncManager.isInitialSyncing(),
           syncStatus,
         } as T;
       }

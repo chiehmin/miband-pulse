@@ -3,11 +3,19 @@ import { IS_DEMO_MODE } from './demoData';
 import { Lang } from './i18n';
 import { getLocalApiAdapter } from './localAdapter';
 import type { Theme } from './theme';
-import type { SyncStatusInfo } from './types';
+import type { DailyOverview, MiStatusResponse, SyncStatusInfo, TrendsResponse } from './types';
 
-export const UMAMI_ENDPOINT = 'https://gateway.umami.is/api/send';
-export const UMAMI_WEBSITE_ID = 'ce747077-7657-4d7a-bb01-34db0f8cce28';
-export const UMAMI_HOSTNAME = 'chiehmin.github.io';
+function readEnvString(key: string): string | undefined {
+  if (typeof import.meta === 'undefined') return undefined;
+  const val = (import.meta.env as Record<string, unknown> | undefined)?.[key];
+  return typeof val === 'string' && val.trim() ? val.trim() : undefined;
+}
+
+export const UMAMI_ENDPOINT =
+  readEnvString('VITE_UMAMI_ENDPOINT') ?? 'https://gateway.umami.is/api/send';
+export const UMAMI_WEBSITE_ID =
+  readEnvString('VITE_UMAMI_WEBSITE_ID') ?? 'ce747077-7657-4d7a-bb01-34db0f8cce28';
+export const UMAMI_HOSTNAME = readEnvString('VITE_UMAMI_HOSTNAME') ?? 'chiehmin.github.io';
 
 const OPT_OUT_KEY = 'miband_pulse_analytics_opt_out_v1';
 /** Written by pre-UUID builds; its presence means this device is an upgrade, not a new install. */
@@ -204,10 +212,31 @@ export function classifyErrorMessage(message: string | null | undefined): Analyt
 
 type UmamiData = Record<string, string | number | boolean>;
 
-function basePayload(ctx: ReturnType<typeof resolveAnalyticsContext>, distinctId: string) {
+interface UmamiTargetConfig {
+  endpoint?: string;
+  websiteId?: string;
+  hostname?: string;
+}
+
+/**
+ * Always invoke global `fetch` with `globalThis` binding so strict browser engines
+ * (Chrome, Safari, WKWebView) never throw `TypeError: Illegal invocation`.
+ */
+function callFetch(fetchFn: typeof fetch, input: string, init: RequestInit): Promise<Response> {
+  if (typeof globalThis.fetch === 'function' && fetchFn === globalThis.fetch) {
+    return globalThis.fetch(input, init);
+  }
+  return fetchFn(input, init);
+}
+
+function basePayload(
+  ctx: ReturnType<typeof resolveAnalyticsContext>,
+  distinctId: string,
+  target?: UmamiTargetConfig,
+) {
   return {
-    website: UMAMI_WEBSITE_ID,
-    hostname: UMAMI_HOSTNAME,
+    website: target?.websiteId ?? UMAMI_WEBSITE_ID,
+    hostname: target?.hostname ?? UMAMI_HOSTNAME,
     url: ctx.url,
     title: `MiBand Pulse (${ctx.mode})`,
     language:
@@ -223,23 +252,30 @@ function basePayload(ctx: ReturnType<typeof resolveAnalyticsContext>, distinctId
 
 class UmamiSender {
   private cacheToken: string | undefined;
+  private readonly endpoint: string;
+  private readonly websiteId: string;
+  private readonly hostname: string;
 
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly base: ReturnType<typeof basePayload>,
-  ) {}
+    target?: UmamiTargetConfig,
+  ) {
+    this.endpoint = target?.endpoint ?? UMAMI_ENDPOINT;
+    this.websiteId = target?.websiteId ?? base.website;
+    this.hostname = target?.hostname ?? base.hostname;
+  }
 
   /** Sends a pageview (no name) or a named event. Returns false if Umami rejected/disabled it. */
   async send(name?: string, data?: UmamiData): Promise<boolean> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'x-umami-website-id': UMAMI_WEBSITE_ID,
-      'x-umami-hostname': UMAMI_HOSTNAME,
+      'x-umami-website-id': this.websiteId,
+      'x-umami-hostname': this.hostname,
     };
     if (this.cacheToken) headers['x-umami-cache'] = this.cacheToken;
     const payload = name ? { ...this.base, name, data } : this.base;
-    const fetchFn = this.fetchFn;
-    const res = await fetchFn(UMAMI_ENDPOINT, {
+    const res = await callFetch(this.fetchFn, this.endpoint, {
       method: 'POST',
       keepalive: true,
       credentials: 'omit',
@@ -264,6 +300,96 @@ export interface HeartbeatSnapshot {
   miConnected: boolean;
   miRegion: string | null;
   hasWorkouts: boolean;
+  /** True while initial/background sync is still in progress; defers daily_active until settled. */
+  syncing?: boolean;
+  /** Explicit readiness gate override (defaults to `miConnected && !syncing`). */
+  readyForDaily?: boolean;
+}
+
+export function isDailySnapshotReady(snapshot: HeartbeatSnapshot | null | undefined): boolean {
+  if (!snapshot) return false;
+  if (typeof snapshot.readyForDaily === 'boolean') return snapshot.readyForDaily;
+  return snapshot.miConnected && !snapshot.syncing;
+}
+
+export interface AnalyticsApiSource {
+  getMiStatus(): Promise<MiStatusResponse>;
+  getToday(): Promise<DailyOverview>;
+  getTrends(days?: number): Promise<TrendsResponse>;
+}
+
+/**
+ * Resolves the current app telemetry snapshot safely from status + dashboard/trends.
+ * Holds back `readyForDaily` until Xiaomi setup + initial/active sync have settled so
+ * `daily_active` never locks in empty onboarding values or misses historical workouts.
+ */
+export async function collectAnalyticsSnapshot(
+  api: AnalyticsApiSource,
+  options: {
+    isSyncingLocally?: boolean;
+    cachedTrends?: TrendsResponse | null;
+    allowBusyReturningFallback?: boolean;
+  } = {},
+): Promise<HeartbeatSnapshot> {
+  const status = await api.getMiStatus();
+  if (!status.connected) {
+    return {
+      miConnected: false,
+      miRegion: null,
+      hasWorkouts: false,
+      syncing: false,
+      readyForDaily: false,
+    };
+  }
+
+  const activeSync =
+    Boolean(status.syncing) ||
+    status.syncStatus?.lastSyncStatus === 'syncing' ||
+    Boolean(options.isSyncingLocally);
+  const hasCompletedInitialSync =
+    status.syncStatus?.lastSyncAt !== null || status.syncStatus?.lastSyncStatus === 'error';
+  const lastWorkoutCount = status.syncStatus?.lastCounts?.workouts ?? 0;
+
+  if (!hasCompletedInitialSync || (activeSync && !options.allowBusyReturningFallback)) {
+    return {
+      miConnected: true,
+      miRegion: status.region,
+      hasWorkouts: lastWorkoutCount > 0,
+      syncing: activeSync || !hasCompletedInitialSync,
+      readyForDaily: false,
+    };
+  }
+
+  const today = await api.getToday();
+  if (today.syncing && !options.allowBusyReturningFallback) {
+    return {
+      miConnected: true,
+      miRegion: status.region,
+      hasWorkouts: Boolean(today.hasRecentWorkouts || (today.workouts?.length ?? 0) > 0 || lastWorkoutCount > 0),
+      syncing: true,
+      readyForDaily: false,
+    };
+  }
+
+  let hasWorkouts = Boolean(
+    today.hasRecentWorkouts ||
+      (today.workouts?.length ?? 0) > 0 ||
+      lastWorkoutCount > 0 ||
+      (options.cachedTrends?.workouts?.length ?? 0) > 0,
+  );
+  if (!hasWorkouts && today.hasRecentWorkouts === undefined) {
+    // Fallback for older servers that don't expose DailyOverview.hasRecentWorkouts yet.
+    const trends = await api.getTrends(60).catch(() => null);
+    hasWorkouts = (trends?.workouts?.length ?? 0) > 0;
+  }
+
+  return {
+    miConnected: true,
+    miRegion: status.region,
+    hasWorkouts,
+    syncing: activeSync || Boolean(today.syncing),
+    readyForDaily: true,
+  };
 }
 
 export type HeartbeatEvent = 'install' | 'daily_active' | 'monthly_active';
@@ -291,7 +417,7 @@ async function planHeartbeat(
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetchFn('/api/telemetry/claim', { method: 'POST', headers });
+      const res = await callFetch(fetchFn, '/api/telemetry/claim', { method: 'POST', headers });
       if (res.ok) {
         const body = (await res.json()) as {
           instanceId?: string;
@@ -345,6 +471,9 @@ export async function trackHeartbeat(options: {
   nowMs?: number;
   versionOverride?: string;
   fetchImpl?: typeof fetch;
+  endpointOverride?: string;
+  websiteIdOverride?: string;
+  hostnameOverride?: string;
 }): Promise<HeartbeatEvent[]> {
   if (!canSend(options.force)) return [];
   if (heartbeatInFlight) return heartbeatInFlight;
@@ -367,27 +496,42 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
     const { claims } = plan;
     if (!claims.install && !claims.daily && !claims.monthly) return [];
 
+    let snapshot: HeartbeatSnapshot | null = null;
+    if (claims.daily || claims.monthly) {
+      try {
+        snapshot = await options.getSnapshot();
+      } catch {
+        // Leave daily/monthly unclaimed when local status cannot be read yet.
+        snapshot = null;
+      }
+    }
+
+    const dailyReady = isDailySnapshotReady(snapshot);
+    const shouldSendInstall = claims.install;
+    const shouldSendDaily = claims.daily && dailyReady && snapshot !== null;
+    const shouldSendMonthly = claims.monthly && dailyReady;
+    if (!shouldSendInstall && !shouldSendDaily && !shouldSendMonthly) return [];
+
     const version = options.versionOverride ?? (await getCurrentAppVersion());
-    const sender = new UmamiSender(fetchFn, basePayload(ctx, plan.distinctId));
+    const target: UmamiTargetConfig = {
+      endpoint: options.endpointOverride,
+      websiteId: options.websiteIdOverride,
+      hostname: options.hostnameOverride,
+    };
+    const sender = new UmamiSender(fetchFn, basePayload(ctx, plan.distinctId, target), target);
     const common = { mode: ctx.mode, platform: ctx.platform, version };
 
     // Pageview keeps Umami's Pages / Devices / Countries panels populated.
     if (!(await sender.send())) return [];
 
-    if (claims.install) {
+    if (shouldSendInstall) {
       if (await sender.send('install', common)) {
         sent.push('install');
         if (plan.persistLocally) writeStorage(INSTALL_SENT_KEY, plan.periods.day);
       }
     }
 
-    if (claims.daily) {
-      let snapshot: HeartbeatSnapshot = { miConnected: false, miRegion: null, hasWorkouts: false };
-      try {
-        snapshot = await options.getSnapshot();
-      } catch {
-        // keep defaults if the local API is unavailable
-      }
+    if (shouldSendDaily && snapshot) {
       const ok = await sender.send('daily_active', {
         ...common,
         lang: options.lang,
@@ -403,7 +547,7 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
       }
     }
 
-    if (claims.monthly) {
+    if (shouldSendMonthly) {
       if (await sender.send('monthly_active', common)) {
         sent.push('monthly_active');
         if (plan.persistLocally) writeStorage(LAST_MONTHLY_KEY, plan.periods.month);
@@ -413,7 +557,7 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
     if (!plan.persistLocally && sent.length > 0) {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (options.token) headers.Authorization = `Bearer ${options.token}`;
-      await fetchFn('/api/telemetry/ack', {
+      await callFetch(fetchFn, '/api/telemetry/ack', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -434,15 +578,28 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
 async function sendAdHocEvent(
   name: string,
   data: UmamiData,
-  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string },
+  options: {
+    force?: boolean;
+    fetchImpl?: typeof fetch;
+    versionOverride?: string;
+    endpointOverride?: string;
+    websiteIdOverride?: string;
+    hostnameOverride?: string;
+  },
 ): Promise<boolean> {
   if (!canSend(options.force)) return false;
   try {
     const ctx = resolveAnalyticsContext();
     const version = options.versionOverride ?? (await getCurrentAppVersion());
+    const target: UmamiTargetConfig = {
+      endpoint: options.endpointOverride,
+      websiteId: options.websiteIdOverride,
+      hostname: options.hostnameOverride,
+    };
     const sender = new UmamiSender(
       options.fetchImpl ?? fetch,
-      basePayload(ctx, currentDistinctId(ctx.mode)),
+      basePayload(ctx, currentDistinctId(ctx.mode), target),
+      target,
     );
     return await sender.send(name, { mode: ctx.mode, platform: ctx.platform, version, ...data });
   } catch {

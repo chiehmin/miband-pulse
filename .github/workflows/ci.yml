@@ -24,6 +24,10 @@ jobs:
       - run: npm run version:check
       - run: npm run typecheck
       - run: npm test
+      - name: Verify Umami telemetry contract (and live endpoint when UMAMI_TEST_WEBSITE_ID is configured)
+        env:
+          UMAMI_TEST_WEBSITE_ID: ${{ secrets.UMAMI_TEST_WEBSITE_ID }}
+        run: node scripts/verify-umami.mjs ${{ secrets.UMAMI_TEST_WEBSITE_ID == '' && '--skip-cors' || '' }}
       - run: npm run build
 
   docker:

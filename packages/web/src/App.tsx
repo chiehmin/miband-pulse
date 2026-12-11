@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
 import {
-  HeartbeatSnapshot,
+  collectAnalyticsSnapshot,
   isAnalyticsEnabled,
   trackHeartbeat,
   trackSyncFailure,
@@ -123,35 +123,47 @@ export function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Quietly send cookieless Umami heartbeats (install / daily / monthly, opt-out in Settings)
+  // Quietly send cookieless Umami heartbeats (install / daily / monthly, opt-out in Settings).
+  // `daily_active` waits until Mi account setup and active initial/launch sync settle so
+  // `mi_connected`, `mi_region`, and synced `has_workouts` reflect real user state.
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const themeRef = useRef(theme);
   themeRef.current = theme;
-  const todayOverviewRef = useRef<DailyOverview | null>(null);
+  const trendsRef = useRef<TrendsResponse | null>(null);
+  const isAnySyncingRef = useRef(false);
+  const mobileSyncStateRef = useRef(mobileSyncState);
+  mobileSyncStateRef.current = mobileSyncState;
+  const allowBusyFallbackRef = useRef(false);
 
-  const getAnalyticsSnapshot = useCallback(async (): Promise<HeartbeatSnapshot> => {
-    if (!api) throw new Error('API not ready');
-    const [status, today] = await Promise.all([
-      api.getMiStatus(),
-      todayOverviewRef.current ? Promise.resolve(todayOverviewRef.current) : api.getToday(),
-    ]);
-    return {
-      miConnected: status.connected,
-      miRegion: status.region,
-      hasWorkouts: (today.workouts?.length ?? 0) > 0,
-    };
-  }, [api]);
+  const sendHeartbeat = useCallback(() => {
+    if (!api || !session) return;
+    const phase = mobileSyncStateRef.current.phase;
+    const allowBusyReturningFallback =
+      allowBusyFallbackRef.current && phase !== 'quick' && phase !== 'backfill';
+    void trackHeartbeat({
+      lang: langRef.current,
+      theme: themeRef.current,
+      token: session.token,
+      getSnapshot: () =>
+        collectAnalyticsSnapshot(api, {
+          isSyncingLocally: isAnySyncingRef.current,
+          cachedTrends: trendsRef.current,
+          allowBusyReturningFallback,
+        }),
+    });
+  }, [api, session]);
 
   useEffect(() => {
     if (!api || !session) return;
-    const sendHeartbeat = () => {
-      void trackHeartbeat({
-        lang,
-        theme: themeRef.current,
-        token: session.token,
-        getSnapshot: getAnalyticsSnapshot,
-      });
-    };
-    const timer = window.setTimeout(sendHeartbeat, 2000);
+    allowBusyFallbackRef.current = false;
+    const bootTimer = window.setTimeout(sendHeartbeat, 2000);
+    // Fallback for returning sessions if launch auto-sync stalls offline: still never
+    // fires while unconfigured or during initial quick/backfill setup sync.
+    const graceTimer = window.setTimeout(() => {
+      allowBusyFallbackRef.current = true;
+      sendHeartbeat();
+    }, 12_000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         sendHeartbeat();
@@ -159,10 +171,12 @@ export function App() {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.clearTimeout(timer);
+      allowBusyFallbackRef.current = false;
+      window.clearTimeout(bootTimer);
+      window.clearTimeout(graceTimer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [api, session, lang, getAnalyticsSnapshot]);
+  }, [api, session, sendHeartbeat]);
 
   // Quietly auto-check GitHub Releases on launch & foreground resume (cached 12h)
   useEffect(() => {
@@ -260,7 +274,6 @@ export function App() {
         if (!dateOverride) {
           setTodayDate(data.date);
           setSelectedDate(data.date);
-          todayOverviewRef.current = data;
           if (data.syncStatus?.lastSyncStatus === 'error' && !IS_DEMO_MODE && isAnalyticsEnabled()) {
             const failedStatus = data.syncStatus;
             void api
@@ -288,6 +301,7 @@ export function App() {
       if (!api) return;
       try {
         const data = await api.getTrends(daysCount);
+        trendsRef.current = data;
         setTrends(data);
       } catch (err) {
         if (err instanceof ApiAuthError) {
@@ -343,6 +357,55 @@ export function App() {
       }
     });
   }, [api, loadDashboard, loadTrends, selectedDate, todayDate, trendDays]);
+
+  const isAnySyncing = syncing || mobileSyncState.syncing;
+  const effectiveSyncing = isAnySyncing || Boolean(dayData?.syncing);
+  isAnySyncingRef.current = isAnySyncing;
+
+  const prevHeartbeatSignalRef = useRef({
+    connected: false,
+    syncing: false,
+    lastSyncAt: null as number | null,
+  });
+
+  useEffect(() => {
+    if (!api || !session) {
+      prevHeartbeatSignalRef.current = { connected: false, syncing: false, lastSyncAt: null };
+      return;
+    }
+    if (!dayData) return;
+    const connected = Boolean(dayData.miConnected);
+    const lastSyncAt = dayData.syncStatus?.lastSyncAt ?? null;
+    const prev = prevHeartbeatSignalRef.current;
+    prevHeartbeatSignalRef.current = { connected, syncing: effectiveSyncing, lastSyncAt };
+
+    const becameConnectedAndIdle = !prev.connected && connected && !effectiveSyncing;
+    const finishedSyncing = prev.syncing && !effectiveSyncing && connected;
+    const completedFirstSync = prev.lastSyncAt === null && lastSyncAt !== null && connected;
+    if (becameConnectedAndIdle || finishedSyncing || completedFirstSync) {
+      sendHeartbeat();
+    }
+  }, [api, session, dayData, effectiveSyncing, sendHeartbeat]);
+
+  const shouldPollServerSync =
+    !isStandaloneMobile() &&
+    Boolean(api) &&
+    Boolean(session) &&
+    Boolean(
+      dayData?.syncing ||
+        (dayData?.miConnected &&
+          dayData?.syncStatus?.lastSyncAt === null &&
+          dayData?.syncStatus?.lastSyncStatus !== 'error'),
+    );
+
+  useEffect(() => {
+    if (!shouldPollServerSync) return;
+    const timer = window.setInterval(() => {
+      void loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined);
+      void loadTrends(trendDays);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [shouldPollServerSync, loadDashboard, loadTrends, selectedDate, todayDate, trendDays]);
 
   // Handle native hardware back button (Android): return to Today tab before exiting
   useEffect(() => {
@@ -435,6 +498,7 @@ export function App() {
     setCurrentUser(null);
     setFamilyUsers([]);
     setDayData(null);
+    trendsRef.current = null;
     setTrends(null);
     setTab('today');
   }
@@ -451,6 +515,7 @@ export function App() {
       };
       saveSession(nextSession);
       setDayData(null);
+      trendsRef.current = null;
       setTrends(null);
       setSelectedDate('');
       setTodayDate('');
@@ -507,7 +572,6 @@ export function App() {
 
   const showUserBadge =
     currentUser !== null && (multiUser || currentUser.id !== 'default');
-  const isAnySyncing = syncing || mobileSyncState.syncing;
   const showSyncBanner =
     (mobileSyncState.syncing &&
       (mobileSyncState.phase === 'quick' ||
@@ -791,6 +855,7 @@ export function App() {
                     void loadDashboard();
                     void loadTrends(trendDays);
                     void refreshFamilyMeta();
+                    window.setTimeout(sendHeartbeat, 400);
                     setTab('today');
                     window.scrollTo({ top: 0 });
                   }}

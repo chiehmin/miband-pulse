@@ -110,6 +110,8 @@ export interface SyncStatusInfo {
     sleep: number;
     spo2: number;
     steps: number;
+    calories?: number;
+    workouts?: number;
   } | null;
 }
 
@@ -177,6 +179,7 @@ export interface DailyOverview {
   trainingLoad?: TrainingLoadSummary;
   cardioFitness?: CardioFitnessResult;
   workouts?: WorkoutSummary[];
+  hasRecentWorkouts?: boolean;
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;

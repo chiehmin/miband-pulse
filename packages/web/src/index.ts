@@ -1,5 +1,15 @@
 export { App } from './App';
 export {
+  collectAnalyticsSnapshot,
+  isDailySnapshotReady,
+  trackHeartbeat,
+  UMAMI_ENDPOINT,
+  UMAMI_HOSTNAME,
+  UMAMI_WEBSITE_ID,
+  type AnalyticsApiSource,
+  type HeartbeatSnapshot,
+} from './lib/analytics';
+export {
   getLocalApiAdapter,
   isStandaloneMobile,
   registerLocalApiAdapter,

@@ -17,6 +17,7 @@ export class MobileSyncManager {
   private inFlight: Promise<SyncResult> | null = null;
   private activePhase: MobileSyncPhase | null = null;
   private activeDays: number | null = null;
+  private betweenInitialPhases = false;
   private generation = 0;
   private readonly listeners = new Set<() => void>();
   private lifecycleAttached = false;
@@ -30,6 +31,11 @@ export class MobileSyncManager {
 
   isSyncing(): boolean {
     return this.inFlight !== null;
+  }
+
+  /** True across the full quick -> 60d backfill initial sync, including the microtask handoff. */
+  isInitialSyncing(): boolean {
+    return this.inFlight !== null || this.betweenInitialPhases;
   }
 
   getSyncState(): MobileSyncState {
@@ -89,22 +95,41 @@ export class MobileSyncManager {
    */
   async syncInitial(): Promise<void> {
     const expectedGen = this.generation;
+    this.betweenInitialPhases = true;
     try {
-      await this.syncNow(3, 'quick');
-    } catch (err) {
-      console.error('[MiBand Pulse Mobile] Quick initial sync failed:', (err as Error).message);
-      return;
-    }
+      try {
+        await this.syncNow(3, 'quick');
+      } catch (err) {
+        this.betweenInitialPhases = false;
+        this.notify();
+        console.error('[MiBand Pulse Mobile] Quick initial sync failed:', (err as Error).message);
+        return;
+      }
 
-    // Abort backfill if user disconnected, switched region, or cleared cache mid-sync
-    if (this.generation !== expectedGen) return;
-    const stillConnected = await this.credentials.loadCredentials();
-    if (!stillConnected || this.generation !== expectedGen) return;
+      // Abort backfill if user disconnected, switched region, or cleared cache mid-sync
+      if (this.generation !== expectedGen) {
+        this.betweenInitialPhases = false;
+        this.notify();
+        return;
+      }
+      const stillConnected = await this.credentials.loadCredentials();
+      if (!stillConnected || this.generation !== expectedGen) {
+        this.betweenInitialPhases = false;
+        this.notify();
+        return;
+      }
 
-    try {
-      await this.syncNow(60, 'backfill');
-    } catch (err) {
-      console.error('[MiBand Pulse Mobile] 60-day background backfill failed:', (err as Error).message);
+      try {
+        const backfillPromise = this.syncNow(60, 'backfill');
+        // Backfill has registered `this.inFlight`, so the inter-phase gap is over.
+        this.betweenInitialPhases = false;
+        await backfillPromise;
+      } catch (err) {
+        this.betweenInitialPhases = false;
+        console.error('[MiBand Pulse Mobile] 60-day background backfill failed:', (err as Error).message);
+      }
+    } finally {
+      this.betweenInitialPhases = false;
     }
   }
 

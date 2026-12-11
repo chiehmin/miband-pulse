@@ -437,5 +437,62 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     const syncTrends = buildTrends(syncReader, 14, date, 'default', 'Asia/Taipei');
     const asyncTrends = await buildTrendsAsync(asyncReader, 14, date, 'default', 'Asia/Taipei');
     expect(asyncTrends).toEqual(syncTrends);
+    expect(syncOverview.hasRecentWorkouts).toBe(false);
+    expect(asyncOverview.hasRecentWorkouts).toBe(false);
+  });
+
+  it('sets hasRecentWorkouts=true when historical workouts exist in the 60d window even if today has none', async () => {
+    const today = '2026-12-10';
+    const earlierWorkoutDate = '2026-12-06';
+    const workout = {
+      startTime: 1764980000,
+      endTime: 1764982400,
+      date: earlierWorkoutDate,
+      sportKey: 'running',
+      category: 'outdoor_running',
+      sportType: 1,
+      durationSec: 2400,
+      distanceM: 5200,
+      calories: 380,
+      avgHr: 152,
+      maxHr: 174,
+      minHr: 112,
+      avgPaceSecPerKm: 461,
+      maxSpeedKmh: 12.1,
+      steps: 5600,
+      avgCadence: 172,
+      zonesSec: { warmup: 180, fatBurn: 420, aerobic: 1320, anaerobic: 480, extreme: 0 },
+    };
+
+    const syncReader: PulseDataReader = {
+      getUserProfile: () => ({ ...DEFAULT_USER_PROFILE, heightCm: 175, weightKg: 70 }),
+      getSleepSessionsByDateRange: () => [],
+      getRestingHrRange: () => new Map(),
+      getHeartRateByDateRange: () => new Map(),
+      getSpO2ByDateRange: () => new Map(),
+      getSpO2SamplesByTimestampRange: () => [],
+      getStepsByDateRange: () => new Map(),
+      getCaloriesByDateRange: () => new Map(),
+      getWorkoutsByDateRange: () => [workout],
+    };
+
+    const asyncReader: AsyncPulseDataReader = {
+      getUserProfile: async () => syncReader.getUserProfile(),
+      getSleepSessionsByDateRange: async () => [],
+      getRestingHrRange: async () => new Map(),
+      getHeartRateByDateRange: async () => new Map(),
+      getSpO2ByDateRange: async () => new Map(),
+      getSpO2SamplesByTimestampRange: async () => [],
+      getStepsByDateRange: async () => new Map(),
+      getCaloriesByDateRange: async () => new Map(),
+      getWorkoutsByDateRange: async () => [workout],
+    };
+
+    const syncOverview = buildDailyOverview(syncReader, today, 'Asia/Taipei');
+    const asyncOverview = await buildDailyOverviewAsync(asyncReader, today, 'Asia/Taipei');
+
+    expect(syncOverview.workouts).toEqual([]);
+    expect(syncOverview.hasRecentWorkouts).toBe(true);
+    expect(asyncOverview).toEqual(syncOverview);
   });
 });

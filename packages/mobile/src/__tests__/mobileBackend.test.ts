@@ -13,6 +13,12 @@ import {
   TrendsResponse,
   utf8ToBytes,
 } from '@miband-pulse/core';
+import {
+  collectAnalyticsSnapshot,
+  registerLocalApiAdapter,
+  trackHeartbeat,
+  UMAMI_ENDPOINT,
+} from '@miband-pulse/web';
 import { createMobileBackendAdapter } from '../native/mobileBackend.js';
 import { InMemoryCredentialStore } from '../native/secureCredentials.js';
 import { InMemoryHealthStore } from '../native/sqliteStore.js';
@@ -338,5 +344,172 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
       { syncing: false, phase: null, days: null },
     ]);
     expect(adapter.getSyncState?.()).toEqual({ syncing: false, phase: null, days: null });
+  });
+
+  it('defers daily_active across login & 60d backfill, then sends mi_connected=true, region, and has_workouts=true for past workouts', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const fiveDaysAgoSec = nowSec - 5 * 86_400;
+    const tz = 'Asia/Taipei';
+    const store = new InMemoryHealthStore();
+    const credentials = new InMemoryCredentialStore();
+
+    // Base mock transport whose ONLY workout happened 5 days ago (not today, outside quick 3d window!)
+    const baseTransport = createMockMiTransport(nowSec);
+    let releaseBackfill!: () => void;
+    const backfillStarted = new Promise<void>((res) => {
+      // resolved when backfill calls get_sport_records_by_time with a >7d start range
+      releaseBackfill = res;
+    });
+    let allowBackfillResolve!: () => void;
+    const backfillGate = new Promise<void>((res) => {
+      allowBackfillResolve = res;
+    });
+
+    const transport: MiHttpTransport = {
+      async request(req) {
+        if (req.url.includes('get_sport_records_by_time')) {
+          const params = new URLSearchParams(req.body ?? '');
+          const ssecurity = bytesToBase64(utf8ToBytes('mobile-test-ssecurity-key-01'));
+          const signedNonce = computeSignedNonce(ssecurity, params.get('_nonce')!);
+          const payload = JSON.parse(
+            bytesToUtf8(rc4Transform(signedNonce, base64ToBytes(params.get('data')!))),
+          ) as { start_time?: number; end_time?: number };
+          const spanDays = ((payload.end_time ?? 0) - (payload.start_time ?? 0)) / 86_400;
+          if (spanDays > 10) {
+            releaseBackfill();
+            await backfillGate;
+            const respPlain = JSON.stringify({
+              code: 0,
+              result: {
+                sport_records: [
+                  {
+                    key: 'outdoor_running',
+                    category: 'outdoor_running',
+                    time: fiveDaysAgoSec,
+                    value: JSON.stringify({
+                      start_time: fiveDaysAgoSec,
+                      end_time: fiveDaysAgoSec + 1800,
+                      duration: 1800,
+                      distance: 4500,
+                      calories: 320,
+                      avg_hrm: 148,
+                      max_hrm: 168,
+                    }),
+                  },
+                ],
+                has_more: false,
+              },
+            });
+            return {
+              status: 200,
+              ok: true,
+              headers: {},
+              setCookies: [],
+              text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+            };
+          }
+          // Quick 3-day sync sees 0 workouts today/past 3d
+          const respPlain = JSON.stringify({ code: 0, result: { sport_records: [], has_more: false } });
+          return {
+            status: 200,
+            ok: true,
+            headers: {},
+            setCookies: [],
+            text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+          };
+        }
+        return baseTransport.request(req);
+      },
+    };
+
+    const { adapter, syncManager } = createMobileBackendAdapter({
+      store,
+      credentials,
+      transport,
+      getTimeZone: () => tz,
+      platform: 'android',
+    });
+
+    const storageMap = new Map<string, string>();
+    const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => storageMap.set(k, v),
+        removeItem: (k: string) => storageMap.delete(k),
+      },
+    });
+    registerLocalApiAdapter(adapter);
+
+    try {
+      const api = {
+        getMiStatus: () => adapter.request('/api/mi/status') as Promise<never>,
+        getToday: () => adapter.request('/api/dashboard/today') as Promise<never>,
+        getTrends: (d = 60) => adapter.request(`/api/dashboard/trends?days=${d}`) as Promise<never>,
+      };
+
+      const umamiPayloads: Array<Record<string, unknown>> = [];
+      const fetchImpl: typeof fetch = async (input, init) => {
+        if (String(input) === UMAMI_ENDPOINT) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { payload: Record<string, unknown> };
+          umamiPayloads.push(body.payload);
+        }
+        return new Response(JSON.stringify({ cache: 'mob_cache_1' }), { status: 200 });
+      };
+
+      const fireHeartbeat = () =>
+        trackHeartbeat({
+          lang: 'zh-TW',
+          theme: 'dark',
+          force: true,
+          versionOverride: '0.1.7',
+          fetchImpl,
+          getSnapshot: () => collectAnalyticsSnapshot(api),
+        });
+
+      // Step 1: Launch before Xiaomi login -> only `install` sends; `daily_active` waits!
+      expect(await fireHeartbeat()).toEqual(['install']);
+      expect(umamiPayloads.map((p) => p.name ?? 'pageview')).toEqual(['pageview', 'install']);
+
+      // Step 2: Sign in; `syncInitial()` runs quick (0 workouts) then blocks in 60d backfill
+      await adapter.request('/api/mi/login/password', {
+        method: 'POST',
+        body: JSON.stringify({ email: 'runner@example.com', password: 'secret' }),
+      });
+      await backfillStarted;
+      expect((await api.getMiStatus() as { syncing: boolean }).syncing).toBe(true);
+      expect(await fireHeartbeat()).toEqual([]);
+
+      // Step 3: Release 60d backfill -> Wait for initial sync completion
+      allowBackfillResolve();
+      while (syncManager.isInitialSyncing()) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+
+      // Today has 0 workouts, yet 5-day-old workout synced via 60d backfill makes hasWorkouts=true!
+      const todayAfter = (await api.getToday()) as DailyOverview & { hasRecentWorkouts?: boolean };
+      expect(todayAfter.workouts).toEqual([]);
+      expect(todayAfter.hasRecentWorkouts).toBe(true);
+
+      umamiPayloads.length = 0;
+      expect(await fireHeartbeat()).toEqual(['daily_active', 'monthly_active']);
+      const daily = umamiPayloads.find((p) => p.name === 'daily_active');
+      expect(daily?.data).toMatchObject({
+        mode: 'mobile',
+        platform: 'android',
+        mi_connected: true,
+        mi_region: 'sg',
+        has_workouts: true,
+        lang: 'zh-TW',
+      });
+    } finally {
+      registerLocalApiAdapter(null);
+      if (prevStorage === undefined) {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+      }
+    }
   });
 });

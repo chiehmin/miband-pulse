@@ -1,6 +1,10 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  AnalyticsApiSource,
   classifyErrorMessage,
+  collectAnalyticsSnapshot,
   HeartbeatSnapshot,
   installAgeBucket,
   isAnalyticsEnabled,
@@ -9,9 +13,11 @@ import {
   trackMiLoginResult,
   trackSyncFailure,
   UMAMI_ENDPOINT,
+  UMAMI_HOSTNAME,
   UMAMI_WEBSITE_ID,
 } from '../lib/analytics';
 import { registerLocalApiAdapter } from '../lib/localAdapter';
+import type { DailyOverview, MiStatusResponse, TrendsResponse } from '../lib/types';
 
 class MemoryStorage {
   private map = new Map<string, string>();
@@ -280,5 +286,347 @@ describe('Umami cookieless anonymous app analytics', () => {
 
     setAnalyticsEnabled(true);
     expect(isAnalyticsEnabled()).toBe(true);
+  });
+
+  it('defers daily_active and monthly_active during onboarding and active sync without burning the daily claim', async () => {
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+
+    let currentSnapshot: HeartbeatSnapshot = {
+      miConnected: false,
+      miRegion: null,
+      hasWorkouts: false,
+      syncing: false,
+    };
+    const run = () =>
+      trackHeartbeat({
+        lang: 'zh-TW',
+        theme: 'dark',
+        force: true,
+        nowMs: NOW,
+        versionOverride: '0.1.7',
+        fetchImpl,
+        getSnapshot: async () => currentSnapshot,
+      });
+
+    // 1. Fresh boot before Mi login: sends install only; daily/monthly remain deferred.
+    expect(await run()).toEqual(['install']);
+    expect(umamiEvents(calls).map((e) => e.name ?? 'pageview')).toEqual(['pageview', 'install']);
+    expect(localStorage.getItem('miband_pulse_analytics_daily_v1')).toBeNull();
+    expect(localStorage.getItem('miband_pulse_analytics_monthly_v1')).toBeNull();
+
+    // 2. Repeated checks while still unconfigured emit zero HTTP traffic (no wasted pageviews).
+    calls.length = 0;
+    expect(await run()).toEqual([]);
+    expect(calls).toHaveLength(0);
+
+    // 3. Connected but initial backfill sync still running: waits without consuming daily quota.
+    currentSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: false, syncing: true };
+    expect(await run()).toEqual([]);
+    expect(calls).toHaveLength(0);
+    expect(localStorage.getItem('miband_pulse_analytics_daily_v1')).toBeNull();
+
+    // 4. Sync finished and historical workouts are in SQLite: daily_active + monthly_active fire!
+    currentSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: true, syncing: false };
+    expect(await run()).toEqual(['daily_active', 'monthly_active']);
+    const events = umamiEvents(calls);
+    expect(events.map((e) => e.name ?? 'pageview')).toEqual([
+      'pageview',
+      'daily_active',
+      'monthly_active',
+    ]);
+    expect(events[1]).toMatchObject({
+      name: 'daily_active',
+      data: {
+        mi_connected: true,
+        mi_region: 'sg',
+        has_workouts: true,
+        lang: 'zh-TW',
+        version: '0.1.7',
+      },
+    });
+
+    // 5. Same day after completion is deduped.
+    calls.length = 0;
+    expect(await run()).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('keeps server daily/monthly telemetry claims pending until setup & sync settle', async () => {
+    registerLocalApiAdapter(null);
+    let serverClaims = { install: true, daily: true, monthly: true };
+    const ackedBodies: Array<{ install: boolean; daily: boolean; monthly: boolean }> = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      if (url === '/api/telemetry/claim') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            instanceId: 'srv-uuid-99',
+            instanceCreatedAt: Math.floor(NOW / 1000),
+            claims: { ...serverClaims },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/telemetry/ack') {
+        const ack = body as { install: boolean; daily: boolean; monthly: boolean };
+        ackedBodies.push(ack);
+        if (ack.install) serverClaims.install = false;
+        if (ack.daily) serverClaims.daily = false;
+        if (ack.monthly) serverClaims.monthly = false;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ cache: 'srv-cache-1' }), { status: 200 });
+    };
+
+    let currentSnapshot: HeartbeatSnapshot = { miConnected: false, miRegion: null, hasWorkouts: false };
+    const run = () =>
+      trackHeartbeat({
+        lang: 'zh-TW',
+        theme: 'dark',
+        force: true,
+        token: 'tok',
+        nowMs: NOW,
+        versionOverride: '0.1.7',
+        fetchImpl,
+        getSnapshot: async () => currentSnapshot,
+      });
+
+    // Boot unconfigured -> acks install only, leaves daily & monthly pending on server
+    expect(await run()).toEqual(['install']);
+    expect(ackedBodies[0]).toEqual({ install: true, daily: false, monthly: false });
+    expect(serverClaims).toEqual({ install: false, daily: true, monthly: true });
+
+    // Setup finished -> acks daily + monthly
+    currentSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: true, syncing: false };
+    expect(await run()).toEqual(['daily_active', 'monthly_active']);
+    expect(ackedBodies[1]).toEqual({ install: false, daily: true, monthly: true });
+    expect(serverClaims).toEqual({ install: false, daily: false, monthly: false });
+  });
+
+  it('does not fabricate mi_connected=false when getSnapshot rejects transiently', async () => {
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+
+    let fail = true;
+    const sent = await trackHeartbeat({
+      lang: 'en',
+      theme: 'light',
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.1.7',
+      fetchImpl,
+      getSnapshot: async () => {
+        if (fail) throw new Error('temporary db busy');
+        return { miConnected: true, miRegion: 'de', hasWorkouts: true };
+      },
+    });
+    // Still installs, but daily/monthly remain unclaimed because snapshot failed.
+    expect(sent).toEqual(['install']);
+    expect(localStorage.getItem('miband_pulse_analytics_daily_v1')).toBeNull();
+
+    fail = false;
+    const retry = await trackHeartbeat({
+      lang: 'en',
+      theme: 'light',
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.1.7',
+      fetchImpl,
+      getSnapshot: async () => ({ miConnected: true, miRegion: 'de', hasWorkouts: true }),
+    });
+    expect(retry).toEqual(['daily_active', 'monthly_active']);
+  });
+
+  it('collectAnalyticsSnapshot handles unconfigured, initial backfill, historical workouts, and trends fallback', async () => {
+    const makeStatus = (overrides: Partial<MiStatusResponse> = {}): MiStatusResponse => ({
+      connected: true,
+      userId: '22739',
+      region: 'sg',
+      healthHost: 'sg.hlth.io.mi.com',
+      syncing: false,
+      syncStatus: {
+        lastSyncAt: Math.floor(NOW / 1000),
+        lastSyncStatus: 'ok',
+        lastSyncError: null,
+        lastCounts: { heartRate: 100, restingHr: 1, sleep: 1, spo2: 10, steps: 1, workouts: 0 },
+      },
+      ...overrides,
+    });
+    const makeToday = (overrides: Partial<DailyOverview> = {}): DailyOverview =>
+      ({
+        date: '2026-12-10',
+        workouts: [],
+        hasRecentWorkouts: false,
+        ...overrides,
+      }) as DailyOverview;
+
+    // 1. Unconfigured -> skips getToday, not ready
+    let todayCalled = 0;
+    const unconfiguredApi: AnalyticsApiSource = {
+      getMiStatus: async () => makeStatus({ connected: false, region: null }),
+      getToday: async () => {
+        todayCalled += 1;
+        return makeToday();
+      },
+      getTrends: async () => ({ workouts: [] }) as unknown as TrendsResponse,
+    };
+    expect(await collectAnalyticsSnapshot(unconfiguredApi)).toEqual({
+      miConnected: false,
+      miRegion: null,
+      hasWorkouts: false,
+      syncing: false,
+      readyForDaily: false,
+    });
+    expect(todayCalled).toBe(0);
+
+    // 2. Just connected, first sync still pending (lastSyncAt === null) -> not ready even with busy fallback
+    const pendingInitialApi: AnalyticsApiSource = {
+      getMiStatus: async () =>
+        makeStatus({
+          syncing: true,
+          syncStatus: { lastSyncAt: null, lastSyncStatus: 'syncing', lastSyncError: null, lastCounts: null },
+        }),
+      getToday: async () => makeToday(),
+      getTrends: async () => ({ workouts: [] }) as unknown as TrendsResponse,
+    };
+    expect(
+      await collectAnalyticsSnapshot(pendingInitialApi, { allowBusyReturningFallback: true }),
+    ).toMatchObject({
+      miConnected: true,
+      miRegion: 'sg',
+      syncing: true,
+      readyForDaily: false,
+    });
+
+    // 3. Returning session idle, worked out 4 days ago (today.workouts is empty, hasRecentWorkouts=true)
+    const historicalWorkoutApi: AnalyticsApiSource = {
+      getMiStatus: async () => makeStatus(),
+      getToday: async () => makeToday({ workouts: [], hasRecentWorkouts: true }),
+      getTrends: async () => ({ workouts: [] }) as unknown as TrendsResponse,
+    };
+    expect(await collectAnalyticsSnapshot(historicalWorkoutApi)).toEqual({
+      miConnected: true,
+      miRegion: 'sg',
+      hasWorkouts: true,
+      syncing: false,
+      readyForDaily: true,
+    });
+
+    // 4. Older server missing hasRecentWorkouts falls back cleanly to getTrends(60).workouts
+    const legacyServerApi: AnalyticsApiSource = {
+      getMiStatus: async () => makeStatus(),
+      getToday: async () => ({ date: '2026-12-10', workouts: [] }) as unknown as DailyOverview,
+      getTrends: async (days) => {
+        expect(days).toBe(60);
+        return { workouts: [{ sportKey: 'running' }] } as unknown as TrendsResponse;
+      },
+    };
+    expect(await collectAnalyticsSnapshot(legacyServerApi)).toMatchObject({
+      miConnected: true,
+      miRegion: 'sg',
+      hasWorkouts: true,
+      readyForDaily: true,
+    });
+
+    // 5. Returning user offline (lastSyncAt present, auto-sync hanging) uses fallback once grace elapses
+    const offlineReturningApi: AnalyticsApiSource = {
+      getMiStatus: async () => makeStatus({ syncing: true }),
+      getToday: async () => makeToday({ hasRecentWorkouts: true }),
+      getTrends: async () => ({ workouts: [] }) as unknown as TrendsResponse,
+    };
+    expect(await collectAnalyticsSnapshot(offlineReturningApi)).toMatchObject({
+      readyForDaily: false,
+      syncing: true,
+    });
+    expect(
+      await collectAnalyticsSnapshot(offlineReturningApi, { allowBusyReturningFallback: true }),
+    ).toMatchObject({
+      miConnected: true,
+      miRegion: 'sg',
+      hasWorkouts: true,
+      readyForDaily: true,
+    });
+  });
+
+  it('speaks valid Umami v2 HTTP protocol over real fetch() and chains x-umami-cache across events', async () => {
+    const received: Array<{
+      headers: http.IncomingHttpHeaders;
+      body: { type?: string; payload?: Record<string, unknown> };
+    }> = [];
+
+    const server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        const body = JSON.parse(raw) as { type?: string; payload?: Record<string, unknown> };
+        const idx = received.length;
+        received.push({ headers: req.headers, body });
+
+        // Validate real Umami Gateway contract: website & hostname headers must match payload
+        if (
+          req.url !== '/api/send' ||
+          req.method !== 'POST' ||
+          body.type !== 'event' ||
+          req.headers['x-umami-website-id'] !== UMAMI_WEBSITE_ID ||
+          req.headers['x-umami-hostname'] !== UMAMI_HOSTNAME ||
+          body.payload?.website !== UMAMI_WEBSITE_ID ||
+          body.payload?.hostname !== UMAMI_HOSTNAME
+        ) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid umami payload' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            cache: idx === 0 ? 'umami_cache_token_1' : 'umami_cache_token_2',
+            sessionId: 'sess-1',
+            visitId: 'visit-1',
+          }),
+        );
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = server.address() as AddressInfo;
+
+    try {
+      const sent = await trackHeartbeat({
+        lang: 'zh-TW',
+        theme: 'dark',
+        force: true,
+        nowMs: NOW,
+        versionOverride: '0.1.7',
+        endpointOverride: `http://127.0.0.1:${port}/api/send`,
+        getSnapshot: async () => ({
+          miConnected: true,
+          miRegion: 'sg',
+          hasWorkouts: true,
+          syncing: false,
+        }),
+      });
+
+      expect(sent).toEqual(['install', 'daily_active', 'monthly_active']);
+      expect(received).toHaveLength(4);
+      // 1st hit = pageview (no cache token yet) -> subsequent events must send x-umami-cache
+      expect(received[0].body.payload?.name).toBeUndefined();
+      expect(received[0].headers['x-umami-cache']).toBeUndefined();
+      expect(received[1].body.payload?.name).toBe('install');
+      expect(received[1].headers['x-umami-cache']).toBe('umami_cache_token_1');
+      expect(received[2].body.payload?.name).toBe('daily_active');
+      expect(received[2].headers['x-umami-cache']).toBe('umami_cache_token_2');
+      expect(received[2].body.payload?.data).toMatchObject({
+        mi_connected: true,
+        mi_region: 'sg',
+        has_workouts: true,
+      });
+      expect(received[3].body.payload?.name).toBe('monthly_active');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
