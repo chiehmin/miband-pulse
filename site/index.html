@@ -37,10 +37,16 @@
     ></script>
     <script>
       (function () {
-        var t = localStorage.getItem('mp-site-theme');
+        var t = null;
+        var l = null;
+        try {
+          t = localStorage.getItem('mp-site-theme');
+          l = localStorage.getItem('mp-site-lang');
+        } catch (_) {}
         if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.dataset.theme = t;
-        var l = localStorage.getItem('mp-site-lang');
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute('content', t === 'light' ? '#f6f6f7' : '#09090b');
         if (!l) l = /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
         document.documentElement.dataset.lang = l;
         document.documentElement.lang = l === 'zh' ? 'zh-Hant' : 'en';
@@ -275,9 +281,15 @@
         height: 18px;
       }
       .btn-primary {
-        background: linear-gradient(135deg, #10b981, #06b6d4);
-        color: #fff;
-        box-shadow: 0 12px 30px -10px rgba(16, 185, 129, 0.6);
+        background: linear-gradient(135deg, #34d399, #22d3ee);
+        color: #052e2b;
+        box-shadow: 0 12px 30px -10px rgba(16, 185, 129, 0.55);
+      }
+      [data-theme='light'] .icon-sun {
+        display: none;
+      }
+      [data-theme='dark'] .icon-moon {
+        display: none;
       }
       .btn-ghost {
         border: 1px solid var(--border);
@@ -653,10 +665,16 @@
       }
       @media (max-width: 760px) {
         .gallery {
-          grid-template-columns: 1fr 1fr;
+          display: flex;
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          gap: 14px;
+          padding-bottom: 8px;
+          -webkit-overflow-scrolling: touch;
         }
-        .gallery figure:last-child {
-          display: none;
+        .gallery figure {
+          flex: 0 0 74%;
+          scroll-snap-align: center;
         }
       }
       .gallery figure {
@@ -691,7 +709,6 @@
       section[id],
       #android-download,
       #altstore-source,
-      #sidestore-source,
       #docker-deploy {
         scroll-margin-top: 100px;
       }
@@ -1109,9 +1126,12 @@
         </div>
         <div class="nav-actions">
           <button class="icon-btn" id="themeBtn" aria-label="Toggle theme">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
           </button>
           <button class="icon-btn" id="langBtn" aria-label="Switch language">
@@ -1368,7 +1388,7 @@
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--cyan)">TRIMP</span><span lang="zh">運動負荷</span><span lang="en">Strain</span></h3>
             <p><span lang="zh">心率儲備百分比的指數加權累積，反映負荷隨心率呈指數上升。</span><span lang="en">Exponentially weighted heart-rate-reserve impulse — load climbs exponentially with HR.</span></p>
-            <div class="formula">ΔTRIMP = Δt · %HRR · 0.64 · e<sup>k·%HRR</sup></div>
+            <div class="formula">ΔTRIMP = Δt · %HRR · a · e<sup>k·%HRR</sup></div>
             <div class="cite">Banister (1991) · Tanaka et al. (2001) HR<sub>max</sub></div>
           </div>
           <div class="card reveal">
@@ -1391,7 +1411,7 @@
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--emerald)">7 : 28</span><span lang="zh">負荷平衡</span><span lang="en">Load balance</span></h3>
-            <p><span lang="zh">近 7 天平均負荷與近 28 天基準相比，落在 0.8–1.35 倍是穩定進步的區間。</span><span lang="en">7-day average load versus the 28-day baseline; 0.8–1.35× is the productive zone.</span></p>
+            <p><span lang="zh">近 7 天平均負荷與近 28 天基準相比，0.8–1.0 倍為維持期、1.0–1.35 倍是穩定進步的黃金區間。</span><span lang="en">7-day average load versus the 28-day baseline: 0.8–1.0× maintains fitness, 1.0–1.35× is the productive zone.</span></p>
             <div class="formula">ratio = acute<sub>7d</sub> / chronic<sub>28d</sub></div>
             <div class="cite">Acute:Chronic workload ratio — Gabbett (2016)</div>
           </div>
@@ -1436,8 +1456,8 @@
                 <span class="ver-pill" data-latest-apk-version>__LATEST_APK_VERSION__</span>
               </div>
               <p class="platform-desc">
-                <span lang="zh">點按鈕<strong>直接下載最新官方簽章 APK</strong>，免找 GitHub 檔案、點開就能安裝。近 60 天數據保存在本機 SQLite，未來新版可直接覆蓋升級不掉資料。</span>
-                <span lang="en">Tap below to <strong>download the latest signed APK directly</strong> — no GitHub browsing needed. Keeps 60 days on-device in SQLite and upgrades cleanly in place.</span>
+                <span lang="zh">點按鈕<strong>直接下載最新官方簽章 APK</strong>，免找 GitHub 檔案、點開就能安裝。本機 SQLite 保留 120+ 天健康歷史，未來新版可直接覆蓋升級不掉資料。</span>
+                <span lang="en">Tap below to <strong>download the latest signed APK directly</strong> — no GitHub browsing needed. Keeps 120+ days on-device in SQLite and upgrades cleanly in place.</span>
               </p>
               <ul class="mini-steps">
                 <li>
@@ -1472,7 +1492,7 @@
                 </a>
               </div>
               <div class="platform-foot">
-                <span>Android 8.0+</span>
+                <span>Android 7.0+</span>
                 <span>·</span>
                 <a href="https://github.com/chiehmin/miband-pulse/releases" target="_blank" rel="noopener">
                   <span lang="zh">查看歷史版本</span><span lang="en">All releases</span>
@@ -1483,7 +1503,6 @@
 
           <!-- iOS Card -->
           <div class="platform-card ios reveal" id="altstore-source">
-            <span id="sidestore-source" class="anchor-guard" aria-hidden="true"></span>
             <div>
               <div class="platform-head">
                 <h4 class="platform-title">
@@ -1679,23 +1698,33 @@
         document.getElementById('themeBtn').addEventListener('click', function () {
           var next = root.dataset.theme === 'light' ? 'dark' : 'light';
           root.dataset.theme = next;
-          localStorage.setItem('mp-site-theme', next);
+          var tc = document.querySelector('meta[name="theme-color"]');
+          if (tc) tc.setAttribute('content', next === 'light' ? '#f6f6f7' : '#09090b');
+          try {
+            localStorage.setItem('mp-site-theme', next);
+          } catch (_) {}
         });
         document.getElementById('langBtn').addEventListener('click', function () {
           var next = root.dataset.lang === 'zh' ? 'en' : 'zh';
           root.dataset.lang = next;
           root.lang = next === 'zh' ? 'zh-Hant' : 'en';
-          localStorage.setItem('mp-site-lang', next);
+          try {
+            localStorage.setItem('mp-site-lang', next);
+          } catch (_) {}
         });
         document.querySelectorAll('.copy').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            var text = document.getElementById(btn.dataset.copy).innerText;
-            navigator.clipboard.writeText(text).then(function () {
-              btn.textContent = 'Copied';
-              setTimeout(function () {
-                btn.textContent = 'Copy';
-              }, 1500);
-            });
+            var target = document.getElementById(btn.dataset.copy);
+            if (!target || !navigator.clipboard || !navigator.clipboard.writeText) return;
+            navigator.clipboard
+              .writeText(target.innerText)
+              .then(function () {
+                btn.textContent = 'Copied';
+                setTimeout(function () {
+                  btn.textContent = 'Copy';
+                }, 1500);
+              })
+              .catch(function () {});
           });
         });
         var io = new IntersectionObserver(
@@ -1758,12 +1787,18 @@
           })
           .catch(function () {});
 
-        // The demo used to live at this path; drop its old service worker so this page is never served stale.
+        // The demo used to live at /miband-pulse/; unregister ONLY old SWs scoped under /miband-pulse/
+        // (leaving /miband-pulse/demo/ and any sibling apps on the same origin untouched).
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.getRegistrations().then(function (regs) {
             regs.forEach(function (r) {
               var scope = new URL(r.scope).pathname;
-              if (!/\/demo\/$/.test(scope)) r.unregister();
+              if (
+                scope === '/miband-pulse/' ||
+                (scope.startsWith('/miband-pulse/') && !/\/demo\/$/.test(scope))
+              ) {
+                r.unregister();
+              }
             });
           });
         }

@@ -30,7 +30,7 @@
 
 前往 [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest)，下載最新的 `miband-pulse-x.y.z-ios-unsigned.ipa`。
 
-### 步驟二：選擇安裝工具
+#### 步驟二：選擇安裝工具
 
 | 工具 | 適合情境 | 特點與續簽方式 |
 |---|---|---|
@@ -39,17 +39,17 @@
 | **[LiveContainer](https://github.com/LiveContainer/LiveContainer)** | 已裝滿免費帳號 3 個側載 App 上限 | 在單一容器內執行多款未簽章 `.ipa`，不額外佔用 3 個名額 |
 | **TrollStore / 付費個人或企業簽章憑證** | 相容舊版 iOS 或已購買簽章憑證 | 永久免續簽或 1 年期效，無需每 7 天重簽 |
 
-#### 使用 AltStore 手動匯入 `.ipa` 步驟
+##### 使用 AltStore 手動匯入 `.ipa` 步驟
 1. 在 iPhone Safari 下載 `miband-pulse-x.y.z-ios-unsigned.ipa` 到「檔案」App。
 2. 開啟 **AltStore** → 切到 **My Apps** 分頁 → 點左上角 **`+`**。
 3. 選取剛下載的 `.ipa` 檔案，等待自動重新簽章並安裝完成。
 
-#### 使用 Sideloadly 安裝步驟
+##### 使用 Sideloadly 安裝步驟
 1. 用傳輸線將 iPhone 接上電腦，開啟 **Sideloadly**。
 2. 將 `miband-pulse-x.y.z-ios-unsigned.ipa` 拖曳進左側 IPA 圖示。
 3. 輸入你的 Apple ID，按下 **Start** 完成簽章與安裝。
 
-### 步驟三：首次安裝在 iPhone 上信任與開啟開發者模式
+#### 步驟三：首次安裝在 iPhone 上信任與開啟開發者模式
 
 1. **信任開發者憑證**：前往 iPhone **設定 → 一般 → VPN 與裝置管理** → 點選你的 Apple ID → 按「信任」。
 2. **開啟開發者模式**（iOS 16+ 首次側載必做）：前往 **設定 → 隱私權與安全性 → 開發者模式** → 開啟並依指示重新開機。
@@ -102,7 +102,7 @@ Install **[AltStore](https://altstore.io/)** on your computer and iPhone, then s
 
 Open [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest) and download `miband-pulse-x.y.z-ios-unsigned.ipa`.
 
-### Step 2: Sideload with Your Preferred Tool
+#### Step 2: Sideload with Your Preferred Tool
 
 | Tool | Best For | Notes |
 |---|---|---|
@@ -111,17 +111,17 @@ Open [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest)
 | **[LiveContainer](https://github.com/LiveContainer/LiveContainer)** | Already at Apple's 3-app free sideload limit | Runs multiple unsigned `.ipa` apps inside one container slot |
 | **TrollStore / Paid Signing Cert** | Compatible iOS versions or paid Apple Developer cert | Permanent install or 1-year validity without 7-day refreshes |
 
-#### AltStore Manual `.ipa` Steps
+##### AltStore Manual `.ipa` Steps
 1. Download `miband-pulse-x.y.z-ios-unsigned.ipa` via Safari into the iPhone **Files** app.
 2. Open **AltStore** → **My Apps** → tap **`+`**.
 3. Pick the downloaded `.ipa` and wait for automatic re-signing and installation.
 
-#### Sideloadly Quick Steps
+##### Sideloadly Quick Steps
 1. Connect your iPhone to macOS or Windows and launch **Sideloadly**.
 2. Drag `miband-pulse-x.y.z-ios-unsigned.ipa` onto the IPA icon.
 3. Enter your Apple ID and click **Start**.
 
-### Step 3: Trust Certificate & Enable Developer Mode (First Time Only)
+#### Step 3: Trust Certificate & Enable Developer Mode (First Time Only)
 
 1. **Trust certificate:** Go to **Settings → General → VPN & Device Management** → tap your Apple ID → tap **Trust**.
 2. **Enable Developer Mode** (iOS 16+): Go to **Settings → Privacy & Security → Developer Mode** → toggle on and restart your iPhone when prompted.

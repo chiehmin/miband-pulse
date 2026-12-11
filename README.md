@@ -82,8 +82,8 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 **3. Sleep Performance (`25%` weight)** — Directly incorporates your overnight Sleep Score (see below).
 
 **4. Z-Score Mapping & Graceful Fallbacks**
-- Each Z-score maps smoothly to `5–100` centered at **`70` when you are right on your personal baseline** ($`z = 0 \rightarrow 70`$, $`z = +1.5 \rightarrow 98`$, $`z = -1.5 \rightarrow 42`$).
-- If overnight SpO₂ drops below `94%`, a small physiological stress penalty (up to `-15`) is applied.
+- Each Z-score uses an asymmetric curve centered at **`70` on your personal baseline** ($`z = 0 \rightarrow 70`$; positive deviations rise at `+15/σ` while negative deviations drop steeper at `−22/σ`, e.g. $`z = +1.5 \rightarrow 93`$, $`z = -1.5 \rightarrow 37`$) so suppressed recovery reliably surfaces in yellow/red zones.
+- If overnight sleeping SpO₂ drops below `94%`, a small physiological stress penalty (up to `-15`) is applied.
 - If a night has no HRV sample (e.g., older bands or loose wrist fit), weights automatically renormalize across RHR and Sleep and the UI flags it clearly.
 
 | Zone | Score | Training Guidance |
@@ -104,13 +104,13 @@ Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister,
 \%\text{HRR} = \text{clamp}\left(\frac{\text{HR} - \text{RHR}}{\text{HR}_{\max} - \text{RHR}},\ 0,\ 1.05\right)
 ```
 
-**2. Two-Tier Integration Above Resting Threshold** — Full exponential weight applies once $`\%\text{HRR} \ge 0.42`$ (structured brisk walk / run / training), with a gentle `0.15×` daily-movement credit across $`0.25 < \%\text{HRR} < 0.42`$ so sedentary desk heart-rate fluctuations don't inflate workout Strain, using $`k = 1.92`$ (male), $`k = 1.67`$ (female), or $`k = 1.80`$ (neutral):
+**2. Smooth Two-Tier Integration Above Resting Threshold** — Full exponential weight (`1.0×`) applies once $`\%\text{HRR} \ge 0.46`$ (structured brisk walk / run / training), ramping smoothly from a gentle `0.15×` daily-movement credit across $`0.25 < \%\text{HRR} \le 0.36`$ through a linear ramp across $`0.36–0.46`$ so sedentary desk heart-rate fluctuations don't inflate workout Strain without abrupt cliffs. Uses Banister's sex-specific constants: male $`a = 0.64, k = 1.92`$, female $`a = 0.86, k = 1.67`$, neutral $`a = 0.75, k = 1.80`$:
 
 ```math
-\Delta \text{TRIMP} = w \cdot \Delta t_{\min} \cdot \%\text{HRR} \cdot 0.64 \cdot e^{k \cdot \%\text{HRR}} \qquad \bigl(w = 1 \text{ for } \%\text{HRR} \ge 0.42,\ w = 0.15 \text{ for } 0.25 < \%\text{HRR} < 0.42\bigr)
+\Delta \text{TRIMP} = w(\%\text{HRR}) \cdot \Delta t_{\min} \cdot \%\text{HRR} \cdot a \cdot e^{k \cdot \%\text{HRR}}
 ```
 
-- **Off-wrist protection:** Sensor gaps longer than `15 minutes` are never interpolated (capped to a 1-minute slice) so taking your band off never inflates Strain.
+- **Off-wrist protection:** Sensor gaps longer than `10 minutes` are never interpolated (capped to a 1-minute slice) so taking your band off never inflates Strain.
 
 **3. Logarithmic Strain Scaling** — Marginal returns compress smoothly as cumulative fatigue builds, matching real cardiovascular exhaustion curves:
 
@@ -140,17 +140,17 @@ Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep press
 ```
 
 **Sleep Score (`0–100%`):**
-- `65%` **Duration vs. Sleep Need** — concave curve $`(\text{duration}/\text{need})^{1.35}`$ so short nights are penalized realistically
-- `20%` **Restorative Sleep Minutes** — actual Deep (~18% of need) and REM (~22% of need) duration vs. personal target
-- `15%` **Sleep Efficiency** (from Mi Band `sleep_efficiency`, scaled tightly across `75%–98%`)
+- `70%` **Duration vs. Sleep Need** — steep concave curve $`(\text{effective duration}/\text{need})^{1.85}`$ (crediting `35%` of daytime naps up to `30 min`) plus a duration ceiling on short nights so stage ratios can't mask severe sleep deprivation
+- `22%` **Restorative Sleep Minutes** — actual Deep (~20% of need) and REM (~23% of need) duration vs. personal target
+- `8%` **Sleep Efficiency** — scaled tightly across `85%–100%` with an awake-interruption penalty
 
 ---
 
 ### 4. Cardio Fitness (`Est. VO₂ max` & `Fitness Age`) & Workout Logs
 
 - **Workout Sync & Insights:** Pulls structured sport sessions (`/app/v1/data/get_sport_records_by_time`) with duration, distance, pace/avg speed, calories, Avg/Max HR, 5-zone HR distribution, and overlapping SpO₂ readings.
-- **Daily Calorie Burn:** Active burn is estimated from all-day heart rate using the Flex-HR method (Spurr 1988) with the Keytel 2005 HR energy equation (weight, age, sex) — every minute above resting HR + 25% HR reserve counts, so rest days still reflect everyday movement. BMR comes from Mifflin–St Jeor (height & weight); together they give estimated total daily burn.
-- **Estimated $\text{VO}_2\max$ (`mL/kg/min`):** When qualifying outdoor runs ($\ge 15\text{ min}$, $\ge 1.5\text{ km}$) exist, MiBand Pulse calibrates ACSM running oxygen demand ($`0.2 \times v_{\text{m/min}} + 3.5`$) against heart rate reserve ($`\%\text{HRR}`$); otherwise it applies the **Uth heart-rate-ratio equation** ($`15.3 \times \text{HR}_{\max} / \text{RHR}`$).
+- **Daily Calorie Burn:** Active burn is estimated from all-day heart rate using the Flex-HR method (Spurr 1988) with the Keytel 2005 HR energy equation (weight, age, sex) — every minute above resting HR + 25% HR reserve counts (excluding sleep windows and capping sensor gaps), so rest days still reflect everyday movement. BMR comes from Mifflin–St Jeor (height & weight); together they give estimated total daily burn.
+- **Estimated $\text{VO}_2\max$ (`mL/kg/min`):** When qualifying outdoor runs ($\ge 15\text{ min}$, $\ge 1.5\text{ km}$, `60–92% HRR`, `6–20 km/h`) exist, MiBand Pulse calibrates ACSM running oxygen demand ($`0.2 \times v_{\text{m/min}} + 3.5`$) against heart rate reserve ($`(\text{VO}_{2\text{run}} - 3.5) / \%\text{HRR} + 3.5`$); otherwise it applies the **Uth heart-rate-ratio equation** ($`15.3 \times \text{HR}_{\max} / \text{RHR}`$) using your 60-day median RHR.
 - **Fitness Age:** Maps your estimated $\text{VO}_2\max$ against **FRIEND Registry** sex-specific age norms to estimate your biological cardiorespiratory age.
 
 > **Disclaimer:** MiBand Pulse is an open-source wellness and training insight tool, **not a medical device**. Wrist-based optical PPG sensors are reliable during overnight rest and steady aerobic exercise, while high-motion intervals and wrist-inferred sleep stages have inherent wearable tolerances.
@@ -186,7 +186,7 @@ Choose **Standalone Mobile App** if you want zero setup on Android/iOS, or **Sel
 
 ### Option 1: Standalone Mobile App (Android / iOS — Zero Server)
 
-Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**. `packages/mobile` bundles the shared UI and `@miband-pulse/core` engine with **Capacitor 8**, keeping 60 days of history in on-device SQLite and Xiaomi tokens encrypted in **Android Keystore / iOS Keychain**.
+Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**. `packages/mobile` bundles the shared UI and `@miband-pulse/core` engine with **Capacitor 8**, keeping 120 days of high-frequency HR/SpO₂ and 1 year of sleep/workout history in on-device SQLite and Xiaomi tokens encrypted in **Android Keystore (AES-256-GCM) / iOS Keychain (device-only, excluded from cloud backups)**.
 
 - **Android (`.apk`) — Direct Download:**
   - 👉 **[Download Latest Signed Android APK (GitHub Releases)](https://github.com/chiehmin/miband-pulse/releases/latest)**
@@ -283,7 +283,7 @@ Open **`http://localhost:3000`** in your browser.
 2. Under **Mi Fitness Account**, enter your **Xiaomi Account (Email / Phone / ID)** and **Password**, then click **Sign In to Mi Account**.
    - If Xiaomi triggers **2FA**, MiBand Pulse automatically requests the **6-digit Email OTP** — check your inbox, enter the code, and click **Verify OTP & Sign In**.
    - If Xiaomi requests a **Captcha**, solve the displayed image right inside the form.
-3. MiBand Pulse **fast-probes your Xiaomi login region first** (e.g. `sg`, `cn`, `us`, `de`, `ru`, `i2`) and falls back across other shards only if needed (you can also override the region anytime in Settings).
+3. MiBand Pulse **fast-probes your Xiaomi login region first** (e.g. `sg`, `cn`, `us`, `de`, `ru`, `i2`) and probes remaining shards in parallel only if needed (you can also override the region anytime in Settings).
 4. Once connected, MiBand Pulse immediately fetches recent days so **Today** appears in seconds, then quietly completes a **60-day background backfill** to establish your personal HRV & RHR baselines. Afterwards, auto-sync keeps your metrics fresh and rotates `passToken` sessions automatically.
 
 ### Optional: Sync HRV to Apple Health via iOS Shortcuts
@@ -318,14 +318,16 @@ Share a single container with family members — everyone keeps completely isola
 | `API_ACCESS_TOKEN` | *(empty)* | Optional static Bearer token (for iOS Shortcuts or direct token unlock) |
 | `APP_SECRET` | *(auto)* | 32-byte secret for AES-256-GCM + HMAC signing (auto-generated in `${DATA_DIR}/.secret` if omitted) |
 | `SYNC_INTERVAL_MINUTES` | `60` | Background sync interval (`0` disables auto-sync) |
+| `CORS_ORIGIN` | *(empty)* | Cross-origin allowlist (empty = same-origin only; comma-separated origins if exposing API cross-origin) |
+| `TRUST_PROXY` | `0` | Set to `1` only behind a trusted reverse proxy so rate-limiting uses `X-Forwarded-For` safely |
 
 ---
 
 ## Privacy & Security
 
-- **Zero third-party health servers:** Your Mi credentials and health telemetry connect **only** to official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`) and are never sent to any developer backend.
-- **Encrypted at rest:** Xiaomi session tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted in SQLite using **AES-256-GCM** (or **Android Keystore / iOS Keychain** in the standalone mobile app). Your Mi password is never persisted to disk.
-- **Optional cookieless usage stats:** To count real active installs, the app sends anonymous heartbeats to [Umami](https://umami.is/) — `install` once on first open, then (once Xiaomi setup & sync finish) at most one `daily_active` per day and one `monthly_active` per month — tagged with a **random install ID** generated locally (self-hosted servers use one random instance ID shared by all browsers). `daily_active` includes platform, app version, UI language/theme, Mi cloud region, sanitized public wearable model code (e.g. `miwear.watch.*`, never serial/MAC/nickname), 7-day workout count, whether overnight HRV is available, and a coarse install-age bucket; Mi login/sync failures and manual region overrides are reported only as coarse categories. No cookies, and never any Xiaomi ID, email, device serial/MAC, or raw health data. The app also checks GitHub Releases for updates. You can toggle off anonymous analytics anytime in **Settings**.
+- **Zero third-party health servers:** Your Mi credentials and health telemetry connect **only** to official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`) and are never sent to any developer backend. On mobile, `MiHttpPlugin` enforces an HTTPS + Xiaomi/Mi domain allowlist and strips `Cookie`/`Authorization` across host redirects.
+- **Encrypted at rest:** Xiaomi session tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted in SQLite using **AES-256-GCM** (or hardware-backed **Android Keystore AES-256-GCM / iOS device-only Keychain**, excluded from cloud & device-to-device backups in the standalone mobile app). Your Mi password is never persisted to disk. Personal Shortcuts tokens (`mpk_*`) are strictly scoped to read-only `GET /api/export/*`.
+- **Optional cookieless usage stats:** To count real active installs, the app sends anonymous heartbeats to [Umami](https://umami.is/) — `install` once on first open, then (once Xiaomi setup & sync finish) at most one `daily_active` per day and one `monthly_active` per month — tagged with a **random install ID** generated locally (self-hosted servers use one random instance ID shared by all browsers). `daily_active` includes platform, app version, UI language/theme, Mi cloud region, resolved public wearable model name (e.g. `Xiaomi Smart Band 11 NFC`, or whitelisted `miwear.watch.*` slug fallback — never serial/MAC/nickname), 7-day workout count, whether overnight HRV is available, and a coarse install-age bucket. Ad-hoc events report Mi login step outcomes (`success` / `challenge` / coarse error category), deduplicated sync error categories, and manual region switches. No cookies, and never any Xiaomi ID, email, device serial/MAC, or raw health data. The app also checks GitHub Releases for updates. You can toggle off anonymous analytics anytime in **Settings**.
 - **Brute-force & timing protection:** `/api/auth/login` uses `crypto.timingSafeEqual` and per-IP rate limiting (10 attempts / 15 min).
 
 ---

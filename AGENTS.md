@@ -11,7 +11,7 @@ Monorepo using npm workspaces (`Node >= 22.13.0`, TypeScript, Vitest, Vite, Capa
 ## Safety & Local Workspace Rules
 - **Never mutate or commit `data/`**: `data/miband-pulse.db` and `data/.secret` hold local user data. For read-only diagnostics against real data, always copy to a temporary scratch folder outside the repo and delete the scratch copy when done.
 - **Never commit local Xcode signing team**: Keep `DEVELOPMENT_TEAM = ...` in `packages/mobile/ios/App/App.xcodeproj/project.pbxproj` (and generated `Podfile.lock` / `contents.xcworkspacedata`) uncommitted locally so CI unsigned IPA builds stay clean.
-- **Never log or transmit PII**: Never print or send Xiaomi tokens, passwords, emails, `userId`, `did`, `sn`, `mac`, or user-editable device aliases. Telemetry device models must always pass strict public model slug validation (`sanitizeDeviceModel` / `sanitizeAnalyticsDeviceModel`).
+- **Never log or transmit PII**: Never print or send Xiaomi tokens, passwords, emails, `userId`, `did`, `sn`, `mac`, or user-editable device aliases. Telemetry device models must always pass strict public model validation (`sanitizeDeviceModel` / `sanitizeAnalyticsDeviceModel`), sending either a curated marketing name (e.g. `Xiaomi Smart Band 11 NFC`) or a whitelisted public slug (`miwear.watch.*`).
 - **Keep version numbers synchronized**: Never edit versions manually in only one file. Use `scripts/sync-version.mjs` and always verify with `npm run version:check`.
 - **Keep privacy docs aligned**: Whenever Umami telemetry events or properties change in `packages/web/src/lib/analytics.ts`, update `packages/web/src/lib/i18n.ts` (`zh-TW` & `en`), `README.md`, `README.zh-TW.md`, and `scripts/verify-umami.mjs` in the same change.
 
@@ -41,7 +41,7 @@ Before bumping the version, creating a `v*` release tag, or publishing Docker / 
    - Verify:
      - Regional shard discovery (`discoverRegion`) selects the expected host (e.g. `sg.hlth.io.mi.com` for Taiwan/Singapore).
      - Health & sport sync returns real sleep, HRV, resting HR, SpO₂, steps, calories, and workouts.
-     - `/app/v1/source/get_source_list` resolves the user's real wearable public model code (e.g. `miwear.watch.*`) with virtual sources and PII stripped.
+     - `/app/v1/source/get_source_list` resolves the user's real wearable marketing name (or public model code `miwear.watch.*` fallback) with virtual sources and PII stripped.
      - Computed `DailyOverview` (`recentWorkouts7d`, `hasRecentHrv`, Recovery/Strain/Sleep) and assembled `daily_active` payload match reality.
 4. **Real-Browser / Real-Device Smoke Test (實機／實測瀏覽器驗證)**
    - Test the compiled production bundle (`packages/web/dist` and/or `packages/mobile/dist` copied via `cap copy`) in a real browser (Chromium/Safari) and on a real iOS/Android device whenever mobile/native/auth/telemetry behavior changes.

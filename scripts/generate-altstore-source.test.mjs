@@ -1,21 +1,25 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildAltStoreSource,
   BUNDLE_ID,
   extractLatestReleaseMeta,
+  generateAltStoreSourceFile,
   normalizeIosVersion,
   sanitizeReleaseNotes,
   SOURCE_URL,
 } from './generate-altstore-source.mjs';
 
-describe('AltStore / SideStore source manifest generator', () => {
+describe('AltStore source manifest generator', () => {
   it('normalizes semver tags to iOS CFBundleShortVersionString format', () => {
     expect(normalizeIosVersion('v0.1.3')).toBe('0.1.3');
     expect(normalizeIosVersion('0.2.0-rc.1')).toBe('0.2.0');
     expect(normalizeIosVersion('not-a-version')).toBeNull();
   });
 
-  it('builds a spec-compliant AltStore/SideStore manifest from GitHub releases with IPA assets', () => {
+  it('builds a spec-compliant AltStore manifest from GitHub releases with IPA assets', () => {
     const manifest = buildAltStoreSource([
       {
         tag_name: 'v0.1.2',
@@ -170,5 +174,56 @@ describe('AltStore / SideStore source manifest generator', () => {
     expect(meta.ipaUrl).toBe(
       'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.6/miband-pulse-0.1.6-ios-unsigned.ipa',
     );
+  });
+
+  it('sorts releases safely even when published_at is missing or invalid', () => {
+    const meta = extractLatestReleaseMeta([
+      {
+        tag_name: 'v0.1.1',
+        draft: false,
+        prerelease: false,
+        published_at: '',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.1-android.apk',
+            size: 1000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.1/miband-pulse-0.1.1-android.apk',
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.1.7',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-11T12:00:00Z',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.7-android.apk',
+            size: 2000,
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.7/miband-pulse-0.1.7-android.apk',
+          },
+        ],
+      },
+    ]);
+    expect(meta.version).toBe('0.1.7');
+    expect(meta.apkVersion).toBe('0.1.7');
+  });
+
+  it('fails non-zero in strict/CI mode when GitHub Releases API is unreachable', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'altstore-test-'));
+    try {
+      const failingFetch = async () => new Response('rate limited', { status: 503 });
+      await expect(
+        generateAltStoreSourceFile(join(dir, 'altstore-source.json'), {
+          fetchImpl: failingFetch,
+          strict: true,
+          maxAttempts: 1,
+        }),
+      ).rejects.toThrow(/Refusing to publish an empty altstore-source\.json/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
