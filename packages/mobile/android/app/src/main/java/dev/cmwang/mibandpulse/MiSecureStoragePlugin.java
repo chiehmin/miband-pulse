@@ -3,7 +3,6 @@ package dev.cmwang.mibandpulse;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
@@ -159,7 +158,6 @@ public class MiSecureStoragePlugin extends Plugin {
         } catch (
             UnrecoverableKeyException
             | InvalidKeyException
-            | KeyPermanentlyInvalidatedException
             | KeyStoreException keyEx
         ) {
             // Recover once if Android Keystore invalidated the alias (e.g. lockscreen/OS upgrade),
