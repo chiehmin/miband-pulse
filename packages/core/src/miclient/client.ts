@@ -1,5 +1,6 @@
 import { buildEncryptedRequest, decryptMiResponseText } from './crypto.js';
 import { fetchHttpTransport, MiHttpTransport } from './http.js';
+import { parsePrimaryWearableModel, RawMiSourceEntry } from './parsers.js';
 import { MiCredentials, miHealthHost, RawFitnessEntry, RawSportRecord } from './types.js';
 
 const AUTH_KEY = 'rwelJuWBFJxmbMKD';
@@ -240,5 +241,18 @@ export class MiDataClient {
     }
 
     return all;
+  }
+
+  /**
+   * Fetches the user's bound wearable public model slug (e.g. `miwear.watch.q66gln`)
+   * from `/app/v1/source/get_source_list`. Ignores SN, MAC, DID, tokens, and aliases.
+   */
+  async fetchWearableModel(): Promise<string | null> {
+    const res = await this.encryptedPost<{
+      result?: {
+        list?: RawMiSourceEntry[];
+      };
+    }>('/app/v1/source/get_source_list', { page_size: 20 });
+    return parsePrimaryWearableModel(res.result?.list ?? []);
   }
 }

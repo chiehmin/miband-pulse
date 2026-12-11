@@ -105,9 +105,10 @@ async function sendUmamiSequence(endpoint, websiteId, hostname, version) {
         version,
         lang: 'zh-TW',
         theme: 'dark',
-        mi_connected: true,
         mi_region: 'sg',
-        has_workouts: true,
+        device_model: 'miwear.watch.q66gln',
+        workouts_7d: 3,
+        has_hrv: true,
         install_age: '0d',
       },
       label: 'daily_active',
@@ -193,9 +194,11 @@ async function checkLocalWireContract(version) {
       version,
     );
     assert.equal(res.length, 4);
-    assert.equal(seen[2].data.mi_connected, true);
     assert.equal(seen[2].data.mi_region, 'sg');
-    assert.equal(seen[2].data.has_workouts, true);
+    assert.equal(seen[2].data.device_model, 'miwear.watch.q66gln');
+    assert.equal(seen[2].data.workouts_7d, 3);
+    assert.equal(seen[2].data.has_hrv, true);
+    assert.equal(seen[2].data.mi_connected, undefined);
     console.log('[PASS] Local Umami wire contract validated (4/4 events, cache chained)');
   } finally {
     await new Promise((resolve) => server.close(resolve));

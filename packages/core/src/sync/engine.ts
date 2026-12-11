@@ -44,6 +44,7 @@ export async function pullMiFitnessBatch(
     stepsRaw,
     caloriesRaw,
     sportRaw,
+    deviceModel,
   ] = await Promise.all([
     catchNonAuth(client.fetchAllByTime('heart_rate', startSec, nowSec), []),
     catchNonAuth(client.fetchAllByTime('single_heart_rate', startSec, nowSec), []),
@@ -55,6 +56,7 @@ export async function pullMiFitnessBatch(
     catchNonAuth(client.fetchAllByTime('steps', startSec, nowSec), []),
     catchNonAuth(client.fetchAllByTime('calories', startSec, nowSec), []),
     catchNonAuth(client.fetchSportRecords(startSec, nowSec), []),
+    catchNonAuth(client.fetchWearableModel(), null),
   ]);
 
   return {
@@ -65,6 +67,7 @@ export async function pullMiFitnessBatch(
     steps: parseStepsRecords(stepsRaw),
     calories: parseCaloriesRecords(caloriesRaw),
     workouts: parseSportRecords(sportRaw),
+    deviceModel,
   };
 }
 

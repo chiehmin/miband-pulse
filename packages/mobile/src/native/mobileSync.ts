@@ -173,6 +173,7 @@ export class MobileSyncManager {
         lastSyncAt: Math.floor(Date.now() / 1000),
         lastSyncStatus: 'ok',
         lastSyncError: null,
+        deviceModel: batch.deviceModel ?? prevStatus.deviceModel ?? null,
         lastCounts: {
           heartRate: result.heartRate,
           restingHr: result.restingHr,

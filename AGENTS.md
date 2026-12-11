@@ -1,0 +1,51 @@
+# AGENTS.md — MiBand Pulse Engineering & Release Guide
+
+## Repository Architecture
+Monorepo using npm workspaces (`Node >= 22.13.0`, TypeScript, Vitest, Vite, Capacitor):
+- `packages/core` (`@miband-pulse/core`) — Pure physiology/analytics engine (Recovery, Strain, Sleep, Training Load, VO₂ Max, Energy), Xiaomi Mi Fitness auth/crypto/data client (`MiDataClient`), parsers, and shared sync engine. Zero Node-only runtime dependencies so it runs identically on Server and Mobile WebView.
+- `packages/server` (`@miband-pulse/server`) — Self-hosted Hono HTTP server, multi-user SQLite storage (`node:sqlite`), AES-256-GCM credential encryption, scheduled background sync, and server-side telemetry claim/ack deduplication.
+- `packages/web` (`@miband-pulse/web`) — Shared React 19 + Tailwind CSS v4 frontend used by Docker/Server PWA, GitHub Pages Demo, and Capacitor Mobile apps, including cookieless Umami telemetry (`src/lib/analytics.ts`).
+- `packages/mobile` (`@miband-pulse/mobile`) — Standalone Capacitor Android/iOS app using on-device SQLite, native Keystore/Keychain credentials, and direct native HTTPS (`MiHttpPlugin`) to Xiaomi endpoints.
+- `site/` & `scripts/` — Static landing page (`cmwang.dev/miband-pulse`), AltStore source generator, version sync, and Umami telemetry verification script.
+
+## Safety & Local Workspace Rules
+- **Never mutate or commit `data/`**: `data/miband-pulse.db` and `data/.secret` hold local user data. For read-only diagnostics against real data, always copy to a temporary scratch folder outside the repo and delete the scratch copy when done.
+- **Never commit local Xcode signing team**: Keep `DEVELOPMENT_TEAM = ...` in `packages/mobile/ios/App/App.xcodeproj/project.pbxproj` (and generated `Podfile.lock` / `contents.xcworkspacedata`) uncommitted locally so CI unsigned IPA builds stay clean.
+- **Never log or transmit PII**: Never print or send Xiaomi tokens, passwords, emails, `userId`, `did`, `sn`, `mac`, or user-editable device aliases. Telemetry device models must always pass strict public model slug validation (`sanitizeDeviceModel` / `sanitizeAnalyticsDeviceModel`).
+- **Keep version numbers synchronized**: Never edit versions manually in only one file. Use `scripts/sync-version.mjs` and always verify with `npm run version:check`.
+- **Keep privacy docs aligned**: Whenever Umami telemetry events or properties change in `packages/web/src/lib/analytics.ts`, update `packages/web/src/lib/i18n.ts` (`zh-TW` & `en`), `README.md`, `README.zh-TW.md`, and `scripts/verify-umami.mjs` in the same change.
+
+## Standard Verification Commands
+```bash
+npm run version:check
+npm run typecheck
+npm test
+npm run telemetry:verify
+npm run build
+npm run build:mobile
+```
+
+## Pre-Release Testing Checklist (Release 前必檢清單)
+Before bumping the version, creating a `v*` release tag, or publishing Docker / Android APK / iOS IPA artifacts, **every item below must be completed and verified**:
+
+1. **Static & Automated Suite**
+   - `npm run version:check` passes with all package, iOS, and Android version files in sync.
+   - `npm run typecheck` passes across all 4 workspaces (`core`, `server`, `web`, `mobile`).
+   - `npm test` passes with zero failures (`core`, `server`, `web`, `mobile`, `scripts`).
+   - `npm run build` and `npm run build:mobile` succeed cleanly.
+2. **Telemetry Protocol & CORS Verification**
+   - Run `npm run telemetry:verify` and verify HTTP 200 CORS preflights for `https://localhost` (Android), `capacitor://localhost` (iOS), and `http://localhost:3000` (Server), plus local Umami wire contract (`x-umami-cache` chaining & schema).
+   - When verifying live Umami Cloud ingestion, target a dedicated staging site via `UMAMI_TEST_WEBSITE_ID=<test-uuid> npm run telemetry:verify` so automated runs never pollute production metrics.
+3. **Real Xiaomi Account API Verification (真實帳號 API 實測)**
+   - Run a live sync check against a real Xiaomi Mi Fitness account (prompting the user to sign in if local tokens are absent or expired; never mutating `data/`).
+   - Verify:
+     - Regional shard discovery (`discoverRegion`) selects the expected host (e.g. `sg.hlth.io.mi.com` for Taiwan/Singapore).
+     - Health & sport sync returns real sleep, HRV, resting HR, SpO₂, steps, calories, and workouts.
+     - `/app/v1/source/get_source_list` resolves the user's real wearable public model code (e.g. `miwear.watch.*`) with virtual sources and PII stripped.
+     - Computed `DailyOverview` (`recentWorkouts7d`, `hasRecentHrv`, Recovery/Strain/Sleep) and assembled `daily_active` payload match reality.
+4. **Real-Browser / Real-Device Smoke Test (實機／實測瀏覽器驗證)**
+   - Test the compiled production bundle (`packages/web/dist` and/or `packages/mobile/dist` copied via `cap copy`) in a real browser (Chromium/Safari) and on a real iOS/Android device whenever mobile/native/auth/telemetry behavior changes.
+   - Confirm zero uncaught runtime/React errors (`pageerror` / console errors), clean login → sync → dashboard rendering, and expected Umami event timing (`install` on boot; `daily_active` + `monthly_active` only after setup & sync settle).
+5. **Release Packaging Hygiene**
+   - Verify `git status` excludes local Xcode signing (`DEVELOPMENT_TEAM`) and `data/`.
+   - Confirm GitHub Actions workflows (`CI & Docker`, `Mobile`, `Deploy Pages`) pass after pushing the commit/tag.

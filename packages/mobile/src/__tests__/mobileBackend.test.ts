@@ -85,7 +85,24 @@ function createMockMiTransport(nowSec: number): MiHttpTransport {
         let resultObj: Record<string, unknown> = { data_list: [], has_more: false };
 
         if (isSg) {
-          if (req.url.includes('get_latest_fitness_data')) {
+          if (req.url.includes('get_source_list')) {
+            resultObj = {
+              list: [
+                {
+                  sid: '123456789',
+                  model: 'miwear.watch.q66gln',
+                  status: 1,
+                  update_time: nowSec * 1_000_000_000,
+                },
+                {
+                  sid: 'hlth.gen_1',
+                  model: 'mihlth.xiaomi.fitness.phone',
+                  status: 2,
+                  update_time: (nowSec + 10) * 1_000_000_000,
+                },
+              ],
+            };
+          } else if (req.url.includes('get_latest_fitness_data')) {
             resultObj = {
               data_list: [
                 {
@@ -487,10 +504,16 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
         await new Promise((r) => setTimeout(r, 5));
       }
 
-      // Today has 0 workouts, yet 5-day-old workout synced via 60d backfill makes hasWorkouts=true!
-      const todayAfter = (await api.getToday()) as DailyOverview & { hasRecentWorkouts?: boolean };
+      // Today has 0 workouts, yet 5-day-old workout synced via 60d backfill populates recentWorkouts7d=1!
+      const todayAfter = (await api.getToday()) as DailyOverview & {
+        hasRecentWorkouts?: boolean;
+        recentWorkouts7d?: number;
+        hasRecentHrv?: boolean;
+      };
       expect(todayAfter.workouts).toEqual([]);
       expect(todayAfter.hasRecentWorkouts).toBe(true);
+      expect(todayAfter.recentWorkouts7d).toBe(1);
+      expect(todayAfter.hasRecentHrv).toBe(true);
 
       umamiPayloads.length = 0;
       expect(await fireHeartbeat()).toEqual(['daily_active', 'monthly_active']);
@@ -498,11 +521,14 @@ describe('Standalone Mobile Backend Adapter (Zero-Server E2E)', () => {
       expect(daily?.data).toMatchObject({
         mode: 'mobile',
         platform: 'android',
-        mi_connected: true,
         mi_region: 'sg',
-        has_workouts: true,
+        device_model: 'miwear.watch.q66gln',
+        workouts_7d: 1,
+        has_hrv: true,
         lang: 'zh-TW',
       });
+      expect((daily?.data as Record<string, unknown>).mi_connected).toBeUndefined();
+      expect((daily?.data as Record<string, unknown>).has_workouts).toBeUndefined();
     } finally {
       registerLocalApiAdapter(null);
       if (prevStorage === undefined) {

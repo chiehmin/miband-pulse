@@ -104,6 +104,7 @@ export interface SyncStatusInfo {
   lastSyncAt: number | null;
   lastSyncStatus: 'idle' | 'syncing' | 'ok' | 'error';
   lastSyncError: string | null;
+  deviceModel?: string | null;
   lastCounts: {
     heartRate: number;
     restingHr: number;
@@ -180,6 +181,8 @@ export interface DailyOverview {
   cardioFitness?: CardioFitnessResult;
   workouts?: WorkoutSummary[];
   hasRecentWorkouts?: boolean;
+  recentWorkouts7d?: number;
+  hasRecentHrv?: boolean;
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;

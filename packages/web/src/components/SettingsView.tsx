@@ -26,6 +26,7 @@ import {
   MiLoginStep,
   setAnalyticsEnabled,
   trackMiLoginResult,
+  trackMiRegionChanged,
 } from '../lib/analytics';
 import {
   checkForAppUpdate,
@@ -240,11 +241,13 @@ export function SettingsView({
   }
 
   async function handleRegionChange(newRegion: string) {
+    const prevRegion = miStatus?.region ?? null;
     setError(null);
     setMessage(null);
     setBusy(true);
     try {
       const res = await api.updateMiRegion(newRegion);
+      void trackMiRegionChanged(prevRegion, res.region);
       setMessage(t.regionUpdatedMsg.replace('{host}', res.healthHost));
       await refresh();
     } catch (err) {

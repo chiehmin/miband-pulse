@@ -22,8 +22,10 @@ import {
   MiHttpRequest,
   MiHttpResponse,
   MiHttpTransport,
+  parsePrimaryWearableModel,
   PulseDataReader,
   rc4Transform,
+  sanitizeDeviceModel,
   sha1,
   sha256,
   SimpleCookieJar,
@@ -439,15 +441,18 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     expect(asyncTrends).toEqual(syncTrends);
     expect(syncOverview.hasRecentWorkouts).toBe(false);
     expect(asyncOverview.hasRecentWorkouts).toBe(false);
+    expect(syncOverview.recentWorkouts7d).toBe(0);
+    expect(syncOverview.hasRecentHrv).toBe(true);
   });
 
-  it('sets hasRecentWorkouts=true when historical workouts exist in the 60d window even if today has none', async () => {
+  it('computes recentWorkouts7d and hasRecentHrv across sync and async readers', async () => {
     const today = '2026-12-10';
-    const earlierWorkoutDate = '2026-12-06';
-    const workout = {
-      startTime: 1764980000,
-      endTime: 1764982400,
-      date: earlierWorkoutDate,
+    const fourDaysAgo = '2026-12-06';
+    const twentyDaysAgo = '2026-11-20';
+    const makeWorkout = (date: string, startTime: number) => ({
+      startTime,
+      endTime: startTime + 2400,
+      date,
       sportKey: 'running',
       category: 'outdoor_running',
       sportType: 1,
@@ -462,7 +467,12 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       steps: 5600,
       avgCadence: 172,
       zonesSec: { warmup: 180, fatBurn: 420, aerobic: 1320, anaerobic: 480, extreme: 0 },
-    };
+    });
+    const workouts = [
+      makeWorkout(fourDaysAgo, 1764980000),
+      makeWorkout('2026-12-08', 1765152800),
+      makeWorkout(twentyDaysAgo, 1763597600), // outside 7d window
+    ];
 
     const syncReader: PulseDataReader = {
       getUserProfile: () => ({ ...DEFAULT_USER_PROFILE, heightCm: 175, weightKg: 70 }),
@@ -473,7 +483,7 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       getSpO2SamplesByTimestampRange: () => [],
       getStepsByDateRange: () => new Map(),
       getCaloriesByDateRange: () => new Map(),
-      getWorkoutsByDateRange: () => [workout],
+      getWorkoutsByDateRange: () => workouts,
     };
 
     const asyncReader: AsyncPulseDataReader = {
@@ -485,7 +495,7 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       getSpO2SamplesByTimestampRange: async () => [],
       getStepsByDateRange: async () => new Map(),
       getCaloriesByDateRange: async () => new Map(),
-      getWorkoutsByDateRange: async () => [workout],
+      getWorkoutsByDateRange: async () => workouts,
     };
 
     const syncOverview = buildDailyOverview(syncReader, today, 'Asia/Taipei');
@@ -493,6 +503,28 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
 
     expect(syncOverview.workouts).toEqual([]);
     expect(syncOverview.hasRecentWorkouts).toBe(true);
+    expect(syncOverview.recentWorkouts7d).toBe(2);
+    expect(syncOverview.hasRecentHrv).toBe(false);
     expect(asyncOverview).toEqual(syncOverview);
+  });
+
+  it('extracts and sanitizes public Xiaomi wearable models while rejecting virtual sources and PII', () => {
+    expect(sanitizeDeviceModel('miwear.watch.q66gln')).toBe('miwear.watch.q66gln');
+    expect(sanitizeDeviceModel('  MIWEAR.WATCH.M66NFC  ')).toBe('miwear.watch.m66nfc');
+    expect(sanitizeDeviceModel('mihlth.xiaomi.fitness.phone')).toBeNull();
+    expect(sanitizeDeviceModel('mihlth.xiaomi.fitness.app')).toBeNull();
+    expect(sanitizeDeviceModel('mihlth.xiaomi.fitness.manually')).toBeNull();
+    expect(sanitizeDeviceModel('hlth.gen_123456')).toBeNull();
+    expect(sanitizeDeviceModel('9876543210')).toBeNull();
+    expect(sanitizeDeviceModel('AA:BB:CC:DD:EE:FF')).toBeNull();
+    expect(sanitizeDeviceModel("Chieh-Min's Band")).toBeNull();
+
+    const model = parsePrimaryWearableModel([
+      { model: 'mihlth.xiaomi.fitness.phone', status: 2, update_time: 9999 },
+      { model: 'miwear.watch.m66nfc', status: 2, update_time: 5000 },
+      { model: 'miwear.watch.q66gln', status: 1, update_time: 3000 },
+      { model: 'mihlth.xiaomi.fitness.app', status: 1, update_time: 9999 },
+    ]);
+    expect(model).toBe('miwear.watch.q66gln');
   });
 });
