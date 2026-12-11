@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Flame, HeartPulse } from 'lucide-react';
 import { copy, Lang } from '../lib/i18n';
 import { CardioFitnessRating, TrainingLoadStatus, TrendsResponse } from '../lib/types';
@@ -70,6 +71,15 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
     productive: t.loadSummaryProductive,
     overreaching: t.loadSummaryOverreaching,
   };
+
+  const hrvPoints = useMemo(
+    () => (trends?.points ?? []).map((p) => ({ date: p.date, value: p.hrvMs })),
+    [trends?.points],
+  );
+  const rhrPoints = useMemo(
+    () => (trends?.points ?? []).map((p) => ({ date: p.date, value: p.restingHrBpm })),
+    [trends?.points],
+  );
 
   return (
     <div className="space-y-4">
@@ -394,10 +404,11 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
           </div>
           <div className="mt-3">
             <BaselineLineChart
-              points={(trends?.points ?? []).map((p) => ({ date: p.date, value: p.hrvMs }))}
+              points={hrvPoints}
               mean={trends?.hrvBaselineMean ?? null}
               std={trends?.hrvBaselineStd ?? null}
               color="#10b981"
+              tooltipValueClassName="text-emerald-700 dark:text-emerald-400"
               unit="ms"
             />
           </div>
@@ -418,10 +429,11 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
           </div>
           <div className="mt-3">
             <BaselineLineChart
-              points={(trends?.points ?? []).map((p) => ({ date: p.date, value: p.restingHrBpm }))}
+              points={rhrPoints}
               mean={trends?.rhrBaselineMean ?? null}
               std={trends?.rhrBaselineStd ?? null}
               color="#f43f5e"
+              tooltipValueClassName="text-rose-700 dark:text-rose-400"
               unit="bpm"
             />
           </div>

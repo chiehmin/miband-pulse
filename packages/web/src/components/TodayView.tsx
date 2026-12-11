@@ -77,6 +77,15 @@ export function TodayView({
           ? '#f43f5e'
           : '#71717a';
 
+  const recoveryPillCls =
+    data?.recovery.zone === 'green'
+      ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+      : data?.recovery.zone === 'yellow'
+        ? 'bg-amber-500/15 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+        : data?.recovery.zone === 'red'
+          ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
+          : 'bg-zinc-500/15 text-zinc-600 dark:bg-zinc-500/15 dark:text-zinc-400';
+
   const zoneText =
     data?.recovery.zone === 'green'
       ? t.zoneGreen
@@ -218,13 +227,7 @@ export function TodayView({
             />
           </div>
           <div className="mt-4 flex items-center justify-center">
-            <span
-              className="rounded-full px-3 py-1 text-xs font-medium"
-              style={{
-                backgroundColor: `${recoveryColor}1a`,
-                color: recoveryColor,
-              }}
-            >
+            <span className={`rounded-full px-3 py-1 text-xs font-medium ${recoveryPillCls}`}>
               {loading && !data ? '...' : zoneText}
             </span>
           </div>

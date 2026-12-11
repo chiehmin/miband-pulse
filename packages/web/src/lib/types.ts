@@ -278,4 +278,5 @@ export interface AccountInfoResponse {
   user: AuthUser;
   personalApiToken: string;
   authRequired: boolean;
+  needsCurrentPassword?: boolean;
 }

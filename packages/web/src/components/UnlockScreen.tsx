@@ -42,25 +42,24 @@ export function UnlockScreen({
     setError(null);
     setLoading(true);
     try {
-      const probe = await pingServer(authMode === 'token' ? accessToken.trim() : '');
+      const probe = await pingServer('');
       if (!probe.authRequired) {
         onUnlocked({ token: '', authRequired: false, user: probe.user });
         return;
       }
 
       if (authMode === 'token') {
-        if (!accessToken.trim()) {
-          throw new Error('Please enter your Access Token.');
+        const trimmedToken = accessToken.trim();
+        if (!trimmedToken) {
+          throw new Error(t.enterAccessTokenError);
         }
-        if (!probe.authenticated) {
-          throw new Error('Access Token was rejected by the server.');
-        }
-        onUnlocked({ token: accessToken.trim(), authRequired: true, user: probe.user });
+        const login = await loginToServer({ token: trimmedToken });
+        onUnlocked({ token: login.token, authRequired: true, user: login.user });
         return;
       }
 
       if (!password) {
-        throw new Error('Please enter the server password.');
+        throw new Error(t.enterPasswordError);
       }
       const login = await loginToServer({
         username: username.trim() || undefined,
@@ -68,7 +67,7 @@ export function UnlockScreen({
       });
       onUnlocked({ token: login.token, authRequired: true, user: login.user });
     } catch (err) {
-      setError((err as Error).message || 'Could not unlock server.');
+      setError((err as Error).message || t.unlockFailedError);
     } finally {
       setLoading(false);
     }

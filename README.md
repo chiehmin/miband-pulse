@@ -82,7 +82,7 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 **3. Sleep Performance (`25%` weight)** — Directly incorporates your overnight Sleep Score (see below).
 
 **4. Z-Score Mapping & Graceful Fallbacks**
-- Each Z-score uses an asymmetric curve centered at **`70` on your personal baseline** ($`z = 0 \rightarrow 70`$; positive deviations rise at `+15/σ` while negative deviations drop steeper at `−22/σ`, e.g. $`z = +1.5 \rightarrow 93`$, $`z = -1.5 \rightarrow 37`$) so suppressed recovery reliably surfaces in yellow/red zones.
+- Each Z-score uses an asymmetric curve centered at **`70` on your personal baseline** ($`z = 0 \rightarrow 70`$; positive deviations rise at `+15/σ` while negative deviations drop steeper at `−26/σ`, e.g. $`z = +1.5 \rightarrow 93`$, $`z = -1.5 \rightarrow 31`$) so suppressed recovery reliably surfaces in yellow/red zones.
 - If overnight sleeping SpO₂ drops below `94%`, a small physiological stress penalty (up to `-15`) is applied.
 - If a night has no HRV sample (e.g., older bands or loose wrist fit), weights automatically renormalize across RHR and Sleep and the UI flags it clearly.
 
@@ -104,13 +104,13 @@ Powered by **Banister's exponential Training Impulse (TRIMP)** model (*Banister,
 \%\text{HRR} = \text{clamp}\left(\frac{\text{HR} - \text{RHR}}{\text{HR}_{\max} - \text{RHR}},\ 0,\ 1.05\right)
 ```
 
-**2. Smooth Two-Tier Integration Above Resting Threshold** — Full exponential weight (`1.0×`) applies once $`\%\text{HRR} \ge 0.46`$ (structured brisk walk / run / training), ramping smoothly from a gentle `0.15×` daily-movement credit across $`0.25 < \%\text{HRR} \le 0.36`$ through a linear ramp across $`0.36–0.46`$ so sedentary desk heart-rate fluctuations don't inflate workout Strain without abrupt cliffs. Uses Banister's sex-specific constants: male $`a = 0.64, k = 1.92`$, female $`a = 0.86, k = 1.67`$, neutral $`a = 0.75, k = 1.80`$:
+**2. Smooth Quadratic Ramp Above Resting Threshold** — Full exponential weight (`1.0×`) applies once $`\%\text{HRR} \ge 0.50`$ (structured brisk walk / run / training), ramping smoothly along a quadratic curve $`w(\%\text{HRR}) = 0.12 + 0.88 \cdot \left(\frac{\%\text{HRR} - 0.25}{0.25}\right)^2`$ across $`0.25 < \%\text{HRR} < 0.50`$ so sedentary desk heart-rate fluctuations don't inflate workout Strain without abrupt cliffs. Uses Banister's sex-specific constants: male $`a = 0.64, k = 1.92`$, female $`a = 0.86, k = 1.67`$, neutral $`a = 0.75, k = 1.80`$:
 
 ```math
 \Delta \text{TRIMP} = w(\%\text{HRR}) \cdot \Delta t_{\min} \cdot \%\text{HRR} \cdot a \cdot e^{k \cdot \%\text{HRR}}
 ```
 
-- **Off-wrist protection:** Sensor gaps longer than `10 minutes` are never interpolated (capped to a 1-minute slice) so taking your band off never inflates Strain.
+- **Off-wrist protection:** Sensor gaps longer than `15 minutes` are never interpolated (capped to a 1-minute slice), and periodic gaps up to `15 minutes` use midpoint HR capped at `10 minutes` so taking your band off never inflates Strain.
 
 **3. Logarithmic Strain Scaling** — Marginal returns compress smoothly as cumulative fatigue builds, matching real cardiovascular exhaustion curves:
 
@@ -140,7 +140,7 @@ Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep press
 ```
 
 **Sleep Score (`0–100%`):**
-- `70%` **Duration vs. Sleep Need** — steep concave curve $`(\text{effective duration}/\text{need})^{1.85}`$ (crediting `35%` of daytime naps up to `30 min`) plus a duration ceiling on short nights so stage ratios can't mask severe sleep deprivation
+- `70%` **Duration vs. Sleep Need** — steep concave curve $`(\text{effective duration}/\text{need})^{1.85}`$ (crediting `35%` of daytime naps toward sleep debt) plus a duration ceiling on short nights so stage ratios can't mask severe sleep deprivation
 - `22%` **Restorative Sleep Minutes** — actual Deep (~20% of need) and REM (~23% of need) duration vs. personal target
 - `8%` **Sleep Efficiency** — scaled tightly across `85%–100%` with an awake-interruption penalty
 
@@ -150,7 +150,7 @@ Inspired by **Borbély's Two-Process Model** (*Process S homeostatic sleep press
 
 - **Workout Sync & Insights:** Pulls structured sport sessions (`/app/v1/data/get_sport_records_by_time`) with duration, distance, pace/avg speed, calories, Avg/Max HR, 5-zone HR distribution, and overlapping SpO₂ readings.
 - **Daily Calorie Burn:** Active burn is estimated from all-day heart rate using the Flex-HR method (Spurr 1988) with the Keytel 2005 HR energy equation (weight, age, sex) — every minute above resting HR + 25% HR reserve counts (excluding sleep windows and capping sensor gaps), so rest days still reflect everyday movement. BMR comes from Mifflin–St Jeor (height & weight); together they give estimated total daily burn.
-- **Estimated $\text{VO}_2\max$ (`mL/kg/min`):** When qualifying outdoor runs ($\ge 15\text{ min}$, $\ge 1.5\text{ km}$, `60–92% HRR`, `6–20 km/h`) exist, MiBand Pulse calibrates ACSM running oxygen demand ($`0.2 \times v_{\text{m/min}} + 3.5`$) against heart rate reserve ($`(\text{VO}_{2\text{run}} - 3.5) / \%\text{HRR} + 3.5`$); otherwise it applies the **Uth heart-rate-ratio equation** ($`15.3 \times \text{HR}_{\max} / \text{RHR}`$) using your 60-day median RHR.
+- **Estimated $\text{VO}_2\max$ (`mL/kg/min`):** When qualifying flat outdoor runs ($\ge 15\text{ min}$, $\ge 1.5\text{ km}$, `55–98% HRR`, `7.2–21 km/h`) exist, MiBand Pulse blends `75%` of the median ACSM running calibration ($`3.5 + (0.2 \times v_{\text{m/min}}) / \%\text{HRR}`$) with `25%` of the sex-adjusted **Uth heart-rate-ratio baseline** ($`15.3 \times s_{\text{sex}} \times \text{HR}_{\max} / (\text{RHR} + 4)`$, where $`s_{\text{sex}}`$ is `1.0` male / `0.85` female / `0.925` neutral and `+4 bpm` converts sleeping RHR to awake-supine equivalent) using your 60-day RHR mean; otherwise it uses the Uth baseline directly.
 - **Fitness Age:** Maps your estimated $\text{VO}_2\max$ against **FRIEND Registry** sex-specific age norms to estimate your biological cardiorespiratory age.
 
 > **Disclaimer:** MiBand Pulse is an open-source wellness and training insight tool, **not a medical device**. Wrist-based optical PPG sensors are reliable during overnight rest and steady aerobic exercise, while high-motion intervals and wrist-inferred sleep stages have inherent wearable tolerances.
@@ -337,7 +337,7 @@ Share a single container with family members — everyone keeps completely isola
 ```bash
 npm run dev          # Run Hono API (:3000) + Vite React PWA (:5173) concurrently
 npm run dev:mobile   # Preview standalone mobile wrapper in browser (:5174)
-npm test             # Run Vitest unit & integration suites (core, server, mobile)
+npm test             # Run Vitest unit & integration suites (core, server, web, mobile, scripts)
 npm run typecheck    # TypeScript check across core, server, web & mobile
 npm run build        # Production build for core, web PWA & Node.js server
 npm run build:mobile # Production build for core + Capacitor mobile web bundle

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'miband-pulse-shell-v4';
+const CACHE_NAME = 'miband-pulse-shell-v5';
 
 function getScopeBaseUrl() {
   const scope = (self.registration && self.registration.scope) || self.location.href;
@@ -25,7 +25,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     Promise.all([
       caches.keys().then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('miband-pulse-') && k !== CACHE_NAME)
+            .map((k) => caches.delete(k)),
+        ),
       ),
       self.clients.claim(),
     ]),
@@ -48,21 +52,23 @@ self.addEventListener('fetch', (event) => {
         // Cache only full HTTP 200 same-origin responses (never 206 partial content)
         if (res.status === 200 && res.type === 'basic') {
           const copy = res.clone();
-          void caches
-            .open(CACHE_NAME)
-            .then((cache) => cache.put(event.request, copy))
-            .catch(() => undefined);
+          event.waitUntil(
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(event.request, copy))
+              .catch(() => undefined),
+          );
         }
         return res;
       })
       .catch(async () => {
-        const cached = await caches.match(event.request);
+        const cached = await caches.match(event.request, { cacheName: CACHE_NAME });
         if (cached) return cached;
         if (event.request.mode === 'navigate') {
           const base = getScopeBaseUrl();
           const shell =
-            (await caches.match(new URL('./', base).href)) ||
-            (await caches.match(new URL('./index.html', base).href));
+            (await caches.match(new URL('./', base).href, { cacheName: CACHE_NAME })) ||
+            (await caches.match(new URL('./index.html', base).href, { cacheName: CACHE_NAME }));
           if (shell) return shell;
         }
         return Response.error();

@@ -1,4 +1,5 @@
 export { App } from './App';
+export { ErrorBoundary } from './components/ErrorBoundary';
 export {
   collectAnalyticsSnapshot,
   isDailySnapshotReady,

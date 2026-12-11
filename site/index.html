@@ -881,14 +881,6 @@
       .platform-foot a:hover {
         color: var(--text);
       }
-      .anchor-guard {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 1px;
-        height: 1px;
-        pointer-events: none;
-      }
       .btn-sm {
         height: 40px;
         padding: 0 16px;
@@ -1790,17 +1782,20 @@
         // The demo used to live at /miband-pulse/; unregister ONLY old SWs scoped under /miband-pulse/
         // (leaving /miband-pulse/demo/ and any sibling apps on the same origin untouched).
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function (regs) {
-            regs.forEach(function (r) {
-              var scope = new URL(r.scope).pathname;
-              if (
-                scope === '/miband-pulse/' ||
-                (scope.startsWith('/miband-pulse/') && !/\/demo\/$/.test(scope))
-              ) {
-                r.unregister();
-              }
-            });
-          });
+          navigator.serviceWorker
+            .getRegistrations()
+            .then(function (regs) {
+              regs.forEach(function (r) {
+                var scope = new URL(r.scope).pathname;
+                if (
+                  scope === '/miband-pulse/' ||
+                  (scope.startsWith('/miband-pulse/') && !/\/demo\/$/.test(scope))
+                ) {
+                  r.unregister();
+                }
+              });
+            })
+            .catch(function () {});
         }
       })();
     </script>

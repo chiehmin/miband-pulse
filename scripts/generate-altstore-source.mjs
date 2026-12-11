@@ -162,7 +162,7 @@ export function buildAltStoreSource(releases, repo = DEFAULT_REPO) {
       const ipa = findIpaAsset(rel.assets);
       const version = normalizeIosVersion(rel.tag_name || rel.name);
       if (!ipa || !version) return null;
-      const date = rel.published_at || rel.created_at || new Date().toISOString();
+      const date = rel.published_at || rel.created_at || '';
       return {
         prerelease: Boolean(rel.prerelease),
         version,

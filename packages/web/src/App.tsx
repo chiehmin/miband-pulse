@@ -148,6 +148,7 @@ export function App() {
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!vv) return;
+    let focusOutRaf: number | null = null;
     const updateKeyboard = () => {
       const active = document.activeElement;
       const isTextInput =
@@ -156,13 +157,21 @@ export function App() {
         active instanceof HTMLSelectElement;
       setKeyboardOpen(isTextInput && vv.height < window.innerHeight * 0.78);
     };
+    const onFocusOut = () => {
+      if (focusOutRaf !== null) window.cancelAnimationFrame(focusOutRaf);
+      focusOutRaf = window.requestAnimationFrame(() => {
+        focusOutRaf = null;
+        updateKeyboard();
+      });
+    };
     vv.addEventListener('resize', updateKeyboard);
     document.addEventListener('focusin', updateKeyboard);
-    document.addEventListener('focusout', updateKeyboard);
+    document.addEventListener('focusout', onFocusOut);
     return () => {
+      if (focusOutRaf !== null) window.cancelAnimationFrame(focusOutRaf);
       vv.removeEventListener('resize', updateKeyboard);
       document.removeEventListener('focusin', updateKeyboard);
-      document.removeEventListener('focusout', updateKeyboard);
+      document.removeEventListener('focusout', onFocusOut);
     };
   }, []);
 
@@ -178,6 +187,9 @@ export function App() {
   // Quietly send cookieless Umami heartbeats (install / daily / monthly, opt-out in Settings).
   // `daily_active` waits until Mi account setup and active initial/launch sync settle so
   // `mi_connected`, `mi_region`, and synced `has_workouts` reflect real user state.
+  const apiRef = useRef<PulseApiClient | null>(null);
+  apiRef.current = api;
+  const clearInstallPrompt = useCallback(() => setDeferredInstallPrompt(null), []);
   const langRef = useRef(lang);
   langRef.current = lang;
   const themeRef = useRef(theme);
@@ -477,12 +489,7 @@ export function App() {
     !isStandaloneMobile() &&
     Boolean(api) &&
     Boolean(session) &&
-    Boolean(
-      dayData?.syncing ||
-        (dayData?.miConnected &&
-          dayData?.syncStatus?.lastSyncAt === null &&
-          dayData?.syncStatus?.lastSyncStatus !== 'error'),
-    );
+    Boolean(dayData?.syncing || dayData?.syncStatus?.lastSyncStatus === 'syncing');
 
   useEffect(() => {
     if (!shouldPollServerSync) return;
@@ -521,15 +528,24 @@ export function App() {
   );
 
   async function handleSyncNow() {
-    if (!api) return;
+    const activeApi = apiRef.current;
+    if (!activeApi) return;
     setSyncing(true);
     try {
-      await api.syncNow(7);
+      await activeApi.syncNow(7);
+      if (apiRef.current !== activeApi) return;
+      const curSelected = selectedDateRef.current;
+      const curToday = todayDateRef.current;
       await Promise.all([
-        loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined),
-        loadTrends(trendDays),
+        loadDashboard(curSelected && curSelected !== curToday ? curSelected : undefined),
+        loadTrends(trendDaysRef.current),
       ]);
     } catch (err) {
+      if (apiRef.current !== activeApi) return;
+      if (err instanceof ApiAuthError) {
+        handleSessionExpired();
+        return;
+      }
       // Errors surfaced in Settings sync status; also report coarse failure category once/day.
       if (!IS_DEMO_MODE && isAnalyticsEnabled()) {
         const failedStatus = {
@@ -538,25 +554,29 @@ export function App() {
           lastSyncError: err instanceof Error ? err.message : String(err ?? 'Sync failed'),
           lastCounts: null,
         };
-        void api
+        void activeApi
           .getMiStatus()
           .then((status) => trackSyncFailure(failedStatus, status.region))
           .catch(() => trackSyncFailure(failedStatus, null));
       }
     } finally {
-      setSyncing(false);
+      if (apiRef.current === activeApi) {
+        setSyncing(false);
+      }
     }
   }
 
   async function handlePullRefresh() {
-    if (!api) return;
+    if (!apiRef.current) return;
     if (dayData?.miConnected) {
       await handleSyncNow();
       return;
     }
+    const curSelected = selectedDateRef.current;
+    const curToday = todayDateRef.current;
     await Promise.all([
-      loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined),
-      loadTrends(trendDays),
+      loadDashboard(curSelected && curSelected !== curToday ? curSelected : undefined),
+      loadTrends(trendDaysRef.current),
     ]);
   }
 
@@ -835,7 +855,7 @@ export function App() {
             <InstallBanner
               lang={lang}
               deferredPrompt={deferredInstallPrompt}
-              onClearPrompt={() => setDeferredInstallPrompt(null)}
+              onClearPrompt={clearInstallPrompt}
             />
           )}
 

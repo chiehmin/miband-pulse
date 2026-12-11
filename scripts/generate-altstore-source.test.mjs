@@ -209,6 +209,38 @@ describe('AltStore source manifest generator', () => {
     ]);
     expect(meta.version).toBe('0.1.7');
     expect(meta.apkVersion).toBe('0.1.7');
+
+    // Undated IPA release must not outrank a dated release in buildAltStoreSource either
+    const src = buildAltStoreSource([
+      {
+        tag_name: 'v0.1.1',
+        draft: false,
+        prerelease: false,
+        published_at: '',
+        created_at: '',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.1-ios-unsigned.ipa',
+            size: 1000,
+            browser_download_url: 'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.1/a.ipa',
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.1.7',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-11T12:00:00Z',
+        assets: [
+          {
+            name: 'miband-pulse-0.1.7-ios-unsigned.ipa',
+            size: 2000,
+            browser_download_url: 'https://github.com/chiehmin/miband-pulse/releases/download/v0.1.7/b.ipa',
+          },
+        ],
+      },
+    ]);
+    expect(src.apps[0].versions[0].version).toBe('0.1.7');
   });
 
   it('fails non-zero in strict/CI mode when GitHub Releases API is unreachable', async () => {
