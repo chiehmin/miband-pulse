@@ -201,11 +201,11 @@ Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**.
     npm run cap:sync:android -w @miband-pulse/mobile
     cd packages/mobile/android && ./gradlew assembleRelease
     ```
-- **iOS (`.ipa`) — Pre-built Unsigned IPA + SideStore / AltStore Source:**
-  - ✨ **[One-Tap Add to SideStore / AltStore](https://cmwang.dev/miband-pulse/#sidestore-source)** (auto-updates via `https://cmwang.dev/miband-pulse/altstore-source.json`)
+- **iOS (`.ipa`) — Pre-built Unsigned IPA + Official AltStore Source:**
+  - ✨ **[One-Tap Add to AltStore](https://cmwang.dev/miband-pulse/#altstore-source)** (auto-updates via `https://cmwang.dev/miband-pulse/altstore-source.json`)
   - 👉 **[Download Latest Unsigned iOS IPA (GitHub Releases)](https://github.com/chiehmin/miband-pulse/releases/latest)** (`miband-pulse-x.y.z-ios-unsigned.ipa`)
-  - 📖 **[Full iOS Sideloading Guide (SideStore / AltStore / Sideloadly / LiveContainer / TrollStore)](docs/ios-sideload.md#english-guide)**
-  - Requires **no paid Apple Developer account or special entitlements** — install with a free Apple ID via **SideStore** (recommended for PC-free Wi-Fi auto-refresh), **AltStore**, or **Sideloadly**. Re-signing future `.ipa` updates with the same tool and Apple ID keeps your local SQLite history and Keychain login intact.
+  - 📖 **[Full iOS Sideloading Guide (AltStore / Sideloadly / LiveContainer / TrollStore)](docs/ios-sideload.md#english-guide)**
+  - Requires **no paid Apple Developer account or special entitlements** — install with a free Apple ID via **[AltStore](https://altstore.io/)** (recommended, supports automatic Wi-Fi refreshes via AltServer + one-tap source updates) or **Sideloadly**. Re-signing future `.ipa` updates with the same tool and Apple ID keeps your local SQLite history and Keychain login intact.
   - Or compile from source on macOS (Xcode + CocoaPods) for direct device install / TestFlight:
     ```bash
     npm install
@@ -213,7 +213,7 @@ Run MiBand Pulse directly on your phone with **no home server, NAS, or Docker**.
     npm run cap:sync:ios -w @miband-pulse/mobile
     open packages/mobile/ios/App/App.xcworkspace
     ```
-  > **iOS note:** Free Apple ID sideloads require a 7-day refresh (automated over Wi-Fi with SideStore). If you prefer zero-maintenance iPhone access without sideloading, Option 2 (Docker/Node self-hosting + Safari PWA) never expires.
+  > **iOS note:** Free Apple ID sideloads require a 7-day refresh (automatically refreshed over Wi-Fi with AltStore + AltServer). If you prefer zero-maintenance iPhone access without sideloading, Option 2 (Docker/Node self-hosting + Safari PWA) never expires.
 - **Native mobile touches:** Pull-to-refresh sync, horizontal swipe between days on Today, pinned App Bar, foreground/background auto-sync, and automatic GitHub Releases update alerts (direct APK download on Android, direct IPA download on iOS).
 
 ---

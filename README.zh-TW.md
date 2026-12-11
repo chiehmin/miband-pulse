@@ -201,11 +201,11 @@ flowchart LR
     npm run cap:sync:android -w @miband-pulse/mobile
     cd packages/mobile/android && ./gradlew assembleRelease
     ```
-- **iOS（`.ipa`）— 預先編譯的未簽章 IPA ＋ SideStore / AltStore 官方軟體源：**
-  - ✨ **[一鍵加入 SideStore / AltStore 軟體源](https://cmwang.dev/miband-pulse/#sidestore-source)**（自動接收更新：`https://cmwang.dev/miband-pulse/altstore-source.json`）
+- **iOS（`.ipa`）— 預先編譯的未簽章 IPA ＋ AltStore 官方軟體源：**
+  - ✨ **[一鍵加入 AltStore 官方軟體源](https://cmwang.dev/miband-pulse/#altstore-source)**（自動接收更新：`https://cmwang.dev/miband-pulse/altstore-source.json`）
   - 👉 **[前往 GitHub Releases 下載最新未簽章 iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest)**（`miband-pulse-x.y.z-ios-unsigned.ipa`）
-  - 📖 **[完整 iOS Sideload 安裝指南（SideStore / AltStore / Sideloadly / LiveContainer / TrollStore）](docs/ios-sideload.md#繁體中文指南)**
-  - 不使用任何付費 Apple Developer 專屬權限，直接以免費 Apple ID 透過 **SideStore**（推薦，可在手機上透過 Wi-Fi 自動續簽免接電腦）、**AltStore** 或 **Sideloadly** 重新簽章即可安裝；未來新版以同一工具與同一個 Apple ID 覆蓋安裝不會遺失本機資料與登入狀態。
+  - 📖 **[完整 iOS Sideload 安裝指南（AltStore / Sideloadly / LiveContainer / TrollStore）](docs/ios-sideload.md#繁體中文指南)**
+  - 不使用任何付費 Apple Developer 專屬權限，直接以免費 Apple ID 透過 **[AltStore](https://altstore.io/)**（推薦，支援官方軟體源自動更新與同區網 Wi-Fi 自動續簽）或 **Sideloadly** 重新簽章即可安裝；未來新版以同一工具與同一個 Apple ID 覆蓋安裝不會遺失本機資料與登入狀態。
   - 或於 macOS（需安裝 Xcode 與 CocoaPods）從原始碼編譯／上架 TestFlight：
     ```bash
     npm install
@@ -213,7 +213,7 @@ flowchart LR
     npm run cap:sync:ios -w @miband-pulse/mobile
     open packages/mobile/ios/App/App.xcworkspace
     ```
-  > **iOS 說明：** 免費 Apple ID 側載每 7 天需續簽一次（使用 SideStore 可在手機上 Wi-Fi 自動續簽）；若想在 iPhone 上完全免續簽，「方式二：自架伺服器 + Safari PWA」仍是零維護的最佳選擇。
+  > **iOS 說明：** 免費 Apple ID 側載每 7 天需續簽一次（搭配 AltStore + AltServer 可於同區網 Wi-Fi 自動續簽）；若想在 iPhone 上完全免續簽，「方式二：自架伺服器 + Safari PWA」仍是零維護的最佳選擇。
 - **手機操作體驗：** 支援下拉更新同步、今日頁左右滑動切換日期、固定頂部列、前景／背景自動同步，以及自動檢查 GitHub Releases 新版更新（Android 直接下載 APK、iOS 直接下載 IPA）。
 
 ---

@@ -1015,8 +1015,8 @@
           </a>
         </div>
         <div class="hero-note">
-          <span lang="zh">支援 Android 簽章 APK 與 iOS 未簽章 IPA（SideStore / AltStore 側載）免自架，也支援 Docker 自架與線上 Demo</span>
-          <span lang="en">Signed Android APK &amp; unsigned iOS IPA (SideStore / AltStore sideload) with zero server, or self-host with Docker</span>
+          <span lang="zh">支援 Android 簽章 APK 與 iOS 未簽章 IPA（AltStore 側載）免自架，也支援 Docker 自架與線上 Demo</span>
+          <span lang="en">Signed Android APK &amp; unsigned iOS IPA (AltStore sideload) with zero server, or self-host with Docker</span>
         </div>
 
         <div class="rings">
@@ -1275,8 +1275,8 @@
               <span lang="en">Standalone Mobile App (Android APK / iOS IPA)</span>
             </h3>
             <p>
-              <span lang="zh">免 NAS、免主機、免設定伺服器！提供 <strong>Android 簽章 APK</strong> 直接安裝，以及 <strong>iOS 未簽章 IPA</strong>（免費 Apple ID 透過 SideStore / AltStore / Sideloadly 側載）。近 60 天數據保存在本機 SQLite，憑證加密存於 Keystore / Keychain，並內建自動檢查新版更新。</span>
-              <span lang="en">No NAS or server required. Download the <strong>signed Android APK</strong> directly, or sideload the <strong>unsigned iOS IPA</strong> with a free Apple ID via SideStore / AltStore / Sideloadly. Keeps 60 days in on-device SQLite with Keystore / Keychain token encryption and automatic GitHub Releases update alerts.</span>
+              <span lang="zh">免 NAS、免主機、免設定伺服器！提供 <strong>Android 簽章 APK</strong> 直接安裝，以及 <strong>iOS 未簽章 IPA</strong>（免費 Apple ID 透過 AltStore / Sideloadly 側載）。近 60 天數據保存在本機 SQLite，憑證加密存於 Keystore / Keychain，並內建自動檢查新版更新。</span>
+              <span lang="en">No NAS or server required. Download the <strong>signed Android APK</strong> directly, or sideload the <strong>unsigned iOS IPA</strong> with a free Apple ID via AltStore / Sideloadly. Keeps 60 days in on-device SQLite with Keystore / Keychain token encryption and automatic GitHub Releases update alerts.</span>
             </p>
           </div>
           <div class="actions">
@@ -1302,11 +1302,12 @@
           </div>
         </div>
 
-        <div class="source-strip reveal" id="sidestore-source">
+        <span id="sidestore-source"></span>
+        <div class="source-strip reveal" id="altstore-source">
           <div class="source-meta">
             <div class="source-title">
-              <span lang="zh">🍎 SideStore / AltStore 一鍵軟體源（自動推送 iOS 新版更新）</span>
-              <span lang="en">🍎 SideStore / AltStore Source (One-Tap Install &amp; Auto Updates)</span>
+              <span lang="zh">🍎 AltStore 官方一鍵軟體源（自動推送 iOS 新版更新）</span>
+              <span lang="en">🍎 Official AltStore Source (One-Tap Install &amp; Auto Updates)</span>
             </div>
             <div class="source-url-row">
               <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
@@ -1316,17 +1317,19 @@
           <div class="source-btns">
             <a
               class="btn btn-primary btn-sm"
-              href="sidestore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
-              data-umami-event="add-sidestore-source"
-            >
-              <span lang="zh">一鍵加入 SideStore</span><span lang="en">Add to SideStore</span>
-            </a>
-            <a
-              class="btn btn-ghost btn-sm"
               href="altstore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
               data-umami-event="add-altstore-source"
             >
-              <span lang="zh">加入 AltStore</span><span lang="en">Add to AltStore</span>
+              <span lang="zh">一鍵加入 AltStore</span><span lang="en">Add to AltStore</span>
+            </a>
+            <a
+              class="btn btn-ghost btn-sm"
+              href="https://altstore.io/"
+              target="_blank"
+              rel="noopener"
+              data-umami-event="get-altstore"
+            >
+              <span lang="zh">下載 AltStore</span><span lang="en">Get AltStore</span>
             </a>
           </div>
         </div>

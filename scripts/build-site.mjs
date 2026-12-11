@@ -1,6 +1,6 @@
 // Assembles the GitHub Pages site:
 //   _site/                      ← landing page (site/) + shared icons + README screenshots
-//   _site/altstore-source.json  ← live SideStore / AltStore source feed from GitHub Releases
+//   _site/altstore-source.json  ← live AltStore source feed from GitHub Releases
 //   _site/demo/                 ← demo build of the real PWA (packages/web/dist, VITE_DEMO_MODE=true)
 // Run `npm run build:pages` (builds the demo first) and preview with `npx serve _site`.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';

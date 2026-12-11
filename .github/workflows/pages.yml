@@ -32,7 +32,7 @@ jobs:
           node-version: "24"
           cache: "npm"
       - run: npm ci
-      - name: Build landing page, AltStore/SideStore source + demo
+      - name: Build landing page, AltStore source + demo
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run build:pages

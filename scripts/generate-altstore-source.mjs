@@ -186,7 +186,7 @@ export function buildAltStoreSource(releases) {
         {
           title: `MiBand Pulse v${latest.version} is out`,
           identifier: `miband-pulse-release-${latest.version}`,
-          caption: 'Tap to install or update directly in SideStore / AltStore.',
+          caption: 'Tap to install or update directly in AltStore.',
           date: latest.date,
           tintColor: '#10b981',
           imageURL: `${SITE_BASE_URL}/og-image.png`,
@@ -203,7 +203,7 @@ export function buildAltStoreSource(releases) {
     sourceURL: SOURCE_URL,
     subtitle: 'Open-source HRV Recovery, Strain & Sleep analytics for Xiaomi Mi Bands',
     description:
-      'Official SideStore & AltStore source for MiBand Pulse. Subscribe once to install and receive automatic updates for the standalone zero-server iOS app.',
+      'Official AltStore source for MiBand Pulse. Subscribe once to install and receive automatic updates for the standalone zero-server iOS app.',
     iconURL: `${SITE_BASE_URL}/icon-512.png`,
     headerURL: `${SITE_BASE_URL}/og-image.png`,
     website: `${SITE_BASE_URL}/`,
