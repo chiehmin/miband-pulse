@@ -1,9 +1,25 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
 import type { MiCredentials } from '@miband-pulse/core';
 
 const CREDENTIALS_KEY = 'miband_pulse_mi_credentials_v1';
 const DEVICE_ID_KEY = 'miband_pulse_mi_device_id_v1';
+
+interface MiSecureStorageNativePlugin {
+  get(options: { key: string }): Promise<{ value: string }>;
+  set(options: { key: string; value: string }): Promise<{ value: boolean }>;
+  remove(options: { key: string }): Promise<{ value: boolean }>;
+}
+
+const MiSecureStorage = registerPlugin<MiSecureStorageNativePlugin>('MiSecureStorage');
+
+function isNotFoundError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  if (e.code === 'NOT_FOUND') return true;
+  const msg = String(e.message ?? '').toLowerCase();
+  return msg.includes('does not exist') || msg.includes('not found');
+}
 
 export interface MobileCredentialStore {
   loadCredentials(): Promise<MiCredentials | null>;
@@ -13,11 +29,17 @@ export interface MobileCredentialStore {
 }
 
 /**
- * Hardware-backed credential store using iOS Keychain and Android Keystore
- * (EncryptedSharedPreferences) via `capacitor-secure-storage-plugin`.
+ * Hardware-backed credential store using our fail-closed native `MiSecureStorage`
+ * plugin (AndroidKeyStore AES-256-GCM / iOS Keychain `AfterFirstUnlockThisDeviceOnly`
+ * with reinstall cleanup), transparently migrating any legacy `capacitor-secure-storage-plugin`
+ * entries on first read.
  */
 export class NativeSecureCredentialStore implements MobileCredentialStore {
   private readonly isNative = Capacitor.isNativePlatform();
+
+  private useNativePlugin(): boolean {
+    return this.isNative && Capacitor.isPluginAvailable('MiSecureStorage');
+  }
 
   private async getItem(key: string): Promise<string | null> {
     if (!this.isNative) {
@@ -27,18 +49,54 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
         return null;
       }
     }
+
+    if (this.useNativePlugin()) {
+      try {
+        const { value } = await MiSecureStorage.get({ key });
+        return value ?? null;
+      } catch (err) {
+        if (!isNotFoundError(err)) {
+          console.error(`[MiSecureStorage] Read failed for ${key}:`, err);
+          return null;
+        }
+      }
+      // One-time transparent migration from legacy capacitor-secure-storage-plugin
+      try {
+        const { value } = await SecureStoragePlugin.get({ key });
+        if (value) {
+          await MiSecureStorage.set({ key, value });
+          await SecureStoragePlugin.remove({ key }).catch(() => undefined);
+          return value;
+        }
+      } catch {
+        // Key absent in legacy storage too
+      }
+      return null;
+    }
+
     try {
       const { value } = await SecureStoragePlugin.get({ key });
       return value ?? null;
-    } catch {
-      // SecureStoragePlugin rejects when the key does not exist yet
+    } catch (err) {
+      if (!isNotFoundError(err)) {
+        console.error(`[SecureStorage] Read failed for ${key}:`, err);
+      }
       return null;
     }
   }
 
   private async setItem(key: string, value: string): Promise<void> {
     if (!this.isNative) {
-      localStorage.setItem(key, value);
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // ignore storage quota / private mode error in browser preview
+      }
+      return;
+    }
+    if (this.useNativePlugin()) {
+      await MiSecureStorage.set({ key, value });
+      await SecureStoragePlugin.remove({ key }).catch(() => undefined);
       return;
     }
     await SecureStoragePlugin.set({ key, value });
@@ -46,14 +104,17 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
 
   private async removeItem(key: string): Promise<void> {
     if (!this.isNative) {
-      localStorage.removeItem(key);
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // ignore
+      }
       return;
     }
-    try {
-      await SecureStoragePlugin.remove({ key });
-    } catch {
-      // Ignore missing-key errors on removal
+    if (this.useNativePlugin()) {
+      await MiSecureStorage.remove({ key }).catch(() => undefined);
     }
+    await SecureStoragePlugin.remove({ key }).catch(() => undefined);
   }
 
   async loadCredentials(): Promise<MiCredentials | null> {

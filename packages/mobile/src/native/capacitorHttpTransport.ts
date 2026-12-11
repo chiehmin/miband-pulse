@@ -107,13 +107,21 @@ export function createCapacitorHttpTransport(): MiHttpTransport {
 
       if (responseType === 'bytes') {
         const b64 = typeof res.data === 'string' ? res.data : '';
+        let bytes: Uint8Array = new Uint8Array(0);
+        if (b64 && res.status >= 200 && res.status < 300) {
+          try {
+            bytes = base64ToBytes(b64);
+          } catch {
+            bytes = new Uint8Array(0);
+          }
+        }
         return {
           status: res.status,
           ok: res.status >= 200 && res.status < 300,
           headers,
           setCookies,
           text: '',
-          bytes: b64 ? base64ToBytes(b64) : new Uint8Array(0),
+          bytes,
         };
       }
 
