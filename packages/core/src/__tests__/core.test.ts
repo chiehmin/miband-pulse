@@ -23,6 +23,7 @@ import {
   MiHttpResponse,
   MiHttpTransport,
   parsePrimaryWearableModel,
+  pullMiFitnessBatch,
   PulseDataReader,
   rc4Transform,
   resolveWearableModelName,
@@ -538,5 +539,82 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     // Virtual / PII inputs return null
     expect(resolveWearableModelName('mihlth.xiaomi.fitness.phone')).toBeNull();
     expect(resolveWearableModelName('9876543210')).toBeNull();
+  });
+
+  it('chunks multi-day fetchAllByTimeChunked requests and narrows incremental sync windows cleanly', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('core-chunk-test-key-0123456789'));
+    const recordedRanges: Array<{ key: string; start: number; end: number }> = [];
+
+    const transport: MiHttpTransport = {
+      async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        const params = new URLSearchParams(req.body ?? '');
+        const signedNonce = computeSignedNonce(ssecurity, params.get('_nonce')!);
+        const payload = JSON.parse(
+          bytesToUtf8(rc4Transform(signedNonce, base64ToBytes(params.get('data')!))),
+        ) as { key?: string; start_time?: number; end_time?: number };
+        const key = req.url.includes('get_sport_records_by_time')
+          ? 'sport_records'
+          : req.url.includes('get_source_list')
+            ? 'source_list'
+            : (payload.key ?? 'unknown');
+        if (payload.start_time != null && payload.end_time != null) {
+          recordedRanges.push({ key, start: payload.start_time, end: payload.end_time });
+        }
+
+        const respPlain = JSON.stringify({
+          code: 0,
+          result: req.url.includes('get_sport_records_by_time')
+            ? { sport_records: [], has_more: false }
+            : req.url.includes('get_source_list')
+              ? { list: [] }
+              : {
+                  data_list:
+                    key === 'heart_rate' && payload.start_time != null
+                      ? [{ key: 'heart_rate', time: payload.start_time + 60, value: JSON.stringify({ time: payload.start_time + 60, bpm: 72 }) }]
+                      : [],
+                  has_more: false,
+                },
+        });
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+        };
+      },
+    };
+
+    const creds = {
+      userId: '123',
+      ssecurity,
+      serviceToken: 'svc',
+      passToken: 'pt',
+      deviceId: 'wb_1',
+      region: 'sg',
+    };
+
+    // 1. Multi-day chunked query (3 days, 1d chunks) issues 3 chunk calls and merges all rows
+    const client = new MiDataClient(creds, transport);
+    const end = 1765240000;
+    const rows = await client.fetchAllByTimeChunked('heart_rate', end - 3 * 86_400, end, {
+      chunkSec: 86_400,
+      concurrency: 2,
+    });
+    expect(rows).toHaveLength(3);
+    expect(recordedRanges.filter((r) => r.key === 'heart_rate')).toHaveLength(3);
+
+    // 2. Incremental pullMiFitnessBatch narrows heart_rate to ~6h while keeping sleep/workouts >= 48h
+    recordedRanges.length = 0;
+    const nowSec = Math.floor(Date.now() / 1000);
+    await pullMiFitnessBatch(creds, 7, 'Asia/Taipei', transport, { sinceSec: nowSec - 1800 });
+
+    const hrCalls = recordedRanges.filter((r) => r.key === 'heart_rate');
+    const sleepCalls = recordedRanges.filter((r) => r.key === 'sleep');
+    const sportCalls = recordedRanges.filter((r) => r.key === 'sport_records');
+    expect(hrCalls).toHaveLength(1);
+    expect(hrCalls[0].end - hrCalls[0].start).toBeLessThan(8 * 3600);
+    expect(sleepCalls[0].end - sleepCalls[0].start).toBeGreaterThanOrEqual(47 * 3600);
+    expect(sportCalls[0].end - sportCalls[0].start).toBeGreaterThanOrEqual(47 * 3600);
   });
 });

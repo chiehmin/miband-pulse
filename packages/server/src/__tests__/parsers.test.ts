@@ -142,4 +142,27 @@ describe('MiFitnessParsers', () => {
     expect(workouts[0].zonesSec.aerobic).toBe(455);
     expect(workouts[0].zonesSec.anaerobic).toBe(850);
   });
+
+  it('prefers hardware wearable stream over xiaomiwear_app / hlth.gen_* mirror streams for steps & calories', () => {
+    const bandSid = '900123456';
+    const steps = parseStepsRecords([
+      { time: 3600, sid: bandSid, value: JSON.stringify({ time: 3600, steps: 144 }) },
+      { time: 3600, sid: 'xiaomiwear_app', value: JSON.stringify({ time: 3600, steps: 156 }) },
+      { time: 3660, sid: bandSid, value: JSON.stringify({ time: 3660, steps: 103 }) },
+      { time: 3660, sid: 'hlth.gen_phone', value: JSON.stringify({ time: 3660, steps: 112 }) },
+    ]);
+    expect(steps).toEqual([{ timestamp: 3600, steps: 247 }]);
+
+    const calories = parseCaloriesRecords([
+      { time: 3600, sid: bandSid, value: JSON.stringify({ time: 3600, calories: 10 }) },
+      { time: 3600, sid: 'xiaomiwear_app', value: JSON.stringify({ time: 3600, calories: 14 }) },
+    ]);
+    expect(calories).toEqual([{ timestamp: 3600, calories: 10 }]);
+
+    // Falls back cleanly to app/phone records if no wearable stream is present at all
+    const phoneOnly = parseStepsRecords([
+      { time: 3600, sid: 'xiaomiwear_app', value: JSON.stringify({ time: 3600, steps: 88 }) },
+    ]);
+    expect(phoneOnly).toEqual([{ timestamp: 3600, steps: 88 }]);
+  });
 });

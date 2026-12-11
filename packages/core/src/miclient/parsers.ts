@@ -28,7 +28,18 @@ function numField(obj: Record<string, unknown>, ...keys: string[]): number | nul
 }
 
 function isPhoneStream(sid?: string): boolean {
-  return Boolean(sid && sid.startsWith('hlth.gen_'));
+  if (!sid) return false;
+  return (
+    sid.startsWith('hlth.gen_') ||
+    sid === 'xiaomiwear_app' ||
+    sid === 'xiaomiwear_app_manually'
+  );
+}
+
+/** Prefer hardware wearable streams over phone/app mirror streams when wearable data exists. */
+function preferWearableEntries(entries: RawFitnessEntry[]): RawFitnessEntry[] {
+  const wearable = entries.filter((e) => !isPhoneStream(e.sid));
+  return wearable.length > 0 ? wearable : entries;
 }
 
 export function formatDateInTz(epochSec: number, timeZone: string): string {
@@ -258,10 +269,11 @@ export function parseSpO2Samples(entries: RawFitnessEntry[]): SpO2Sample[] {
 }
 
 export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
-  // Mi Fitness emits per-interval step deltas (e.g. 19, 12 per minute/window).
-  // First deduplicate by exact timestamp, then sum unique intervals per hour.
+  // Mi Fitness emits per-interval step deltas from both the band hardware (`sid: <did>`)
+  // and phone/app mirror streams (`sid: xiaomiwear_app` / `hlth.gen_*`). Prefer hardware
+  // wearable streams when present so overlapping phone estimates never inflate band totals.
   const byTs = new Map<number, number>();
-  for (const entry of entries) {
+  for (const entry of preferWearableEntries(entries)) {
     try {
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const steps = numField(obj, 'steps', 'step');
@@ -286,9 +298,9 @@ export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
 }
 
 export function parseCaloriesRecords(entries: RawFitnessEntry[]): CaloriesRecord[] {
-  // Like steps, Mi Fitness emits per-interval active calorie deltas.
+  // Like steps, prefer hardware wearable calorie deltas over phone/app mirror streams.
   const byTs = new Map<number, number>();
-  for (const entry of entries) {
+  for (const entry of preferWearableEntries(entries)) {
     try {
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const calories = numField(obj, 'calories', 'calorie', 'cal');

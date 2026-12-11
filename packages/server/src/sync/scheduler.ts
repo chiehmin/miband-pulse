@@ -67,7 +67,7 @@ export class SyncScheduler {
 
         const status = this.db.getSyncStatus(user.id);
         if (!status.lastSyncAt || nowSec - status.lastSyncAt >= intervalMin * 60) {
-          await this.syncNow(3, user.id).catch((err) => {
+          await this.syncNow(7, user.id, { incremental: true }).catch((err) => {
             console.error(
               `[MiBand Pulse] Scheduled sync failed for "${user.username}":`,
               (err as Error).message,
@@ -80,25 +80,37 @@ export class SyncScheduler {
     }
   }
 
-  async syncNow(days = 7, userId = DEFAULT_USER_ID): Promise<SyncResult> {
+  async syncNow(
+    days = 7,
+    userId = DEFAULT_USER_ID,
+    options: { incremental?: boolean } = {},
+  ): Promise<SyncResult> {
     const existing = this.inFlightByUser.get(userId);
     if (existing) return existing;
     const clampedDays = Math.min(90, Math.max(1, Math.round(days)));
 
-    const promise = this.executeSync(clampedDays, userId).finally(() => {
+    const promise = this.executeSync(clampedDays, userId, options).finally(() => {
       this.inFlightByUser.delete(userId);
     });
     this.inFlightByUser.set(userId, promise);
     return promise;
   }
 
-  private async executeSync(days: number, userId: string): Promise<SyncResult> {
+  private async executeSync(
+    days: number,
+    userId: string,
+    options: { incremental?: boolean } = {},
+  ): Promise<SyncResult> {
     const creds = this.db.loadMiCredentials(userId);
     if (!creds) {
       throw new Error('Mi Fitness account is not connected.');
     }
 
     const prevStatus = this.db.getSyncStatus(userId);
+    const sinceSec =
+      options.incremental && prevStatus.lastSyncAt && prevStatus.lastSyncStatus === 'ok'
+        ? prevStatus.lastSyncAt
+        : undefined;
     this.db.saveSyncStatus(
       {
         ...prevStatus,
@@ -113,6 +125,8 @@ export class SyncScheduler {
         creds,
         days,
         this.timeZone,
+        undefined,
+        sinceSec ? { sinceSec } : {},
       );
       if (credentialsUpdated) {
         this.db.saveMiCredentials(credentials, userId);
