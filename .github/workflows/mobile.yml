@@ -155,6 +155,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download built Android APK
         uses: actions/download-artifact@v4
         with:
@@ -177,40 +179,7 @@ jobs:
           disk-size: 4096M
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -euo pipefail
-            APK_FILE="$(ls release-apk/*.apk | head -n 1)"
-            echo "Installing APK: ${APK_FILE}"
-            adb logcat -c
-            adb install -r "${APK_FILE}"
-            adb shell am start -W -n dev.cmwang.mibandpulse/.MainActivity
-            sleep 15
-
-            PID="$(adb shell pidof dev.cmwang.mibandpulse | tr -d '\r\n')"
-            if [ -z "${PID}" ]; then
-              echo "::error::MiBand Pulse Android process crashed or exited after launch."
-              adb logcat -d > logcat.txt || true
-              exit 1
-            fi
-            echo "App running cleanly with PID=${PID}"
-
-            adb logcat -d > logcat.txt
-            adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1 || touch ui.xml
-
-            if grep -Eqi "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|MiBand Pulse mobile init failed" logcat.txt ui.xml; then
-              echo "::error::Android startup / SQLite failure detected!"
-              grep -Eni "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|MiBand Pulse mobile init failed|Capacitor" logcat.txt | tail -n 80 || true
-              exit 1
-            fi
-
-            if grep -A 5 "FATAL EXCEPTION" logcat.txt | grep -q "dev.cmwang.mibandpulse"; then
-              echo "::error::Android FATAL EXCEPTION in dev.cmwang.mibandpulse!"
-              grep -A 25 "FATAL EXCEPTION" logcat.txt | tail -n 80 || true
-              exit 1
-            fi
-
-            echo "Android emulator smoke test passed (process alive, SQLite initialized cleanly)."
+          script: bash scripts/android-smoke-test.sh
 
       - name: Upload smoke-test diagnostics on failure
         if: failure()
