@@ -3,7 +3,7 @@
   "version": "0.1.5",
   "license": "CC-BY-NC-SA-4.0",
   "private": true,
-  "description": "Self-hosted Mi Band Recovery, Strain & Sleep analytics dashboard (PWA + Node.js/Docker)",
+  "description": "Open-source Mi Band HRV, Recovery, Strain & Sleep analytics — Android APK, iOS IPA & Self-hosted Docker/PWA",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
