@@ -35,7 +35,7 @@ export function hideNativeSplashScreen(): void {
 }
 
 export async function getNativeAppVersion(): Promise<string> {
-  const fallback = import.meta.env.VITE_APP_VERSION || '0.1.8';
+  const fallback = import.meta.env.VITE_APP_VERSION || '0.1.9';
   if (!Capacitor.isNativePlatform()) return fallback;
   try {
     const info = await App.getInfo();
