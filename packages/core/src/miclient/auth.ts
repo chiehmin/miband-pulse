@@ -44,24 +44,59 @@ export function absAccountUrl(url: string): string {
     : `${ACCOUNT_DOMAIN}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
-export class SimpleCookieJar {
-  private readonly cookies = new Map<string, { value: string; domain: string }>();
+function normalizeCookieDomain(domain: string): string {
+  const d = domain.trim().toLowerCase();
+  return d.startsWith('.') ? d.slice(1) : d;
+}
 
-  set(name: string, value: string, domain = '.xiaomi.com'): void {
+function isValidTokenValue(val?: string | null): boolean {
+  const trimmed = (val ?? '').trim();
+  return trimmed.length > 0 && trimmed.toUpperCase() !== 'EXPIRED';
+}
+
+function parsePassportJson(res: MiHttpResponse, context: string): Record<string, unknown> {
+  const raw = stripXiaomiJsonPrefix(res.text);
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('non-object JSON');
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new Error(
+      `Xiaomi Passport returned unexpected response for ${context} (HTTP ${res.status}): ${raw.slice(0, 120)}`,
+    );
+  }
+}
+
+export class SimpleCookieJar {
+  private readonly cookies = new Map<
+    string,
+    { value: string; domain: string; hostOnly: boolean; seq: number }
+  >();
+  private nextSeq = 1;
+
+  set(name: string, value: string, domain = '.xiaomi.com', hostOnly = false): void {
     const clean = value.replace(/^"(.*)"$/, '$1').trim();
+    const normDomain = normalizeCookieDomain(domain);
     if (!clean || clean.toUpperCase() === 'EXPIRED') {
-      this.delete(name, domain);
+      this.delete(name, normDomain);
       return;
     }
-    this.cookies.set(`${domain}|${name}`, { value: clean, domain });
+    this.cookies.set(`${normDomain}|${name}`, {
+      value: clean,
+      domain: normDomain,
+      hostOnly,
+      seq: this.nextSeq++,
+    });
   }
 
   delete(name: string, domain?: string): void {
     if (domain) {
-      const target = domain.startsWith('.') ? domain.slice(1) : domain;
+      const target = normalizeCookieDomain(domain);
       for (const [key, entry] of this.cookies.entries()) {
         const n = key.slice(key.indexOf('|') + 1);
-        const d = entry.domain.startsWith('.') ? entry.domain.slice(1) : entry.domain;
+        const d = entry.domain;
         if (n === name && (d === target || target.endsWith(`.${d}`) || d.endsWith(`.${target}`))) {
           this.cookies.delete(key);
         }
@@ -86,13 +121,18 @@ export class SimpleCookieJar {
       const rawValue = parts[0].slice(eq + 1).trim();
       const cleanValue = rawValue.replace(/^"(.*)"$/, '$1').trim();
 
-      let domain = requestHost.toLowerCase();
+      let domain = normalizeCookieDomain(requestHost);
+      let hostOnly = true;
       let expired = cleanValue === '' || cleanValue.toUpperCase() === 'EXPIRED';
 
       for (const attr of parts.slice(1)) {
         const lower = attr.toLowerCase();
         if (lower.startsWith('domain=')) {
-          domain = attr.slice(7).trim().toLowerCase();
+          const specified = normalizeCookieDomain(attr.slice(7));
+          if (specified) {
+            domain = specified;
+            hostOnly = false;
+          }
         } else if (lower.startsWith('max-age=')) {
           const maxAge = Number(attr.slice(8).trim());
           if (Number.isFinite(maxAge) && maxAge <= 0) expired = true;
@@ -105,32 +145,53 @@ export class SimpleCookieJar {
       if (expired) {
         this.delete(name, domain);
       } else {
-        this.cookies.set(`${domain}|${name}`, { value: cleanValue, domain });
+        this.cookies.set(`${domain}|${name}`, {
+          value: cleanValue,
+          domain,
+          hostOnly,
+          seq: this.nextSeq++,
+        });
       }
     }
   }
 
   headerForHost(host: string): string {
-    const h = host.toLowerCase();
-    const matched = new Map<string, string>();
+    const h = normalizeCookieDomain(host);
+    const candidates: Array<{ name: string; value: string; domainLen: number; seq: number }> = [];
     for (const [key, entry] of this.cookies.entries()) {
       const name = key.slice(key.indexOf('|') + 1);
-      const d = entry.domain.startsWith('.') ? entry.domain.slice(1) : entry.domain;
-      if (h === d || h.endsWith(`.${d}`)) {
-        matched.set(name, entry.value);
+      const matches = entry.hostOnly
+        ? h === entry.domain
+        : h === entry.domain || h.endsWith(`.${entry.domain}`);
+      if (matches) {
+        candidates.push({
+          name,
+          value: entry.value,
+          domainLen: entry.domain.length,
+          seq: entry.seq,
+        });
       }
+    }
+    // RFC 6265: more specific domains (longer) take precedence; newer updates win ties
+    candidates.sort((a, b) => a.domainLen - b.domainLen || a.seq - b.seq);
+    const matched = new Map<string, string>();
+    for (const c of candidates) {
+      matched.set(c.name, c.value);
     }
     return [...matched.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
   }
 
   find(name: string): string | undefined {
+    let best: { value: string; seq: number } | null = null;
     for (const [key, entry] of this.cookies.entries()) {
       const n = key.slice(key.indexOf('|') + 1);
-      if (n === name && entry.value && entry.value.toUpperCase() !== 'EXPIRED') {
-        return entry.value;
+      if (n === name && isValidTokenValue(entry.value)) {
+        if (!best || entry.seq > best.seq) {
+          best = { value: entry.value, seq: entry.seq };
+        }
       }
     }
-    return undefined;
+    return best?.value;
   }
 
   findServiceToken(sid = DEFAULT_SID): string | undefined {
@@ -143,7 +204,9 @@ function getHeader(res: MiHttpResponse, name: string): string | undefined {
 }
 
 function extractHeaderOrCookie(res: MiHttpResponse, jar: SimpleCookieJar, name: string): string {
-  return getHeader(res, name)?.trim() || jar.find(name) || '';
+  const hdr = getHeader(res, name)?.trim();
+  if (isValidTokenValue(hdr)) return hdr!;
+  return jar.find(name) || '';
 }
 
 async function fetchWithJar(
@@ -186,11 +249,14 @@ function extractRegionFromUrl(url: string): string | null {
       if (lower.includes('germany') || lower.includes('europe')) return 'de';
       if (lower.includes('russia')) return 'ru';
       if (lower.includes('india')) return 'i2';
-      if (lower.includes('us') || lower.includes('america')) return 'us';
+      if (/\bus\b|united\s*states|america|oregon/.test(lower)) return 'us';
     }
     const host = u.hostname.toLowerCase();
+    if (host === 'hlth.io.mi.com') return 'cn';
     const match = host.match(/^([a-z0-9]+)\.hlth\.io\.mi\.com$/);
-    if (match) return match[1];
+    if (match && (ALL_MI_REGIONS as readonly string[]).includes(match[1])) {
+      return match[1];
+    }
     return null;
   } catch {
     return null;
@@ -217,7 +283,9 @@ async function followStsRedirects(
 
     const headerServiceToken =
       getHeader(res, `${DEFAULT_SID}_serviceToken`) || getHeader(res, 'serviceToken');
-    if (headerServiceToken) serviceToken = headerServiceToken.trim();
+    if (headerServiceToken && isValidTokenValue(headerServiceToken)) {
+      serviceToken = headerServiceToken.trim();
+    }
     const jarToken = jar.findServiceToken(DEFAULT_SID);
     if (jarToken) serviceToken = jarToken;
 
@@ -225,15 +293,17 @@ async function followStsRedirects(
     userId = extractHeaderOrCookie(res, jar, 'userId') || userId;
     passToken = extractHeaderOrCookie(res, jar, 'passToken') || passToken;
 
-    if (serviceToken) break;
-
     const location = getHeader(res, 'location');
     if (res.status >= 300 && res.status < 400 && location) {
-      currentUrl = new URL(location, currentUrl).toString();
-      const locRegion = extractRegionFromUrl(currentUrl);
+      const nextUrl = new URL(location, currentUrl).toString();
+      const locRegion = extractRegionFromUrl(nextUrl);
       if (locRegion) region = locRegion;
+      if (serviceToken) break;
+      currentUrl = nextUrl;
       continue;
     }
+
+    if (serviceToken) break;
     break;
   }
 
@@ -264,6 +334,8 @@ interface PendingSession {
   notificationUrl?: string;
   verifyPageUrl?: string;
   sessionWarmed?: boolean;
+  maskedTarget?: string;
+  otpSendCount?: number;
   captchaIck?: string;
   createdAt: number;
 }
@@ -285,8 +357,7 @@ async function fetchMetaLoginData(
   jar.set('deviceId', deviceId, '.xiaomi.com');
   const url = `${ACCOUNT_DOMAIN}/pass/serviceLogin?sid=${encodeURIComponent(DEFAULT_SID)}&_json=true`;
   const res = await fetchWithJar(transport, jar, url, { method: 'GET' });
-  const body = stripXiaomiJsonPrefix(res.text);
-  const obj = JSON.parse(body) as Record<string, unknown>;
+  const obj = parsePassportJson(res, 'serviceLogin');
   const sign = String(obj._sign ?? '');
   const qs = String(obj.qs ?? `?sid=${DEFAULT_SID}&_json=true`);
   const callback = String(obj.callback ?? DEFAULT_STS_CALLBACK);
@@ -306,8 +377,10 @@ async function exchangeAuthObject(
   const ssecurity = String(obj.ssecurity ?? '');
   const nonce = extractRawNonce(rawText) || (obj.nonce != null ? String(obj.nonce) : '');
   const location = String(obj.location ?? '');
-  const headerPass = getHeader(res, 'passToken')?.trim() ?? '';
-  const bodyPassToken = String(obj.passToken ?? '');
+  const rawHeaderPass = getHeader(res, 'passToken')?.trim() ?? '';
+  const headerPass = isValidTokenValue(rawHeaderPass) ? rawHeaderPass : '';
+  const rawBodyPass = String(obj.passToken ?? '').trim();
+  const bodyPassToken = isValidTokenValue(rawBodyPass) ? rawBodyPass : '';
   const cookiePassToken = jar.find('passToken') ?? '';
   let passToken = headerPass || bodyPassToken || cookiePassToken || oldPassToken;
 
@@ -349,14 +422,15 @@ async function exchangeAuthObject(
   };
 }
 
-async function warmOtpSession(session: PendingSession): Promise<string> {
+async function warmOtpSession(session: PendingSession, transport: MiHttpTransport): Promise<string> {
   if (!session.notificationUrl) return '';
-  if (session.sessionWarmed) return '';
-  session.sessionWarmed = true;
+  if (session.sessionWarmed) return session.maskedTarget ?? '';
 
-  let maskedTarget = '';
+  let maskedTarget = session.maskedTarget ?? '';
+  let warmedAny = false;
   try {
-    await fetchWithJar(session.transport, session.jar, session.notificationUrl, { method: 'GET' });
+    await fetchWithJar(transport, session.jar, session.notificationUrl, { method: 'GET' });
+    warmedAny = true;
   } catch {
     // continue
   }
@@ -366,11 +440,12 @@ async function warmOtpSession(session: PendingSession): Promise<string> {
     const context = u.searchParams.get('context') ?? '';
     if (context) {
       await fetchWithJar(
-        session.transport,
+        transport,
         session.jar,
         `${ACCOUNT_DOMAIN}/identity/list?sid=${DEFAULT_SID}&supportedMask=0&_locale=en_US&context=${encodeURIComponent(context)}`,
         { method: 'GET', headers: { Referer: session.notificationUrl } },
       );
+      warmedAny = true;
     }
   } catch {
     // continue
@@ -378,13 +453,14 @@ async function warmOtpSession(session: PendingSession): Promise<string> {
 
   try {
     const maskRes = await fetchWithJar(
-      session.transport,
+      transport,
       session.jar,
       `${ACCOUNT_DOMAIN}/identity/auth/verifyEmail?_flag=8&_json=true`,
       { method: 'GET', headers: { Referer: session.notificationUrl } },
     );
-    const maskObj = JSON.parse(stripXiaomiJsonPrefix(maskRes.text)) as Record<string, unknown>;
+    const maskObj = parsePassportJson(maskRes, 'verifyEmail mask');
     if (maskObj.email) maskedTarget = String(maskObj.email);
+    warmedAny = true;
   } catch {
     // continue
   }
@@ -392,6 +468,10 @@ async function warmOtpSession(session: PendingSession): Promise<string> {
   session.verifyPageUrl = session.notificationUrl
     .replace('/identity/authStart', '/identity/verifyEmail')
     .replace('/fe/service/identity/authStart', '/fe/service/identity/verifyEmail');
+  session.maskedTarget = maskedTarget;
+  if (warmedAny) {
+    session.sessionWarmed = true;
+  }
 
   return maskedTarget;
 }
@@ -400,15 +480,17 @@ export async function sendEmailOtp(
   challengeId: string,
   transportOverride?: MiHttpTransport,
 ): Promise<{ maskedTarget: string }> {
+  prunePendingSessions();
   const session = pendingSessions.get(challengeId);
   if (!session || !session.notificationUrl) {
     throw new Error('Verification session expired. Please sign in again.');
   }
   const transport = transportOverride ?? session.transport;
 
-  const maskedTarget = await warmOtpSession(session);
+  const maskedTarget = await warmOtpSession(session, transport);
+  const retry = String(session.otpSendCount ?? 0);
   const endpoint = `${ACCOUNT_DOMAIN}/identity/auth/sendEmailTicket?_dc=${Date.now()}`;
-  const form = new URLSearchParams({ retry: '0', icode: '', _json: 'true' });
+  const form = new URLSearchParams({ retry, icode: '', _json: 'true' });
   const res = await fetchWithJar(transport, session.jar, endpoint, {
     method: 'POST',
     headers: {
@@ -418,12 +500,13 @@ export async function sendEmailOtp(
     },
     body: form.toString(),
   });
-  const obj = JSON.parse(stripXiaomiJsonPrefix(res.text)) as Record<string, unknown>;
+  const obj = parsePassportJson(res, 'sendEmailTicket');
   const code = Number(obj.code ?? -1);
   if (code !== 0) {
     const desc = String(obj.desc ?? obj.description ?? `Failed to send OTP (code ${code})`);
     throw new Error(desc);
   }
+  session.otpSendCount = (session.otpSendCount ?? 0) + 1;
   return { maskedTarget };
 }
 
@@ -455,7 +538,7 @@ async function postLoginStep2(
     body: form.toString(),
   });
   const rawText = stripXiaomiJsonPrefix(res.text);
-  const obj = JSON.parse(rawText) as Record<string, unknown>;
+  const obj = parsePassportJson(res, 'loginStep2');
   return { res, obj, rawText };
 }
 
@@ -464,13 +547,14 @@ export async function verifyEmailOtp(
   otpCode: string,
   transportOverride?: MiHttpTransport,
 ): Promise<MiCredentials> {
+  prunePendingSessions();
   const session = pendingSessions.get(challengeId);
   if (!session || !session.notificationUrl) {
     throw new Error('Verification session expired. Please sign in again.');
   }
   const transport = transportOverride ?? session.transport;
 
-  await warmOtpSession(session);
+  await warmOtpSession(session, transport);
   const endpoint = `${ACCOUNT_DOMAIN}/identity/auth/verifyEmail?_dc=${Date.now()}`;
   const trimmedCode = otpCode.trim();
   const form = new URLSearchParams({
@@ -488,7 +572,7 @@ export async function verifyEmailOtp(
     },
     body: form.toString(),
   });
-  const obj = JSON.parse(stripXiaomiJsonPrefix(res.text)) as Record<string, unknown>;
+  const obj = parsePassportJson(res, 'verifyEmail');
   const code = Number(obj.code ?? -1);
   if (code !== 0) {
     const desc = String(obj.desc ?? obj.description ?? `OTP verification failed (code ${code})`);
@@ -567,13 +651,7 @@ export async function verifyEmailOtp(
     `&d=${encodeURIComponent(session.deviceId)}`;
   const slRes = await fetchWithJar(transport, session.jar, slUrl, { method: 'GET' });
   const slRaw = stripXiaomiJsonPrefix(slRes.text);
-  const slObj = JSON.parse(slRaw) as Record<string, unknown>;
-  console.log('[MiAuth] post-OTP serviceLogin', {
-    code: slObj.code,
-    hasLoc: Boolean(slObj.location),
-    hasSsec: Boolean(slObj.ssecurity),
-    hasPass: Boolean(session.jar.find('passToken')),
-  });
+  const slObj = parsePassportJson(slRes, 'post-OTP serviceLogin');
 
   if (Number(slObj.code ?? -1) === 0 && slObj.location && slObj.ssecurity) {
     pendingSessions.delete(challengeId);
@@ -603,14 +681,8 @@ export async function verifyEmailOtp(
     body: authForm.toString(),
   });
   const authRaw = stripXiaomiJsonPrefix(authRes.text);
-  const authObj = JSON.parse(authRaw) as Record<string, unknown>;
+  const authObj = parsePassportJson(authRes, 'post-OTP serviceLoginAuth2');
   const authCode = Number(authObj.code ?? -1);
-  console.log('[MiAuth] post-OTP auth2', {
-    code: authCode,
-    hasLoc: Boolean(authObj.location),
-    hasSsec: Boolean(authObj.ssecurity),
-    hasNotif: Boolean(authObj.notificationUrl),
-  });
 
   if (authCode === 0 && authObj.location && authObj.ssecurity) {
     pendingSessions.delete(challengeId);
@@ -649,7 +721,7 @@ export async function loginWithPassword(
   password: string,
   existingDeviceId?: string,
   captcha?: { challengeId: string; code: string },
-  transport: MiHttpTransport = fetchHttpTransport,
+  transport?: MiHttpTransport,
 ): Promise<PasswordLoginOutcome> {
   prunePendingSessions();
 
@@ -658,7 +730,7 @@ export async function loginWithPassword(
   let meta: { sign: string; qs: string; callback: string };
   let effectiveEmail = email.trim();
   let effectivePassword = password;
-  let activeTransport = transport;
+  let activeTransport: MiHttpTransport = transport ?? fetchHttpTransport;
 
   if (captcha) {
     const prev = pendingSessions.get(captcha.challengeId);
@@ -670,7 +742,7 @@ export async function loginWithPassword(
     meta = prev.meta;
     effectiveEmail = prev.email;
     effectivePassword = prev.password;
-    activeTransport = transport ?? prev.transport;
+    activeTransport = transport ?? prev.transport ?? fetchHttpTransport;
     if (prev.captchaIck) {
       jar.set('ick', prev.captchaIck, '.xiaomi.com');
     }
@@ -699,7 +771,7 @@ export async function loginWithPassword(
     body: form.toString(),
   });
   const rawAuthText = stripXiaomiJsonPrefix(res.text);
-  const obj = JSON.parse(rawAuthText) as Record<string, unknown>;
+  const obj = parsePassportJson(res, 'serviceLoginAuth2');
   const code = Number(obj.code ?? -1);
 
   if (code === 0 && obj.location && obj.ssecurity) {
@@ -801,8 +873,9 @@ export async function refreshSession(
     throw new Error('Cannot refresh Mi session without passToken and userId.');
   }
 
+  const deviceId = current.deviceId?.trim() || generateDeviceId();
   const jar = new SimpleCookieJar();
-  jar.set('deviceId', current.deviceId || generateDeviceId(), '.xiaomi.com');
+  jar.set('deviceId', deviceId, '.xiaomi.com');
   jar.set('userId', current.userId, '.xiaomi.com');
   jar.set('passToken', current.passToken, '.xiaomi.com');
 
@@ -810,7 +883,7 @@ export async function refreshSession(
     sid: DEFAULT_SID,
     _json: 'true',
     callback: DEFAULT_STS_CALLBACK,
-    d: current.deviceId || generateDeviceId(),
+    d: deviceId,
   });
   const res = await fetchWithJar(
     transport,
@@ -819,7 +892,7 @@ export async function refreshSession(
     { method: 'GET' },
   );
   const rawText = stripXiaomiJsonPrefix(res.text);
-  const obj = JSON.parse(rawText) as Record<string, unknown>;
+  const obj = parsePassportJson(res, 'refreshSession serviceLogin');
   const code = Number(obj.code ?? -1);
 
   if (code !== 0 || !obj.location || !obj.ssecurity) {
@@ -831,7 +904,7 @@ export async function refreshSession(
     jar,
     res,
     obj,
-    current.deviceId,
+    deviceId,
     current.passToken,
     rawText,
   );

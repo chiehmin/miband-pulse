@@ -15,8 +15,36 @@ export class MiAuthExpiredError extends Error {
   }
 }
 
+const MAX_CONCURRENT_REQUESTS = 6;
+const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function isRetryableNetworkError(err: unknown): boolean {
+  if (err instanceof MiAuthExpiredError) return false;
+  if (!(err instanceof Error)) return false;
+  return /timeout|abort|network|fetch|econnreset|etimedout|socket|http (408|429|500|502|503|504)/i.test(
+    err.message,
+  );
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function checkMiApiCode(parsed: Record<string, unknown>): void {
+  const code = typeof parsed.code === 'number' ? parsed.code : Number(parsed.code ?? 0);
+  if (code !== 0) {
+    const msg = String(parsed.message ?? parsed.msg ?? `Mi error ${code}`);
+    if (code === 401 || code === 403 || code === -1 || /auth|token|login|expired/i.test(msg)) {
+      throw new MiAuthExpiredError(msg);
+    }
+    throw new Error(`Mi API error (${code}): ${msg}`);
+  }
+}
+
 export class MiDataClient {
   readonly healthHost: string;
+  private activeRequests = 0;
+  private readonly requestQueue: Array<() => void> = [];
 
   constructor(
     private readonly credentials: MiCredentials,
@@ -24,6 +52,22 @@ export class MiDataClient {
     private readonly timeoutMs = 30_000,
   ) {
     this.healthHost = miHealthHost(credentials.region);
+  }
+
+  private async runWithSlot<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.activeRequests >= MAX_CONCURRENT_REQUESTS) {
+      await new Promise<void>((resolve) => {
+        this.requestQueue.push(resolve);
+      });
+    }
+    this.activeRequests += 1;
+    try {
+      return await fn();
+    } finally {
+      this.activeRequests -= 1;
+      const next = this.requestQueue.shift();
+      if (next) next();
+    }
   }
 
   private buildCookieHeader(): string {
@@ -40,6 +84,29 @@ export class MiDataClient {
   }
 
   async encryptedPost<T = Record<string, unknown>>(
+    path: string,
+    payload: Record<string, unknown>,
+    signPath = path,
+  ): Promise<T> {
+    // Skip retry delays on short discovery probes (timeoutMs <= 5s)
+    const maxAttempts = this.timeoutMs > 5_000 ? 3 : 1;
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await this.runWithSlot(() => this.encryptedPostOnce<T>(path, payload, signPath));
+      } catch (err) {
+        lastError = err;
+        if (attempt >= maxAttempts || !isRetryableNetworkError(err)) {
+          throw err;
+        }
+        await sleepMs(attempt * 300);
+      }
+    }
+    throw lastError;
+  }
+
+  private async encryptedPostOnce<T = Record<string, unknown>>(
     path: string,
     payload: Record<string, unknown>,
     signPath = path,
@@ -73,7 +140,24 @@ export class MiDataClient {
       throw new MiAuthExpiredError(`Mi cloud rejected session (HTTP ${res.status})`);
     }
     if (!res.ok) {
-      throw new Error(`Mi cloud HTTP ${res.status}: ${bodyText.slice(0, 160)}`);
+      const prefix = TRANSIENT_HTTP_STATUSES.has(res.status) ? 'Transient ' : '';
+      throw new Error(`${prefix}Mi cloud HTTP ${res.status}: ${bodyText.slice(0, 160)}`);
+    }
+
+    // Some Mi Cloud errors return unencrypted JSON directly on HTTP 200 (e.g. invalid serviceToken).
+    if (bodyText.startsWith('{')) {
+      try {
+        const plainObj = JSON.parse(bodyText) as Record<string, unknown>;
+        if (plainObj && typeof plainObj === 'object' && 'code' in plainObj) {
+          checkMiApiCode(plainObj);
+          return plainObj as T;
+        }
+      } catch (err) {
+        if (err instanceof MiAuthExpiredError || (err instanceof Error && err.message.startsWith('Mi API error'))) {
+          throw err;
+        }
+        // Not valid plain JSON; fall through to decrypt attempt
+      }
     }
 
     let decrypted: string;
@@ -86,16 +170,14 @@ export class MiDataClient {
       throw new Error(`Failed to decrypt Mi response: ${(err as Error).message}`);
     }
 
-    const parsed = JSON.parse(decrypted) as Record<string, unknown>;
-    const code = typeof parsed.code === 'number' ? parsed.code : Number(parsed.code ?? 0);
-    if (code !== 0) {
-      const msg = String(parsed.message ?? parsed.msg ?? `Mi error ${code}`);
-      if (code === 401 || code === 403 || code === -1 || /auth|token|login|expired/i.test(msg)) {
-        throw new MiAuthExpiredError(msg);
-      }
-      throw new Error(`Mi API error (${code}): ${msg}`);
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(decrypted) as Record<string, unknown>;
+    } catch {
+      throw new MiAuthExpiredError('Mi cloud decrypted response is not valid JSON; session expired.');
     }
 
+    checkMiApiCode(parsed);
     return parsed as T;
   }
 
@@ -183,12 +265,8 @@ export class MiDataClient {
           try {
             buckets[i] = await this.fetchAllByTime(key, cs, ce);
           } catch (err) {
-            if (err instanceof MiAuthExpiredError) {
-              firstError = err;
-              throw err;
-            }
-            // Non-auth chunk failure: keep partial results from other chunks
-            buckets[i] = [];
+            firstError = firstError ?? err;
+            throw err;
           }
         }
       }),

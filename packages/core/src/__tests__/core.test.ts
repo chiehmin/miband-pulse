@@ -82,6 +82,9 @@ describe('@miband-pulse/core pure-JS crypto parity with node:crypto', () => {
       expect(b64).toBe(Buffer.from(raw).toString('base64'));
       expect(Array.from(base64ToBytes(b64))).toEqual(Array.from(raw));
     }
+    expect(() => base64ToBytes('==')).toThrow();
+    expect(() => base64ToBytes('A=')).toThrow();
+    expect(() => base64ToBytes('AAAAA')).toThrow();
   });
 
   it('matches legacy signedNonce, clientSign, and buildEncryptedRequest outputs', () => {
@@ -616,5 +619,55 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     expect(hrCalls[0].end - hrCalls[0].start).toBeLessThan(8 * 3600);
     expect(sleepCalls[0].end - sleepCalls[0].start).toBeGreaterThanOrEqual(47 * 3600);
     expect(sportCalls[0].end - sportCalls[0].start).toBeGreaterThanOrEqual(47 * 3600);
+  });
+
+  it('throws on network outage instead of returning an empty batch, and detects plain-JSON HTTP 200 auth errors', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('core-err-test-key-012345678901'));
+    const creds = {
+      userId: '123',
+      ssecurity,
+      serviceToken: 'svc',
+      passToken: 'pt',
+      deviceId: 'wb_1',
+      region: 'sg',
+    };
+
+    const offlineTransport: MiHttpTransport = {
+      async request(): Promise<MiHttpResponse> {
+        throw new Error('ECONNREFUSED');
+      },
+    };
+    await expect(pullMiFitnessBatch(creds, 1, 'Asia/Taipei', offlineTransport)).rejects.toThrow(
+      /Mi Fitness sync failed/i,
+    );
+
+    const plainAuthErrTransport: MiHttpTransport = {
+      async request(): Promise<MiHttpResponse> {
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: JSON.stringify({ code: 401, message: 'invalid serviceToken' }),
+        };
+      },
+    };
+    const client = new MiDataClient(creds, plainAuthErrTransport, 4_000);
+    await expect(client.fetchAllByTime('heart_rate', 1000, 2000)).rejects.toThrow(
+      /invalid serviceToken/i,
+    );
+  });
+
+  it('normalizes cookie jar domains across leading dots so rotated passToken wins', () => {
+    const jar = new SimpleCookieJar();
+    jar.set('passToken', 'old_token', '.xiaomi.com');
+    jar.ingestSetCookies(['passToken=new_token; Domain=xiaomi.com; Path=/'], 'account.xiaomi.com');
+    expect(jar.find('passToken')).toBe('new_token');
+    expect(jar.headerForHost('account.xiaomi.com')).toContain('passToken=new_token');
+
+    // Host-only cookie must not leak to subdomains
+    jar.ingestSetCookies(['hostOnly=secret; Path=/'], 'xiaomi.com');
+    expect(jar.headerForHost('xiaomi.com')).toContain('hostOnly=secret');
+    expect(jar.headerForHost('account.xiaomi.com')).not.toContain('hostOnly=secret');
   });
 });
