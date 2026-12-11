@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
@@ -9,25 +10,19 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
-// Disable pinch-to-zoom on iOS Safari / standalone PWA while preserving normal single-finger scroll & taps.
+// Disable pinch-to-zoom on iOS Safari / standalone PWA via gesture events;
+// Android & modern browsers respect CSS `touch-action: pan-x pan-y` without blocking every scroll frame.
 const preventZoom = (event: Event) => {
   event.preventDefault();
 };
 document.addEventListener('gesturestart', preventZoom, { passive: false });
 document.addEventListener('gesturechange', preventZoom, { passive: false });
 document.addEventListener('gestureend', preventZoom, { passive: false });
-document.addEventListener(
-  'touchmove',
-  (event: TouchEvent) => {
-    if (event.touches.length > 1) {
-      event.preventDefault();
-    }
-  },
-  { passive: false },
-);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

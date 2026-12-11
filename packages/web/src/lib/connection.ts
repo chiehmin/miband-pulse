@@ -29,20 +29,37 @@ export function loadSession(): SavedSession | null {
 }
 
 export function saveSession(session: SavedSession): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota or restricted-WebView errors
+  }
 }
 
 export function clearSession(): void {
-  localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem(LEGACY_STORAGE_KEY);
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function loadSavedLang(): 'zh-TW' | 'en' {
-  const raw = localStorage.getItem(LANG_KEY);
-  if (raw === 'en' || raw === 'zh-TW') return raw;
-  return navigator.language.toLowerCase().startsWith('zh') ? 'zh-TW' : 'en';
+  try {
+    const raw = localStorage.getItem(LANG_KEY);
+    if (raw === 'en' || raw === 'zh-TW') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  const browserLang = typeof navigator !== 'undefined' ? navigator.language ?? '' : '';
+  return browserLang.toLowerCase().startsWith('zh') ? 'zh-TW' : 'en';
 }
 
 export function saveLang(lang: 'zh-TW' | 'en'): void {
-  localStorage.setItem(LANG_KEY, lang);
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    // Ignore storage errors
+  }
 }

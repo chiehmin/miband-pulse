@@ -200,11 +200,13 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                 <InfoTip text={t.tipCardioFitness} align="left" />
               </h3>
               <div className="flex items-center gap-1.5">
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                  {fitness.method === 'running_calibrated'
-                    ? `${t.methodRunningCalibrated} · ${t.estimatedBadge}`
-                    : `${t.methodHrRatio} · ${t.estimatedBadge}`}
-                </span>
+                {(fitness.method === 'running_calibrated' || fitness.method === 'hr_ratio') && (
+                  <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                    {fitness.method === 'running_calibrated'
+                      ? `${t.methodRunningCalibrated} · ${t.estimatedBadge}`
+                      : `${t.methodHrRatio} · ${t.estimatedBadge}`}
+                  </span>
+                )}
                 {fitness.rating && (
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${ratingBadgeMap[fitness.rating].cls}`}
@@ -272,9 +274,11 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                 {fitness.normRange &&
                   (() => {
                     const nr = fitness.normRange;
+                    const rawScaleMin =
+                      Math.round((nr.fairMin - (nr.goodMin - nr.fairMin)) * 10) / 10;
                     const scaleMin = Math.max(
-                      15,
-                      Math.round((nr.fairMin - (nr.goodMin - nr.fairMin)) * 10) / 10,
+                      8,
+                      Math.min(rawScaleMin, Math.max(8, Math.round((nr.fairMin - 2) * 10) / 10)),
                     );
                     const scaleMax =
                       Math.round((nr.superiorMin + (nr.superiorMin - nr.excellentMin)) * 10) / 10;

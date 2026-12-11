@@ -184,7 +184,7 @@ export function resolveUpdateAssetSizeBytes(
   if (platform === 'android') {
     return latest.apkSizeBytes ?? null;
   }
-  return latest.apkSizeBytes ?? latest.ipaSizeBytes ?? null;
+  return null;
 }
 
 function readStorage(key: string): string | null {
@@ -246,7 +246,7 @@ export async function getCurrentAppVersion(): Promise<string> {
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
       ? String(import.meta.env.VITE_APP_VERSION).trim()
       : '';
-  return envVer || '0.1.0';
+  return envVer || '0.1.7';
 }
 
 export function getCachedUpdateResult(currentVersion: string): UpdateCheckResult | null {

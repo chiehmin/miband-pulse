@@ -80,8 +80,9 @@ function formatDurationSec(sec: number): string {
 }
 
 function formatPace(secPerKm: number): string {
-  const min = Math.floor(secPerKm / 60);
-  const sec = Math.round(secPerKm % 60);
+  const total = Math.max(0, Math.round(secPerKm));
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
   return `${min}'${String(sec).padStart(2, '0')}"`;
 }
 
@@ -171,7 +172,7 @@ export function WorkoutsCard({ lang, workouts, days, compact = false }: Workouts
             {visibleWorkouts.map((w) => {
             const { Icon, badgeCls } = sportVisual(w.sportKey, w.category);
             const sportName = localizeSportName(w.sportKey, w.category, lang);
-            const isRide = `${w.sportKey} ${w.category}`.toLowerCase().includes('rid');
+            const isRide = /(rid|cycl|spin)/i.test(`${w.sportKey} ${w.category}`);
             const avgSpeedKmh =
               w.distanceM && w.durationSec > 0 ? (w.distanceM / 1000) / (w.durationSec / 3600) : null;
             const totalZoneSec =

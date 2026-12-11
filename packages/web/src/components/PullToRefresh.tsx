@@ -69,17 +69,22 @@ export function PullToRefresh({
     function onTouchMove(e: TouchEvent) {
       const s = stateRef.current;
       if (!s.armed || e.touches.length !== 1) return;
+      if (document.documentElement.dataset.gestureLock === 'swipe') {
+        s.armed = false;
+        return;
+      }
 
       const dx = e.touches[0].clientX - s.startX;
       const dy = e.touches[0].clientY - s.startY;
 
       if (!s.pulling) {
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) {
+        if (dy <= 0 || Math.abs(dx) * 1.15 > dy) {
           s.armed = false;
           return;
         }
         if (dy > 8 && window.scrollY <= 2) {
           s.pulling = true;
+          document.documentElement.dataset.gestureLock = 'ptr';
           setIsDragging(true);
         } else {
           return;
@@ -102,6 +107,23 @@ export function PullToRefresh({
       }
     }
 
+    function clearLock() {
+      if (document.documentElement.dataset.gestureLock === 'ptr') {
+        delete document.documentElement.dataset.gestureLock;
+      }
+    }
+
+    function onTouchCancel() {
+      const s = stateRef.current;
+      if (!s.armed && !s.pulling) return;
+      s.armed = false;
+      s.pulling = false;
+      s.pullDistance = 0;
+      clearLock();
+      setIsDragging(false);
+      setPullDistance(0);
+    }
+
     function onTouchEnd() {
       const s = stateRef.current;
       if (!s.armed && !s.pulling) return;
@@ -110,6 +132,7 @@ export function PullToRefresh({
       s.armed = false;
       s.pulling = false;
       s.pullDistance = 0;
+      clearLock();
       setIsDragging(false);
 
       if (wasPulling && finalDist >= TRIGGER_THRESHOLD && !s.busy) {
@@ -127,13 +150,14 @@ export function PullToRefresh({
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('touchend', onTouchEnd, { passive: true });
-    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchCancel, { passive: true });
 
     return () => {
+      clearLock();
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
-      el.removeEventListener('touchcancel', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchCancel);
     };
   }, []);
 

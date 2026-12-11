@@ -51,6 +51,7 @@ export interface SleepAnalysisResult {
   awakeMin: number;
   restorativePct: number;
   debtMin: number;
+  hasOvernight?: boolean;
 }
 
 export type TrainingLoadStatus =
@@ -102,6 +103,9 @@ export interface SleepStage {
 
 export interface SyncStatusInfo {
   lastSyncAt: number | null;
+  lastAttemptAt?: number | null;
+  consecutiveFailures?: number;
+  authExpired?: boolean;
   lastSyncStatus: 'idle' | 'syncing' | 'ok' | 'error';
   lastSyncError: string | null;
   deviceModel?: string | null;
@@ -113,6 +117,7 @@ export interface SyncStatusInfo {
     steps: number;
     calories?: number;
     workouts?: number;
+    hrvSessionsFound?: number;
   } | null;
 }
 

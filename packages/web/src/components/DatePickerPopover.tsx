@@ -139,11 +139,18 @@ export function DatePickerPopover({
       if (e.key === 'Escape') setOpen(false);
     };
 
+    const handleNativeBack = (e: Event) => {
+      e.preventDefault();
+      setOpen(false);
+    };
+
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('miband-pulse:back', handleNativeBack);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('miband-pulse:back', handleNativeBack);
     };
   }, [open]);
 
@@ -199,7 +206,7 @@ export function DatePickerPopover({
                 ? { top: `${pos.top}px`, left: `${pos.left}px`, visibility: 'visible' }
                 : { top: '0px', left: '0px', visibility: 'hidden' }
             }
-            className="fixed z-50 w-[280px] rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xl dark:border-white/10 dark:bg-zinc-900 dark:shadow-2xl"
+            className="fixed z-50 w-[min(280px,calc(100vw-24px))] rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xl dark:border-white/10 dark:bg-zinc-900 dark:shadow-2xl"
           >
             {/* Month navigation */}
             <div className="mb-2.5 flex items-center justify-between">

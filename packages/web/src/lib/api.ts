@@ -40,11 +40,32 @@ export async function pingServer(token = ''): Promise<PingResult> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch('/api/auth/ping', { headers });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 10_000) : null;
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/ping', {
+      headers,
+      signal: controller?.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Server connection timed out.');
+    }
+    throw err;
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+  }
+
   if (!res.ok) {
     throw new Error(`Server responded with HTTP ${res.status}`);
   }
-  const data = (await res.json()) as PingResult;
+  let data: PingResult;
+  try {
+    data = (await res.json()) as PingResult;
+  } catch {
+    throw new Error('Unexpected non-JSON response from MiBand Pulse backend.');
+  }
   if (data.service !== 'miband-pulse') {
     throw new Error('Unexpected response from MiBand Pulse backend.');
   }
@@ -111,9 +132,25 @@ export class PulseApiClient {
     if (res.status === 401) {
       throw new ApiAuthError('Session expired or unauthorized.');
     }
-    const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+    if (res.status === 204) {
+      return {} as T;
+    }
+
+    const contentType = res.headers.get('content-type') ?? '';
+    let data: (T & { error?: string }) | null = null;
+    try {
+      data = (await res.json()) as T & { error?: string };
+    } catch {
+      data = null;
+    }
+
     if (!res.ok && res.status !== 202) {
-      throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+      throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
+    }
+    if (data === null) {
+      throw new Error(
+        `Unexpected non-JSON response from server (HTTP ${res.status}${contentType ? `, ${contentType.split(';')[0]}` : ''}).`,
+      );
     }
     return data;
   }
