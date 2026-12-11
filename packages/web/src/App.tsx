@@ -441,8 +441,20 @@ export function App() {
         loadDashboard(selectedDate && selectedDate !== todayDate ? selectedDate : undefined),
         loadTrends(trendDays),
       ]);
-    } catch {
-      // Errors surfaced in Settings sync status
+    } catch (err) {
+      // Errors surfaced in Settings sync status; also report coarse failure category once/day.
+      if (!IS_DEMO_MODE && isAnalyticsEnabled()) {
+        const failedStatus = {
+          lastSyncAt: dayData?.syncStatus?.lastSyncAt ?? null,
+          lastSyncStatus: 'error' as const,
+          lastSyncError: err instanceof Error ? err.message : String(err ?? 'Sync failed'),
+          lastCounts: null,
+        };
+        void api
+          .getMiStatus()
+          .then((status) => trackSyncFailure(failedStatus, status.region))
+          .catch(() => trackSyncFailure(failedStatus, null));
+      }
     } finally {
       setSyncing(false);
     }

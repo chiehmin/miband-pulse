@@ -28,7 +28,18 @@ function numField(obj: Record<string, unknown>, ...keys: string[]): number | nul
 }
 
 function isPhoneStream(sid?: string): boolean {
-  return Boolean(sid && sid.startsWith('hlth.gen_'));
+  if (!sid) return false;
+  return (
+    sid.startsWith('hlth.gen_') ||
+    sid === 'xiaomiwear_app' ||
+    sid === 'xiaomiwear_app_manually'
+  );
+}
+
+/** Prefer hardware wearable streams over phone/app mirror streams when wearable data exists. */
+function preferWearableEntries(entries: RawFitnessEntry[]): RawFitnessEntry[] {
+  const wearable = entries.filter((e) => !isPhoneStream(e.sid));
+  return wearable.length > 0 ? wearable : entries;
 }
 
 export function formatDateInTz(epochSec: number, timeZone: string): string {
@@ -258,10 +269,11 @@ export function parseSpO2Samples(entries: RawFitnessEntry[]): SpO2Sample[] {
 }
 
 export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
-  // Mi Fitness emits per-interval step deltas (e.g. 19, 12 per minute/window).
-  // First deduplicate by exact timestamp, then sum unique intervals per hour.
+  // Mi Fitness emits per-interval step deltas from both the band hardware (`sid: <did>`)
+  // and phone/app mirror streams (`sid: xiaomiwear_app` / `hlth.gen_*`). Prefer hardware
+  // wearable streams when present so overlapping phone estimates never inflate band totals.
   const byTs = new Map<number, number>();
-  for (const entry of entries) {
+  for (const entry of preferWearableEntries(entries)) {
     try {
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const steps = numField(obj, 'steps', 'step');
@@ -286,9 +298,9 @@ export function parseStepsRecords(entries: RawFitnessEntry[]): StepsRecord[] {
 }
 
 export function parseCaloriesRecords(entries: RawFitnessEntry[]): CaloriesRecord[] {
-  // Like steps, Mi Fitness emits per-interval active calorie deltas.
+  // Like steps, prefer hardware wearable calorie deltas over phone/app mirror streams.
   const byTs = new Map<number, number>();
-  for (const entry of entries) {
+  for (const entry of preferWearableEntries(entries)) {
     try {
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const calories = numField(obj, 'calories', 'calorie', 'cal');
@@ -381,4 +393,56 @@ export function parseSportRecords(rawList: RawSportRecord[]): WorkoutRecord[] {
   }
 
   return [...deduped.values()].sort((a, b) => b.startTime - a.startTime);
+}
+
+export interface RawMiSourceEntry {
+  model?: unknown;
+  status?: unknown;
+  create_time?: unknown;
+  update_time?: unknown;
+}
+
+const PUBLIC_WEARABLE_MODEL_RE = /^[a-z][a-z0-9_-]{1,20}\.[a-z][a-z0-9_-]{1,20}\.[a-z0-9_-]{1,32}$/;
+
+/**
+ * Validates and normalizes a public Xiaomi wearable model code (e.g. `miwear.watch.q66gln`).
+ * Rejects virtual Mi Fitness phone/app/manual sources and any numeric DID, MAC, SN, or free-form alias.
+ */
+export function sanitizeDeviceModel(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned || cleaned.length > 48) return null;
+  if (
+    cleaned.startsWith('mihlth.xiaomi.fitness.') ||
+    cleaned.startsWith('hlth.gen_') ||
+    cleaned.endsWith('.phone') ||
+    cleaned.endsWith('.app') ||
+    cleaned.endsWith('.manually')
+  ) {
+    return null;
+  }
+  if (!PUBLIC_WEARABLE_MODEL_RE.test(cleaned)) return null;
+  return cleaned;
+}
+
+/**
+ * Picks the primary wearable model from `/app/v1/source/get_source_list` entries.
+ * Only inspects public `model`, `status`, and timestamps — ignores `detail`, SN, MAC, DID, and aliases.
+ */
+export function parsePrimaryWearableModel(sources: RawMiSourceEntry[]): string | null {
+  let best: { model: string; active: boolean; updatedAt: number } | null = null;
+  for (const item of sources) {
+    const model = sanitizeDeviceModel(item?.model);
+    if (!model) continue;
+    const active = Number(item?.status) === 1;
+    const updatedAt = Math.max(Number(item?.update_time ?? 0) || 0, Number(item?.create_time ?? 0) || 0);
+    if (
+      !best ||
+      (active && !best.active) ||
+      (active === best.active && updatedAt > best.updatedAt)
+    ) {
+      best = { model, active, updatedAt };
+    }
+  }
+  return best?.model ?? null;
 }

@@ -2,7 +2,9 @@ export { App } from './App';
 export {
   collectAnalyticsSnapshot,
   isDailySnapshotReady,
+  sanitizeAnalyticsDeviceModel,
   trackHeartbeat,
+  trackMiRegionChanged,
   UMAMI_ENDPOINT,
   UMAMI_HOSTNAME,
   UMAMI_WEBSITE_ID,

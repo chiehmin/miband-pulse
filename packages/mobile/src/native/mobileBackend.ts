@@ -8,6 +8,7 @@ import {
   loginWithPassword,
   miHealthHost,
   MiHttpTransport,
+  resolveWearableModelName,
   sendEmailOtp,
   UserProfileSettings,
   verifyEmailOtp,
@@ -140,6 +141,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           userId: creds?.userId ?? null,
           region: creds?.region ?? null,
           healthHost: creds ? miHealthHost(creds.region) : null,
+          deviceModelName: resolveWearableModelName(syncStatus.deviceModel),
           syncing: syncManager.isInitialSyncing(),
           syncStatus,
         } as T;
@@ -236,7 +238,8 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       // --- Sync ---
       if (method === 'POST' && path === '/api/sync/now') {
         const days = typeof body.days === 'number' ? body.days : 7;
-        const result = await syncManager.syncNow(days);
+        const incremental = typeof body.incremental === 'boolean' ? body.incremental : days <= 7;
+        const result = await syncManager.syncNow(days, 'manual', { incremental });
         const syncStatus = await store.getSyncStatus();
         return { ok: true, result, syncStatus } as T;
       }

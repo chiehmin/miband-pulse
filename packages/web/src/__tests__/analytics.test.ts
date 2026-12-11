@@ -8,9 +8,11 @@ import {
   HeartbeatSnapshot,
   installAgeBucket,
   isAnalyticsEnabled,
+  sanitizeAnalyticsDeviceModel,
   setAnalyticsEnabled,
   trackHeartbeat,
   trackMiLoginResult,
+  trackMiRegionChanged,
   trackSyncFailure,
   UMAMI_ENDPOINT,
   UMAMI_HOSTNAME,
@@ -62,7 +64,13 @@ function createMockFetch(
   };
 }
 
-const snapshot: HeartbeatSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: true };
+const snapshot: HeartbeatSnapshot = {
+  miConnected: true,
+  miRegion: 'sg',
+  deviceModel: 'miwear.watch.q66gln',
+  workouts7d: 3,
+  hasHrv: true,
+};
 const umamiEvents = (calls: Call[]) =>
   calls
     .filter((c) => c.url === UMAMI_ENDPOINT)
@@ -146,12 +154,15 @@ describe('Umami cookieless anonymous app analytics', () => {
         version: '0.2.0',
         lang: 'zh-TW',
         theme: 'dark',
-        mi_connected: true,
         mi_region: 'sg',
-        has_workouts: true,
+        device_model: 'miwear.watch.q66gln',
+        workouts_7d: 3,
+        has_hrv: true,
         install_age: '0d',
       },
     });
+    expect((events[2].data as Record<string, unknown>).mi_connected).toBeUndefined();
+    expect((events[2].data as Record<string, unknown>).has_workouts).toBeUndefined();
     expect(events[3]).toMatchObject({ name: 'monthly_active' });
 
     // Same day again: nothing is sent
@@ -295,7 +306,9 @@ describe('Umami cookieless anonymous app analytics', () => {
     let currentSnapshot: HeartbeatSnapshot = {
       miConnected: false,
       miRegion: null,
-      hasWorkouts: false,
+      deviceModel: null,
+      workouts7d: 0,
+      hasHrv: false,
       syncing: false,
     };
     const run = () =>
@@ -321,13 +334,27 @@ describe('Umami cookieless anonymous app analytics', () => {
     expect(calls).toHaveLength(0);
 
     // 3. Connected but initial backfill sync still running: waits without consuming daily quota.
-    currentSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: false, syncing: true };
+    currentSnapshot = {
+      miConnected: true,
+      miRegion: 'sg',
+      deviceModel: 'miwear.watch.q66gln',
+      workouts7d: 0,
+      hasHrv: false,
+      syncing: true,
+    };
     expect(await run()).toEqual([]);
     expect(calls).toHaveLength(0);
     expect(localStorage.getItem('miband_pulse_analytics_daily_v1')).toBeNull();
 
-    // 4. Sync finished and historical workouts are in SQLite: daily_active + monthly_active fire!
-    currentSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: true, syncing: false };
+    // 4. Sync finished and historical workouts/HRV/device model are ready: daily_active + monthly_active fire!
+    currentSnapshot = {
+      miConnected: true,
+      miRegion: 'sg',
+      deviceModel: 'miwear.watch.q66gln',
+      workouts7d: 4,
+      hasHrv: true,
+      syncing: false,
+    };
     expect(await run()).toEqual(['daily_active', 'monthly_active']);
     const events = umamiEvents(calls);
     expect(events.map((e) => e.name ?? 'pageview')).toEqual([
@@ -338,13 +365,15 @@ describe('Umami cookieless anonymous app analytics', () => {
     expect(events[1]).toMatchObject({
       name: 'daily_active',
       data: {
-        mi_connected: true,
         mi_region: 'sg',
-        has_workouts: true,
+        device_model: 'miwear.watch.q66gln',
+        workouts_7d: 4,
+        has_hrv: true,
         lang: 'zh-TW',
         version: '0.1.7',
       },
     });
+    expect((events[1].data as Record<string, unknown>).mi_connected).toBeUndefined();
 
     // 5. Same day after completion is deduped.
     calls.length = 0;
@@ -381,7 +410,13 @@ describe('Umami cookieless anonymous app analytics', () => {
       return new Response(JSON.stringify({ cache: 'srv-cache-1' }), { status: 200 });
     };
 
-    let currentSnapshot: HeartbeatSnapshot = { miConnected: false, miRegion: null, hasWorkouts: false };
+    let currentSnapshot: HeartbeatSnapshot = {
+      miConnected: false,
+      miRegion: null,
+      deviceModel: null,
+      workouts7d: 0,
+      hasHrv: false,
+    };
     const run = () =>
       trackHeartbeat({
         lang: 'zh-TW',
@@ -400,7 +435,14 @@ describe('Umami cookieless anonymous app analytics', () => {
     expect(serverClaims).toEqual({ install: false, daily: true, monthly: true });
 
     // Setup finished -> acks daily + monthly
-    currentSnapshot = { miConnected: true, miRegion: 'sg', hasWorkouts: true, syncing: false };
+    currentSnapshot = {
+      miConnected: true,
+      miRegion: 'sg',
+      deviceModel: 'miwear.watch.q66gln',
+      workouts7d: 2,
+      hasHrv: true,
+      syncing: false,
+    };
     expect(await run()).toEqual(['daily_active', 'monthly_active']);
     expect(ackedBodies[1]).toEqual({ install: false, daily: true, monthly: true });
     expect(serverClaims).toEqual({ install: false, daily: false, monthly: false });
@@ -420,7 +462,13 @@ describe('Umami cookieless anonymous app analytics', () => {
       fetchImpl,
       getSnapshot: async () => {
         if (fail) throw new Error('temporary db busy');
-        return { miConnected: true, miRegion: 'de', hasWorkouts: true };
+        return {
+          miConnected: true,
+          miRegion: 'de',
+          deviceModel: 'miwear.watch.m66nfc',
+          workouts7d: 1,
+          hasHrv: false,
+        };
       },
     });
     // Still installs, but daily/monthly remain unclaimed because snapshot failed.
@@ -435,12 +483,18 @@ describe('Umami cookieless anonymous app analytics', () => {
       nowMs: NOW,
       versionOverride: '0.1.7',
       fetchImpl,
-      getSnapshot: async () => ({ miConnected: true, miRegion: 'de', hasWorkouts: true }),
+      getSnapshot: async () => ({
+        miConnected: true,
+        miRegion: 'de',
+        deviceModel: 'miwear.watch.m66nfc',
+        workouts7d: 1,
+        hasHrv: false,
+      }),
     });
     expect(retry).toEqual(['daily_active', 'monthly_active']);
   });
 
-  it('collectAnalyticsSnapshot handles unconfigured, initial backfill, historical workouts, and trends fallback', async () => {
+  it('collectAnalyticsSnapshot handles unconfigured, initial backfill, 7d workouts, HRV, deviceModel, and legacy fallback', async () => {
     const makeStatus = (overrides: Partial<MiStatusResponse> = {}): MiStatusResponse => ({
       connected: true,
       userId: '22739',
@@ -451,6 +505,7 @@ describe('Umami cookieless anonymous app analytics', () => {
         lastSyncAt: Math.floor(NOW / 1000),
         lastSyncStatus: 'ok',
         lastSyncError: null,
+        deviceModel: 'miwear.watch.q66gln',
         lastCounts: { heartRate: 100, restingHr: 1, sleep: 1, spo2: 10, steps: 1, workouts: 0 },
       },
       ...overrides,
@@ -459,7 +514,8 @@ describe('Umami cookieless anonymous app analytics', () => {
       ({
         date: '2026-12-10',
         workouts: [],
-        hasRecentWorkouts: false,
+        recentWorkouts7d: 0,
+        hasRecentHrv: false,
         ...overrides,
       }) as DailyOverview;
 
@@ -476,7 +532,9 @@ describe('Umami cookieless anonymous app analytics', () => {
     expect(await collectAnalyticsSnapshot(unconfiguredApi)).toEqual({
       miConnected: false,
       miRegion: null,
-      hasWorkouts: false,
+      deviceModel: null,
+      workouts7d: 0,
+      hasHrv: false,
       syncing: false,
       readyForDaily: false,
     });
@@ -501,40 +559,51 @@ describe('Umami cookieless anonymous app analytics', () => {
       readyForDaily: false,
     });
 
-    // 3. Returning session idle, worked out 4 days ago (today.workouts is empty, hasRecentWorkouts=true)
+    // 3. Returning session idle: 3 workouts in past 7d (0 today), HRV available, band model populated
     const historicalWorkoutApi: AnalyticsApiSource = {
       getMiStatus: async () => makeStatus(),
-      getToday: async () => makeToday({ workouts: [], hasRecentWorkouts: true }),
+      getToday: async () => makeToday({ workouts: [], recentWorkouts7d: 3, hasRecentHrv: true }),
       getTrends: async () => ({ workouts: [] }) as unknown as TrendsResponse,
     };
     expect(await collectAnalyticsSnapshot(historicalWorkoutApi)).toEqual({
       miConnected: true,
       miRegion: 'sg',
-      hasWorkouts: true,
+      deviceModel: 'miwear.watch.q66gln',
+      workouts7d: 3,
+      hasHrv: true,
       syncing: false,
       readyForDaily: true,
     });
 
-    // 4. Older server missing hasRecentWorkouts falls back cleanly to getTrends(60).workouts
+    // 4. Older server missing recentWorkouts7d & hasRecentHrv falls back cleanly to getTrends(14)
     const legacyServerApi: AnalyticsApiSource = {
       getMiStatus: async () => makeStatus(),
       getToday: async () => ({ date: '2026-12-10', workouts: [] }) as unknown as DailyOverview,
       getTrends: async (days) => {
-        expect(days).toBe(60);
-        return { workouts: [{ sportKey: 'running' }] } as unknown as TrendsResponse;
+        expect(days).toBe(14);
+        return {
+          hrvBaselineMean: 58,
+          workouts: [
+            { date: '2026-12-09', sportKey: 'running' },
+            { date: '2026-12-05', sportKey: 'running' },
+            { date: '2026-12-01', sportKey: 'running' }, // outside 7d window
+          ],
+        } as unknown as TrendsResponse;
       },
     };
     expect(await collectAnalyticsSnapshot(legacyServerApi)).toMatchObject({
       miConnected: true,
       miRegion: 'sg',
-      hasWorkouts: true,
+      deviceModel: 'miwear.watch.q66gln',
+      workouts7d: 2,
+      hasHrv: true,
       readyForDaily: true,
     });
 
     // 5. Returning user offline (lastSyncAt present, auto-sync hanging) uses fallback once grace elapses
     const offlineReturningApi: AnalyticsApiSource = {
       getMiStatus: async () => makeStatus({ syncing: true }),
-      getToday: async () => makeToday({ hasRecentWorkouts: true }),
+      getToday: async () => makeToday({ recentWorkouts7d: 2, hasRecentHrv: true }),
       getTrends: async () => ({ workouts: [] }) as unknown as TrendsResponse,
     };
     expect(await collectAnalyticsSnapshot(offlineReturningApi)).toMatchObject({
@@ -546,8 +615,35 @@ describe('Umami cookieless anonymous app analytics', () => {
     ).toMatchObject({
       miConnected: true,
       miRegion: 'sg',
-      hasWorkouts: true,
+      deviceModel: 'miwear.watch.q66gln',
+      workouts7d: 2,
+      hasHrv: true,
       readyForDaily: true,
+    });
+  });
+
+  it('tracks manual Mi region switches and sanitizes device models strictly against PII', async () => {
+    expect(sanitizeAnalyticsDeviceModel('Xiaomi Smart Band 11 NFC')).toBe('Xiaomi Smart Band 11 NFC');
+    expect(sanitizeAnalyticsDeviceModel('Redmi Watch 5 Lite')).toBe('Redmi Watch 5 Lite');
+    expect(sanitizeAnalyticsDeviceModel('miwear.watch.q66gln')).toBe('miwear.watch.q66gln');
+    expect(sanitizeAnalyticsDeviceModel("Chieh-Min's Band")).toBe('unknown');
+    expect(sanitizeAnalyticsDeviceModel('mihlth.xiaomi.fitness.phone')).toBe('unknown');
+    expect(sanitizeAnalyticsDeviceModel('9876543210')).toBe('unknown');
+    expect(sanitizeAnalyticsDeviceModel('AA:BB:CC:DD:EE:FF')).toBe('unknown');
+    expect(sanitizeAnalyticsDeviceModel(null)).toBe('unknown');
+
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+    expect(
+      await trackMiRegionChanged('cn', 'cn', { force: true, fetchImpl, versionOverride: '0.1.7' }),
+    ).toBe(false);
+    expect(
+      await trackMiRegionChanged('cn', 'sg', { force: true, fetchImpl, versionOverride: '0.1.7' }),
+    ).toBe(true);
+    const [evt] = umamiEvents(calls);
+    expect(evt).toMatchObject({
+      name: 'mi_region_changed',
+      data: { from: 'cn', to: 'sg', mode: 'mobile', platform: 'android', version: '0.1.7' },
     });
   });
 
@@ -605,7 +701,9 @@ describe('Umami cookieless anonymous app analytics', () => {
         getSnapshot: async () => ({
           miConnected: true,
           miRegion: 'sg',
-          hasWorkouts: true,
+          deviceModel: 'miwear.watch.q66gln',
+          workouts7d: 3,
+          hasHrv: true,
           syncing: false,
         }),
       });
@@ -620,9 +718,10 @@ describe('Umami cookieless anonymous app analytics', () => {
       expect(received[2].body.payload?.name).toBe('daily_active');
       expect(received[2].headers['x-umami-cache']).toBe('umami_cache_token_2');
       expect(received[2].body.payload?.data).toMatchObject({
-        mi_connected: true,
         mi_region: 'sg',
-        has_workouts: true,
+        device_model: 'miwear.watch.q66gln',
+        workouts_7d: 3,
+        has_hrv: true,
       });
       expect(received[3].body.payload?.name).toBe('monthly_active');
     } finally {

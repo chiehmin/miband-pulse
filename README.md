@@ -8,15 +8,12 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-📱 **[Download Android APK / iOS IPA (Latest Release)](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🍎 **[iOS Sideload Guide](docs/ios-sideload.md#english-guide)** · 🌐 **[Project Website → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[Live Demo → /demo](https://cmwang.dev/miband-pulse/demo/)**
+**[Website](https://cmwang.dev/miband-pulse/)** · **[Live Demo](https://cmwang.dev/miband-pulse/demo/)** · **[Download APK / IPA](https://github.com/chiehmin/miband-pulse/releases/latest)** · **[iOS Sideload Guide](docs/ios-sideload.md#english-guide)**
 
-[![Download Android APK](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=android&logoColor=white&label=Android%20APK&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
-[![Download iOS IPA](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=apple&logoColor=white&label=iOS%20IPA%20%28Sideload%29&color=18181b)](docs/ios-sideload.md#english-guide)
-[![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-06b6d4?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
-[![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
-[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#option-2-self-hosted-with-docker--docker-compose)
-[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=for-the-badge)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=flat&label=Release&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
+[![CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=flat&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-6b7280?style=flat)](LICENSE)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-PayPal-f59e0b?style=flat&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)
 
 </div>
 
@@ -328,7 +325,7 @@ Share a single container with family members — everyone keeps completely isola
 
 - **Zero third-party health servers:** Your Mi credentials and health telemetry connect **only** to official Xiaomi endpoints (`account.xiaomi.com`, `sts-hlth.io.mi.com`, `*.hlth.io.mi.com`) and are never sent to any developer backend.
 - **Encrypted at rest:** Xiaomi session tokens (`serviceToken`, `ssecurity`, `passToken`) are encrypted in SQLite using **AES-256-GCM** (or **Android Keystore / iOS Keychain** in the standalone mobile app). Your Mi password is never persisted to disk.
-- **Optional cookieless usage stats:** To count real active installs, the app sends anonymous heartbeats to [Umami](https://umami.is/) — `install` once, then at most one `daily_active` per day and one `monthly_active` per month — tagged with a **random install ID** generated locally (self-hosted servers use one random instance ID shared by all browsers). Heartbeats include platform, app version, UI language/theme, whether a Mi account is connected and its region, whether workouts exist, and a coarse install-age bucket; Mi login and sync failures are reported only as coarse error categories. No cookies, and never any Xiaomi ID, email, or health data. The app also checks GitHub Releases for updates. You can toggle off anonymous analytics anytime in **Settings**.
+- **Optional cookieless usage stats:** To count real active installs, the app sends anonymous heartbeats to [Umami](https://umami.is/) — `install` once on first open, then (once Xiaomi setup & sync finish) at most one `daily_active` per day and one `monthly_active` per month — tagged with a **random install ID** generated locally (self-hosted servers use one random instance ID shared by all browsers). `daily_active` includes platform, app version, UI language/theme, Mi cloud region, sanitized public wearable model code (e.g. `miwear.watch.*`, never serial/MAC/nickname), 7-day workout count, whether overnight HRV is available, and a coarse install-age bucket; Mi login/sync failures and manual region overrides are reported only as coarse categories. No cookies, and never any Xiaomi ID, email, device serial/MAC, or raw health data. The app also checks GitHub Releases for updates. You can toggle off anonymous analytics anytime in **Settings**.
 - **Brute-force & timing protection:** `/api/auth/login` uses `crypto.timingSafeEqual` and per-IP rate limiting (10 attempts / 15 min).
 
 ---

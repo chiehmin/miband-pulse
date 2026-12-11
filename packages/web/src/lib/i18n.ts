@@ -261,8 +261,8 @@ export const copy = {
     loginSuccessQuickSync: '登入成功！正在快速同步近期數據，隨後將於背景補齊 60 天基準線。',
     viewTodayBtn: '前往今日總覽',
     syncLatestBtn: '立即同步最新資料',
-    syncLatestBadge: '近 7 天',
-    syncLatestHint: '日常手動更新點這顆即可，只抓取近 7 天最新手環紀錄。',
+    syncLatestBadge: '快速增量',
+    syncLatestHint: '自動從上次同步點往回增量抓取最新資料（最多自動補齊近 7 天），日常更新幾秒內完成。',
     backfillSectionTitle: '補抓較早歷史紀錄（建立長期基準線）',
     backfill30Btn: '補抓近 30 天',
     backfill60Btn: '補抓近 60 天（完整）',
@@ -275,6 +275,7 @@ export const copy = {
     pullToRefresh: '下拉以同步最新資料',
     releaseToRefresh: '放開立即同步',
     refreshingData: '正在同步手環資料...',
+    deviceModelLabel: '偵測裝置',
     lastSyncLabel: '上次同步',
     swipePrevDay: '前一天',
     swipeNextDay: '後一天',
@@ -302,7 +303,7 @@ export const copy = {
     autoUpdateHint: '啟動時每 12 小時自動檢查 GitHub Releases；有新版會在頂部提示下載覆蓋升級。',
     analyticsToggleTitle: '匿名使用統計（Umami）',
     analyticsToggleHint:
-      '每天最多一次傳送隨機安裝 ID、平台、版本、語系／主題、小米連線狀態與區域、安裝天數區間，以及登入／同步失敗類型（無 Cookie，絕不含小米帳號或任何健康數據），協助統計實際使用人數。',
+      '完成小米帳號設定與同步後，每天最多一次傳送隨機安裝 ID、平台、版本、語系／主題、小米區域、手環公開型號代碼、近 7 天運動次數、是否含夜間 HRV、安裝天數區間，以及登入／同步錯誤類型與手動切換區域（無 Cookie，絕不含小米帳號、序號、MAC 或任何個人健康數值）。',
   },
   en: {
     appName: 'MiBand Pulse',
@@ -571,8 +572,8 @@ export const copy = {
     loginSuccessQuickSync: 'Signed in! Fetching recent metrics now and backfilling 60-day baseline in the background.',
     viewTodayBtn: 'Open Today',
     syncLatestBtn: 'Sync Latest Data',
-    syncLatestBadge: 'Past 7d',
-    syncLatestHint: 'Use this for everyday updates — fetches the past 7 days of Mi Band data.',
+    syncLatestBadge: 'Smart Sync',
+    syncLatestHint: 'Incrementally fetches new data since your last sync (auto-expanding up to 7 days if needed) for fast everyday updates.',
     backfillSectionTitle: 'Backfill Older History (Long-Term Baseline)',
     backfill30Btn: 'Backfill 30 Days',
     backfill60Btn: 'Backfill 60 Days (Full)',
@@ -585,6 +586,7 @@ export const copy = {
     pullToRefresh: 'Pull down to sync',
     releaseToRefresh: 'Release to sync',
     refreshingData: 'Syncing Mi Band data...',
+    deviceModelLabel: 'Device',
     lastSyncLabel: 'Last sync',
     swipePrevDay: 'Previous day',
     swipeNextDay: 'Next day',
@@ -612,7 +614,7 @@ export const copy = {
     autoUpdateHint: 'Automatically checks GitHub Releases every 12 hours on launch and alerts you when an update is ready.',
     analyticsToggleTitle: 'Anonymous Usage Analytics (Umami)',
     analyticsToggleHint:
-      'At most once a day, sends a random install ID, platform, version, language/theme, Mi connection status & region, install-age bucket, and login/sync failure categories (cookieless; never includes Mi account or health data).',
+      'After Xiaomi setup & sync finish, at most once a day sends a random install ID, platform, version, language/theme, Mi region, public band model code, 7-day workout count, whether overnight HRV is present, install-age bucket, plus login/sync error categories and manual region switches (cookieless; never includes Mi account, serial/MAC, or raw health values).',
   },
 } as const;
 

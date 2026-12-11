@@ -38,6 +38,10 @@ export interface DailyOverview {
   workouts: WorkoutSummary[];
   /** True when the user has any synced workout in the recent 60-day baseline window. */
   hasRecentWorkouts: boolean;
+  /** Number of synced workouts in the rolling 7-day window ending on `date`. */
+  recentWorkouts7d: number;
+  /** True when any sleep session in the recent 60-day baseline window includes overnight HRV. */
+  hasRecentHrv: boolean;
   hrvMs: number | null;
   hrvRange: { min: number; max: number } | null;
   restingHrBpm: number | null;
@@ -359,6 +363,12 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   const bmrCalories = calculateBmrKcal(profile);
   const totalCalories = bmrCalories != null ? bmrCalories + activeCalories : null;
 
+  const sevenDayStart = shiftIsoDate(effectiveDate, -6);
+  const recentWorkouts7d = allRecentWorkouts.filter(
+    (w) => w.date >= sevenDayStart && w.date <= effectiveDate,
+  ).length;
+  const hasRecentHrv = sleepRows.some((s) => s.avgHrvMs != null);
+
   return {
     date: effectiveDate,
     recovery: todayRecovery,
@@ -369,6 +379,8 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     cardioFitness,
     workouts: todayWorkouts,
     hasRecentWorkouts: allRecentWorkouts.length > 0,
+    recentWorkouts7d,
+    hasRecentHrv,
     hrvMs: todayHrv.avg,
     hrvRange: todayHrv.range,
     restingHrBpm: todayRhr,

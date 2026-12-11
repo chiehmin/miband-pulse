@@ -1,0 +1,156 @@
+import { sanitizeDeviceModel } from './parsers.js';
+
+/**
+ * Verified mapping of official Xiaomi / Redmi MIoT wearable model codes
+ * (from miot-spec.org & Mi Fitness `/app/v1/source/get_source_list`)
+ * to clean, human-readable product names.
+ *
+ * Unknown future codes automatically fall back to their sanitized raw model slug
+ * (never serial numbers, MAC addresses, DIDs, or user aliases).
+ */
+export const XIAOMI_WEARABLE_MODELS: Readonly<Record<string, string>> = {
+  // --- Xiaomi Smart Band 7 ---
+  'hmpace.watch.v7': 'Xiaomi Smart Band 7',
+  'hmpace.watch.v7nfc': 'Xiaomi Smart Band 7 NFC',
+  'miwear.watch.l66': 'Xiaomi Smart Band 7',
+  'miwear.watch.l67': 'Xiaomi Smart Band 7 Pro',
+
+  // --- Xiaomi Smart Band 8 Series ---
+  'miwear.watch.m66': 'Xiaomi Smart Band 8',
+  'miwear.watch.m66gl': 'Xiaomi Smart Band 8',
+  'miwear.watch.m66dsn': 'Xiaomi Smart Band 8',
+  'miwear.watch.m66nfc': 'Xiaomi Smart Band 8 NFC',
+  'miwear.watch.m66gln': 'Xiaomi Smart Band 8 NFC',
+  'miwear.watch.m66tc': 'Xiaomi Smart Band 8 Ceramic',
+  'lchz.watch.m67': 'Xiaomi Smart Band 8 Pro',
+  'lchz.watch.m67gl': 'Xiaomi Smart Band 8 Pro',
+  'lchz.watch.m67ys': 'Xiaomi Smart Band 8 Pro',
+  'mijia.watch.m69': 'Xiaomi Smart Band 8 Active',
+  'mijia.watch.m69gl': 'Xiaomi Smart Band 8 Active',
+  'mijia.watch.m69as': 'Xiaomi Smart Band 8 Active',
+  'mijia.watch.m69bas': 'Xiaomi Smart Band 8 Active',
+  'mijia.watch.m69bgl': 'Xiaomi Smart Band 8 Active',
+
+  // --- Xiaomi Smart Band 9 Series ---
+  'mijia.watch.n66': 'Xiaomi Smart Band 9',
+  'miwear.watch.n66cn': 'Xiaomi Smart Band 9',
+  'miwear.watch.n66gl': 'Xiaomi Smart Band 9',
+  'miwear.watch.n66nfc': 'Xiaomi Smart Band 9 NFC',
+  'miwear.watch.n66gln': 'Xiaomi Smart Band 9 NFC',
+  'miwear.watch.n66tc': 'Xiaomi Smart Band 9 Ceramic',
+  'miwear.watch.n67cn': 'Xiaomi Smart Band 9 Pro',
+  'miwear.watch.n67gl': 'Xiaomi Smart Band 9 Pro',
+  'miwear.watch.n69cn': 'Xiaomi Smart Band 9 Active',
+  'miwear.watch.n69gl': 'Xiaomi Smart Band 9 Active',
+
+  // --- Xiaomi Smart Band 10 Series ---
+  'miwear.watch.o66cn': 'Xiaomi Smart Band 10',
+  'miwear.watch.o66gl': 'Xiaomi Smart Band 10',
+  'miwear.watch.o66glp': 'Xiaomi Smart Band 10',
+  'miwear.watch.o6610': 'Xiaomi Smart Band 10',
+  'miwear.watch.o66lj': 'Xiaomi Smart Band 10',
+  'miwear.watch.o66nfc': 'Xiaomi Smart Band 10 NFC',
+  'miwear.watch.o66gln': 'Xiaomi Smart Band 10 NFC',
+  'miwear.watch.o66tc': 'Xiaomi Smart Band 10 Ceramic',
+  'miwear.watch.o66glt': 'Xiaomi Smart Band 10 Ceramic',
+  'miwear.watch.p67cn': 'Xiaomi Smart Band 10 Pro',
+  'miwear.watch.p67gl': 'Xiaomi Smart Band 10 Pro',
+  'miwear.watch.p67tc': 'Xiaomi Smart Band 10 Pro Ceramic',
+
+  // --- Xiaomi Smart Band 11 Series ---
+  'miwear.watch.q66cn': 'Xiaomi Smart Band 11',
+  'miwear.watch.q66gl': 'Xiaomi Smart Band 11',
+  'miwear.watch.q66ys': 'Xiaomi Smart Band 11',
+  'miwear.watch.q66nfc': 'Xiaomi Smart Band 11 NFC',
+  'miwear.watch.q66gln': 'Xiaomi Smart Band 11 NFC',
+  'miwear.watch.q66tc': 'Xiaomi Smart Band 11 Ceramic',
+  'miwear.watch.q66u': 'Xiaomi Smart Band 11 Full Metal',
+
+  // --- Redmi Watch Series ---
+  'lchz.watch.m65': 'Redmi Watch 3',
+  'lchz.watch.m65s': 'Redmi Watch 3',
+  'lchz.watch.m65sm': 'Redmi Watch 3',
+  'lchz.watch.m65a': 'Redmi Watch 3 Active',
+  'lchz.watch.m65ac': 'Redmi Watch 3 Active',
+  'lchz.watch.m65ai': 'Redmi Watch 3 Active',
+  'lchz.watch.m65sa': 'Redmi Watch 3 Active',
+  'lchz.watch.n65': 'Redmi Watch 4',
+  'lchz.watch.n65gl': 'Redmi Watch 4',
+  'lchz.watch.n65acn': 'Redmi Watch 5 Active',
+  'lchz.watch.n65agl': 'Redmi Watch 5 Active',
+  'lchz.watch.n65ain': 'Redmi Watch 5 Active',
+  'lchz.watch.n65bgl': 'Redmi Watch 5 Lite',
+  'miwear.watch.o65': 'Redmi Watch 5',
+  'miwear.watch.o65w': 'Redmi Watch 5',
+  'miwear.watch.o65m': 'Redmi Watch 5 eSIM',
+  'mijia.watch.o65': 'Redmi Watch 5',
+  'mijia.watch.o65w': 'Redmi Watch 5',
+  'mijia.watch.o65m': 'Redmi Watch 5 eSIM',
+  'miwear.watch.p65': 'Redmi Watch 6',
+  'miwear.watch.p65gl': 'Redmi Watch 6',
+
+  // --- Xiaomi Watch Series ---
+  'mijia.watch.l61': 'Xiaomi Watch S1 Pro',
+  'mijia.watch.l61tw': 'Xiaomi Watch S1 Pro',
+  'mijia.watch.l61w': 'Xiaomi Watch S1 Pro',
+  'mijia.watch.m61c': 'Xiaomi Watch 2 Pro',
+  'mijia.watch.m61w': 'Xiaomi Watch 2 Pro',
+  'mijia.watch.m61wl': 'Xiaomi Watch 2 Pro',
+  'mijia.watch.m61twl': 'Xiaomi Watch 2 Pro',
+  'lchz.watch.n62': 'Xiaomi Watch S3',
+  'mijia.watch.n62': 'Xiaomi Watch S3',
+  'mijia.watch.n62w': 'Xiaomi Watch S3',
+  'mijia.watch.n62w2': 'Xiaomi Watch S3',
+  'mijia.watch.n62lte': 'Xiaomi Watch S3 eSIM',
+  'mijia.watch.n62car': 'Xiaomi Watch S3 eSIM',
+  'mijia.watch.n62cg': 'Xiaomi Watch S3 eSIM',
+  'mijia.watch.n62s': 'Xiaomi Watch S4 Sport',
+  'mijia.watch.o62': 'Xiaomi Watch S4',
+  'mijia.watch.o62gl': 'Xiaomi Watch S4',
+  'mijia.watch.o62lte': 'Xiaomi Watch S4 eSIM',
+  'mijia.watch.o62m': 'Xiaomi Watch S4 eSIM',
+  'mijia.watch.lteo62': 'Xiaomi Watch S4 eSIM',
+  'miwear.watch.o63': 'Xiaomi Watch S4 41mm',
+  'miwear.watch.o63w': 'Xiaomi Watch S4 41mm',
+  'miwear.watch.o61': 'Xiaomi Watch 5',
+  'miwear.watch.o61w': 'Xiaomi Watch 5',
+  'miwear.watch.o61lte': 'Xiaomi Watch 5 eSIM',
+  'miwear.watch.p62': 'Xiaomi Watch S5',
+  'miwear.watch.p62g': 'Xiaomi Watch S5',
+  'miwear.watch.p62lte': 'Xiaomi Watch S5 eSIM',
+  'miwear.watch.p62m': 'Xiaomi Watch S5 eSIM',
+  'miwear.watch.q63': 'Xiaomi Watch S5',
+};
+
+const BAND_SERIES_PREFIXES: ReadonlyArray<{ prefix: string; baseName: string }> = [
+  { prefix: 'miwear.watch.m66', baseName: 'Xiaomi Smart Band 8' },
+  { prefix: 'miwear.watch.n66', baseName: 'Xiaomi Smart Band 9' },
+  { prefix: 'miwear.watch.o66', baseName: 'Xiaomi Smart Band 10' },
+  { prefix: 'miwear.watch.p67', baseName: 'Xiaomi Smart Band 10 Pro' },
+  { prefix: 'miwear.watch.q66', baseName: 'Xiaomi Smart Band 11' },
+];
+
+/**
+ * Resolves a sanitized Xiaomi wearable model slug to its official marketing name
+ * (e.g. `miwear.watch.q66gln` -> `Xiaomi Smart Band 11 NFC`).
+ * Falls back to the sanitized model slug for uncatalogued future wearables,
+ * or `null` if the input is invalid / virtual / PII-like.
+ */
+export function resolveWearableModelName(rawModel: string | null | undefined): string | null {
+  const cleaned = sanitizeDeviceModel(rawModel);
+  if (!cleaned) return null;
+
+  const exact = XIAOMI_WEARABLE_MODELS[cleaned];
+  if (exact) return exact;
+
+  for (const { prefix, baseName } of BAND_SERIES_PREFIXES) {
+    if (!cleaned.startsWith(prefix)) continue;
+    const suffix = cleaned.slice(prefix.length);
+    if (suffix === 'nfc' || suffix === 'gln') return `${baseName} NFC`;
+    if (suffix === 'tc' || suffix === 'glt') return `${baseName} Ceramic`;
+    if (suffix === 'u') return `${baseName} Full Metal`;
+    return baseName;
+  }
+
+  return cleaned;
+}

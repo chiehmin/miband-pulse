@@ -15,6 +15,7 @@ import {
   formatDateInTz,
   loginWithPassword,
   miHealthHost,
+  resolveWearableModelName,
   sendEmailOtp,
   verifyEmailOtp,
 } from '@miband-pulse/core';
@@ -480,6 +481,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       userId: creds?.userId ?? null,
       region: creds?.region ?? null,
       healthHost: creds ? miHealthHost(creds.region) : null,
+      deviceModelName: resolveWearableModelName(syncStatus.deviceModel),
       syncing: scheduler.isSyncing(userId),
       syncStatus,
     });
@@ -632,10 +634,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.post('/api/sync/now', async (c) => {
     const userId = c.get('userId');
-    const body = (await c.req.json().catch(() => ({}))) as { days?: number };
+    const body = (await c.req.json().catch(() => ({}))) as { days?: number; incremental?: boolean };
     const days = typeof body.days === 'number' ? body.days : 7;
+    const incremental = typeof body.incremental === 'boolean' ? body.incremental : days <= 7;
     try {
-      const result = await scheduler.syncNow(days, userId);
+      const result = await scheduler.syncNow(days, userId, { incremental });
       return c.json({ ok: true, result, syncStatus: db.getSyncStatus(userId) });
     } catch (err) {
       return c.json(

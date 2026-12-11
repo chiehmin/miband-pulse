@@ -123,6 +123,8 @@ export interface SyncStatusInfo {
   lastSyncAt: number | null;
   lastSyncStatus: 'idle' | 'syncing' | 'ok' | 'error';
   lastSyncError: string | null;
+  /** Sanitized public Xiaomi wearable model slug (e.g. `miwear.watch.q66gln`), never SN/MAC/DID. */
+  deviceModel?: string | null;
   lastCounts: {
     heartRate: number;
     restingHr: number;
@@ -160,6 +162,7 @@ export interface ParsedSyncBatch {
   steps: StepsRecord[];
   calories: CaloriesRecord[];
   workouts: WorkoutRecord[];
+  deviceModel?: string | null;
 }
 
 export interface PulseDataReader {

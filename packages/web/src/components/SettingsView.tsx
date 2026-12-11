@@ -26,6 +26,7 @@ import {
   MiLoginStep,
   setAnalyticsEnabled,
   trackMiLoginResult,
+  trackMiRegionChanged,
 } from '../lib/analytics';
 import {
   checkForAppUpdate,
@@ -240,11 +241,13 @@ export function SettingsView({
   }
 
   async function handleRegionChange(newRegion: string) {
+    const prevRegion = miStatus?.region ?? null;
     setError(null);
     setMessage(null);
     setBusy(true);
     try {
       const res = await api.updateMiRegion(newRegion);
+      void trackMiRegionChanged(prevRegion, res.region);
       setMessage(t.regionUpdatedMsg.replace('{host}', res.healthHost));
       await refresh();
     } catch (err) {
@@ -727,6 +730,14 @@ export function SettingsView({
                     {miStatus.userId}
                   </span>
                 </div>
+                {(miStatus.deviceModelName || miStatus.syncStatus.deviceModel) && (
+                  <div className="mt-1">
+                    {t.deviceModelLabel}:{' '}
+                    <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                      {miStatus.deviceModelName ?? miStatus.syncStatus.deviceModel}
+                    </span>
+                  </div>
+                )}
                 <div className="mt-2">
                   <label className="mb-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
                     {t.regionOverride}

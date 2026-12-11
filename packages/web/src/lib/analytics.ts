@@ -299,11 +299,52 @@ class UmamiSender {
 export interface HeartbeatSnapshot {
   miConnected: boolean;
   miRegion: string | null;
-  hasWorkouts: boolean;
+  /** Sanitized public Xiaomi wearable model slug (e.g. `miwear.watch.q66gln`), or null if unknown. */
+  deviceModel?: string | null;
+  /** Number of synced workouts in the rolling 7-day window. */
+  workouts7d: number;
+  /** True when recent sleep data includes overnight HRV. */
+  hasHrv: boolean;
   /** True while initial/background sync is still in progress; defers daily_active until settled. */
   syncing?: boolean;
   /** Explicit readiness gate override (defaults to `miConnected && !syncing`). */
   readyForDaily?: boolean;
+}
+
+const PUBLIC_WEARABLE_MODEL_RE =
+  /^[a-z][a-z0-9_-]{1,20}\.[a-z][a-z0-9_-]{1,20}\.[a-z0-9_-]{1,32}$/;
+const KNOWN_WEARABLE_NAME_RE = /^(?:Xiaomi|Redmi|Mi|POCO) [A-Za-z0-9][A-Za-z0-9 .+-]{1,40}$/;
+
+/**
+ * Ensures only a verified Xiaomi/Redmi wearable marketing name (e.g. `Xiaomi Smart Band 11 NFC`)
+ * or a clean public model slug (`miwear.watch.*`) — never SN, MAC, DID, phone mirror, or
+ * free-form user alias — can ever be transmitted to Umami.
+ */
+export function sanitizeAnalyticsDeviceModel(raw: string | null | undefined): string {
+  if (!raw) return 'unknown';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 48) return 'unknown';
+  if (KNOWN_WEARABLE_NAME_RE.test(trimmed)) return trimmed;
+
+  const cleaned = trimmed.toLowerCase();
+  if (
+    cleaned.startsWith('mihlth.xiaomi.fitness.') ||
+    cleaned.startsWith('hlth.gen_') ||
+    cleaned.endsWith('.phone') ||
+    cleaned.endsWith('.app') ||
+    cleaned.endsWith('.manually') ||
+    !PUBLIC_WEARABLE_MODEL_RE.test(cleaned)
+  ) {
+    return 'unknown';
+  }
+  return cleaned;
+}
+
+function shiftIsoDateLocal(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return isoDate;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
 }
 
 export function isDailySnapshotReady(snapshot: HeartbeatSnapshot | null | undefined): boolean {
@@ -321,7 +362,7 @@ export interface AnalyticsApiSource {
 /**
  * Resolves the current app telemetry snapshot safely from status + dashboard/trends.
  * Holds back `readyForDaily` until Xiaomi setup + initial/active sync have settled so
- * `daily_active` never locks in empty onboarding values or misses historical workouts.
+ * `daily_active` never locks in empty onboarding values or misses synced workouts/HRV/device model.
  */
 export async function collectAnalyticsSnapshot(
   api: AnalyticsApiSource,
@@ -336,7 +377,9 @@ export async function collectAnalyticsSnapshot(
     return {
       miConnected: false,
       miRegion: null,
-      hasWorkouts: false,
+      deviceModel: null,
+      workouts7d: 0,
+      hasHrv: false,
       syncing: false,
       readyForDaily: false,
     };
@@ -348,13 +391,15 @@ export async function collectAnalyticsSnapshot(
     Boolean(options.isSyncingLocally);
   const hasCompletedInitialSync =
     status.syncStatus?.lastSyncAt !== null || status.syncStatus?.lastSyncStatus === 'error';
-  const lastWorkoutCount = status.syncStatus?.lastCounts?.workouts ?? 0;
+  const statusDeviceModel = status.deviceModelName ?? status.syncStatus?.deviceModel ?? null;
 
   if (!hasCompletedInitialSync || (activeSync && !options.allowBusyReturningFallback)) {
     return {
       miConnected: true,
       miRegion: status.region,
-      hasWorkouts: lastWorkoutCount > 0,
+      deviceModel: statusDeviceModel,
+      workouts7d: 0,
+      hasHrv: false,
       syncing: activeSync || !hasCompletedInitialSync,
       readyForDaily: false,
     };
@@ -365,28 +410,50 @@ export async function collectAnalyticsSnapshot(
     return {
       miConnected: true,
       miRegion: status.region,
-      hasWorkouts: Boolean(today.hasRecentWorkouts || (today.workouts?.length ?? 0) > 0 || lastWorkoutCount > 0),
+      deviceModel: statusDeviceModel ?? today.syncStatus?.deviceModel ?? null,
+      workouts7d: typeof today.recentWorkouts7d === 'number' ? today.recentWorkouts7d : 0,
+      hasHrv: Boolean(today.hasRecentHrv || today.hrvMs != null),
       syncing: true,
       readyForDaily: false,
     };
   }
 
-  let hasWorkouts = Boolean(
-    today.hasRecentWorkouts ||
-      (today.workouts?.length ?? 0) > 0 ||
-      lastWorkoutCount > 0 ||
-      (options.cachedTrends?.workouts?.length ?? 0) > 0,
-  );
-  if (!hasWorkouts && today.hasRecentWorkouts === undefined) {
-    // Fallback for older servers that don't expose DailyOverview.hasRecentWorkouts yet.
-    const trends = await api.getTrends(60).catch(() => null);
-    hasWorkouts = (trends?.workouts?.length ?? 0) > 0;
+  let fallbackTrends: TrendsResponse | null = options.cachedTrends ?? null;
+  if (
+    (today.recentWorkouts7d === undefined || today.hasRecentHrv === undefined) &&
+    !fallbackTrends
+  ) {
+    // Fallback for older servers that don't expose `recentWorkouts7d` / `hasRecentHrv` yet.
+    fallbackTrends = await api.getTrends(14).catch(() => null);
   }
+
+  let workouts7d: number;
+  if (typeof today.recentWorkouts7d === 'number') {
+    workouts7d = Math.max(0, Math.round(today.recentWorkouts7d));
+  } else if (fallbackTrends?.workouts && today.date) {
+    const start7d = shiftIsoDateLocal(today.date, -6);
+    workouts7d = fallbackTrends.workouts.filter(
+      (w) => w.date >= start7d && w.date <= today.date,
+    ).length;
+  } else {
+    workouts7d = today.workouts?.length ?? 0;
+  }
+
+  const hasHrv =
+    typeof today.hasRecentHrv === 'boolean'
+      ? today.hasRecentHrv
+      : Boolean(
+          today.hrvMs != null ||
+            today.recovery?.hrvBaseline != null ||
+            fallbackTrends?.hrvBaselineMean != null,
+        );
 
   return {
     miConnected: true,
     miRegion: status.region,
-    hasWorkouts,
+    deviceModel: statusDeviceModel ?? today.syncStatus?.deviceModel ?? null,
+    workouts7d,
+    hasHrv,
     syncing: activeSync || Boolean(today.syncing),
     readyForDaily: true,
   };
@@ -536,9 +603,10 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
         ...common,
         lang: options.lang,
         theme: options.theme,
-        mi_connected: snapshot.miConnected,
         mi_region: snapshot.miRegion ?? 'none',
-        has_workouts: snapshot.hasWorkouts,
+        device_model: sanitizeAnalyticsDeviceModel(snapshot.deviceModel),
+        workouts_7d: Math.max(0, Math.round(snapshot.workouts7d)),
+        has_hrv: Boolean(snapshot.hasHrv),
         install_age: installAgeBucket(plan.firstSeenMs, nowMs),
       });
       if (ok) {
@@ -625,6 +693,21 @@ export function trackMiLoginResult(
     data.error_code = classifyErrorMessage(message);
   }
   return sendAdHocEvent('mi_login_result', data, options);
+}
+
+/**
+ * Reports when a user manually overrides the Xiaomi cloud region in Settings, helping
+ * detect regressions in automatic region discovery.
+ */
+export function trackMiRegionChanged(
+  fromRegion: string | null | undefined,
+  toRegion: string,
+  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string } = {},
+): Promise<boolean> {
+  const from = fromRegion?.trim() || 'unknown';
+  const to = toRegion.trim();
+  if (!to || from === to) return Promise.resolve(false);
+  return sendAdHocEvent('mi_region_changed', { from, to }, options);
 }
 
 /**

@@ -8,15 +8,12 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
-📱 **[下載最新 Android APK / iOS IPA（免自架）](https://github.com/chiehmin/miband-pulse/releases/latest)** · 🍎 **[iOS Sideload 安裝指南](docs/ios-sideload.md#繁體中文指南)** · 🌐 **[專案官網 → cmwang.dev/miband-pulse](https://cmwang.dev/miband-pulse/)** · 🚀 **[線上試玩 → /demo](https://cmwang.dev/miband-pulse/demo/)**
+**[專案官網](https://cmwang.dev/miband-pulse/)** · **[線上試玩 Demo](https://cmwang.dev/miband-pulse/demo/)** · **[下載 APK / IPA](https://github.com/chiehmin/miband-pulse/releases/latest)** · **[iOS 側載指南](docs/ios-sideload.md#繁體中文指南)**
 
-[![下載 Android APK](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=android&logoColor=white&label=Android%20APK&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
-[![下載 iOS IPA](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=for-the-badge&logo=apple&logoColor=white&label=iOS%20IPA%20%28Sideload%29&color=18181b)](docs/ios-sideload.md#繁體中文指南)
-[![Website](https://img.shields.io/badge/Website-cmwang.dev%2Fmiband--pulse-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cmwang.dev/miband-pulse/)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-%2Fdemo-06b6d4?style=for-the-badge&logo=vercel&logoColor=white)](https://cmwang.dev/miband-pulse/demo/)
-[![GitHub CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=for-the-badge&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
-[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io%2Fchiehmin%2Fmiband--pulse-2496ED?style=for-the-badge&logo=docker&logoColor=white)](#方式二自架伺服器使用-docker--docker-compose)
-[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=for-the-badge)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=flat&label=Release&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
+[![CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=flat&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-6b7280?style=flat)](LICENSE)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-PayPal-f59e0b?style=flat&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)
 
 </div>
 
@@ -328,7 +325,7 @@ npm start
 
 - **健康資料零中繼伺服器：** 你的小米憑證與所有健康／運動數據僅直接連線至小米官方伺服器（`account.xiaomi.com`、`sts-hlth.io.mi.com`、`*.hlth.io.mi.com`），絕不經由任何開發者後端。
 - **靜態加密儲存：** 小米登入後的 `serviceToken`、`ssecurity`、`passToken` 以 **AES-256-GCM** 加密存入 SQLite（獨立手機 App 則存於 **Android Keystore / iOS Keychain**）；你的小米登入密碼不會寫入硬碟。
-- **可關閉的匿名使用統計：** 為了統計實際活躍的安裝數，App 會向 [Umami](https://umami.is/) 傳送匿名心跳：首次安裝送一次 `install`，之後每天最多一次 `daily_active`、每月最多一次 `monthly_active`，並附上**在本機隨機產生的安裝 ID**（自架伺服器則由所有瀏覽器共用同一組隨機 instance ID）。內容包含平台、版本、介面語系／主題、是否已連線小米帳號與區域、是否有運動紀錄，以及安裝天數區間；小米登入與同步失敗只會回報粗略的錯誤類型。不使用 Cookie，絕不含任何小米帳號、Email 或健康數據；App 也會自動檢查 GitHub Releases 新版。你可隨時於 **「設定」** 中一鍵關閉匿名統計。
+- **可關閉的匿名使用統計：** 為了統計實際活躍的安裝數，App 會向 [Umami](https://umami.is/) 傳送匿名心跳：首次安裝送一次 `install`，待小米帳號設定與同步完成後，每天最多一次 `daily_active`、每月最多一次 `monthly_active`，並附上**在本機隨機產生的安裝 ID**（自架伺服器則由所有瀏覽器共用同一組隨機 instance ID）。`daily_active` 內容包含平台、版本、介面語系／主題、小米區域、經白名單過濾的公開手環型號代碼（如 `miwear.watch.*`，絕不含序號／MAC／自訂名稱）、近 7 天運動次數、是否有夜間 HRV，以及安裝天數區間；小米登入／同步失敗與手動切換區域僅回報粗略類型。不使用 Cookie，絕不含任何小米帳號、Email、裝置序號或個人健康數值；App 也會自動檢查 GitHub Releases 新版。你可隨時於 **「設定」** 中一鍵關閉匿名統計。
 - **防暴力破解：** `/api/auth/login` 採用常數時間比對（`crypto.timingSafeEqual`）與單一 IP 速率限制（每 15 分鐘最多嘗試 10 次）。
 
 ---

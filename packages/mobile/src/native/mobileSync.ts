@@ -71,14 +71,18 @@ export class MobileSyncManager {
     }
   }
 
-  async syncNow(days = 7, phase: MobileSyncPhase = 'manual'): Promise<SyncResult> {
+  async syncNow(
+    days = 7,
+    phase: MobileSyncPhase = 'manual',
+    options: { incremental?: boolean } = {},
+  ): Promise<SyncResult> {
     if (this.inFlight) return this.inFlight;
     const clampedDays = Math.min(60, Math.max(1, Math.round(days)));
     const expectedGen = this.generation;
 
     this.activePhase = phase;
     this.activeDays = clampedDays;
-    this.inFlight = this.executeSync(clampedDays, expectedGen).finally(() => {
+    this.inFlight = this.executeSync(clampedDays, expectedGen, options).finally(() => {
       this.inFlight = null;
       this.activePhase = null;
       this.activeDays = null;
@@ -133,7 +137,11 @@ export class MobileSyncManager {
     }
   }
 
-  private async executeSync(days: number, expectedGen: number): Promise<SyncResult> {
+  private async executeSync(
+    days: number,
+    expectedGen: number,
+    options: { incremental?: boolean } = {},
+  ): Promise<SyncResult> {
     const creds = await this.credentials.loadCredentials();
     if (!creds) {
       throw new Error('Mi Fitness account is not connected.');
@@ -141,6 +149,10 @@ export class MobileSyncManager {
 
     const timeZone = this.getTimeZone();
     const prevStatus = await this.store.getSyncStatus();
+    const sinceSec =
+      options.incremental && prevStatus.lastSyncAt && prevStatus.lastSyncStatus === 'ok'
+        ? prevStatus.lastSyncAt
+        : undefined;
     await this.store.saveSyncStatus({
       ...prevStatus,
       lastSyncStatus: 'syncing',
@@ -149,7 +161,13 @@ export class MobileSyncManager {
 
     try {
       const { batch, credentials: activeCreds, credentialsUpdated } =
-        await pullMiFitnessWithAutoRefresh(creds, days, timeZone, this.transport);
+        await pullMiFitnessWithAutoRefresh(
+          creds,
+          days,
+          timeZone,
+          this.transport,
+          sinceSec ? { sinceSec } : {},
+        );
       if (this.generation !== expectedGen) {
         return {
           heartRate: 0,
@@ -173,6 +191,7 @@ export class MobileSyncManager {
         lastSyncAt: Math.floor(Date.now() / 1000),
         lastSyncStatus: 'ok',
         lastSyncError: null,
+        deviceModel: batch.deviceModel ?? prevStatus.deviceModel ?? null,
         lastCounts: {
           heartRate: result.heartRate,
           restingHr: result.restingHr,
@@ -215,12 +234,12 @@ export class MobileSyncManager {
     return nowSec - status.lastSyncAt >= minGapSec;
   }
 
-  async maybeAutoSync(days = 3): Promise<boolean> {
+  async maybeAutoSync(days = 7): Promise<boolean> {
     if (this.inFlight) return false;
     const due = await this.isSyncDue();
     if (!due) return false;
     try {
-      await this.syncNow(days, 'auto');
+      await this.syncNow(days, 'auto', { incremental: true });
       return true;
     } catch {
       return false;
@@ -237,7 +256,7 @@ export class MobileSyncManager {
     this.lifecycleAttached = true;
 
     // Kick off foreground check shortly after launch
-    void this.maybeAutoSync(3);
+    void this.maybeAutoSync(7);
 
     if (!Capacitor.isNativePlatform()) {
       return;
@@ -245,7 +264,7 @@ export class MobileSyncManager {
 
     void App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
-        void this.maybeAutoSync(3);
+        void this.maybeAutoSync(7);
         return;
       }
 
@@ -260,7 +279,7 @@ export class MobileSyncManager {
               if (this.inFlight) {
                 await this.inFlight;
               } else {
-                await this.maybeAutoSync(3);
+                await this.maybeAutoSync(7);
               }
             } finally {
               if (taskId) {

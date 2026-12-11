@@ -22,8 +22,12 @@ import {
   MiHttpRequest,
   MiHttpResponse,
   MiHttpTransport,
+  parsePrimaryWearableModel,
+  pullMiFitnessBatch,
   PulseDataReader,
   rc4Transform,
+  resolveWearableModelName,
+  sanitizeDeviceModel,
   sha1,
   sha256,
   SimpleCookieJar,
@@ -439,15 +443,18 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     expect(asyncTrends).toEqual(syncTrends);
     expect(syncOverview.hasRecentWorkouts).toBe(false);
     expect(asyncOverview.hasRecentWorkouts).toBe(false);
+    expect(syncOverview.recentWorkouts7d).toBe(0);
+    expect(syncOverview.hasRecentHrv).toBe(true);
   });
 
-  it('sets hasRecentWorkouts=true when historical workouts exist in the 60d window even if today has none', async () => {
+  it('computes recentWorkouts7d and hasRecentHrv across sync and async readers', async () => {
     const today = '2026-12-10';
-    const earlierWorkoutDate = '2026-12-06';
-    const workout = {
-      startTime: 1764980000,
-      endTime: 1764982400,
-      date: earlierWorkoutDate,
+    const fourDaysAgo = '2026-12-06';
+    const twentyDaysAgo = '2026-11-20';
+    const makeWorkout = (date: string, startTime: number) => ({
+      startTime,
+      endTime: startTime + 2400,
+      date,
       sportKey: 'running',
       category: 'outdoor_running',
       sportType: 1,
@@ -462,7 +469,12 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       steps: 5600,
       avgCadence: 172,
       zonesSec: { warmup: 180, fatBurn: 420, aerobic: 1320, anaerobic: 480, extreme: 0 },
-    };
+    });
+    const workouts = [
+      makeWorkout(fourDaysAgo, 1764980000),
+      makeWorkout('2026-12-08', 1765152800),
+      makeWorkout(twentyDaysAgo, 1763597600), // outside 7d window
+    ];
 
     const syncReader: PulseDataReader = {
       getUserProfile: () => ({ ...DEFAULT_USER_PROFILE, heightCm: 175, weightKg: 70 }),
@@ -473,7 +485,7 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       getSpO2SamplesByTimestampRange: () => [],
       getStepsByDateRange: () => new Map(),
       getCaloriesByDateRange: () => new Map(),
-      getWorkoutsByDateRange: () => [workout],
+      getWorkoutsByDateRange: () => workouts,
     };
 
     const asyncReader: AsyncPulseDataReader = {
@@ -485,7 +497,7 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       getSpO2SamplesByTimestampRange: async () => [],
       getStepsByDateRange: async () => new Map(),
       getCaloriesByDateRange: async () => new Map(),
-      getWorkoutsByDateRange: async () => [workout],
+      getWorkoutsByDateRange: async () => workouts,
     };
 
     const syncOverview = buildDailyOverview(syncReader, today, 'Asia/Taipei');
@@ -493,6 +505,116 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
 
     expect(syncOverview.workouts).toEqual([]);
     expect(syncOverview.hasRecentWorkouts).toBe(true);
+    expect(syncOverview.recentWorkouts7d).toBe(2);
+    expect(syncOverview.hasRecentHrv).toBe(false);
     expect(asyncOverview).toEqual(syncOverview);
+  });
+
+  it('extracts and sanitizes public Xiaomi wearable models while rejecting virtual sources and PII', () => {
+    expect(sanitizeDeviceModel('miwear.watch.q66gln')).toBe('miwear.watch.q66gln');
+    expect(sanitizeDeviceModel('  MIWEAR.WATCH.M66NFC  ')).toBe('miwear.watch.m66nfc');
+    expect(sanitizeDeviceModel('mihlth.xiaomi.fitness.phone')).toBeNull();
+    expect(sanitizeDeviceModel('mihlth.xiaomi.fitness.app')).toBeNull();
+    expect(sanitizeDeviceModel('mihlth.xiaomi.fitness.manually')).toBeNull();
+    expect(sanitizeDeviceModel('hlth.gen_123456')).toBeNull();
+    expect(sanitizeDeviceModel('9876543210')).toBeNull();
+    expect(sanitizeDeviceModel('AA:BB:CC:DD:EE:FF')).toBeNull();
+    expect(sanitizeDeviceModel("Chieh-Min's Band")).toBeNull();
+
+    const model = parsePrimaryWearableModel([
+      { model: 'mihlth.xiaomi.fitness.phone', status: 2, update_time: 9999 },
+      { model: 'miwear.watch.m66nfc', status: 2, update_time: 5000 },
+      { model: 'miwear.watch.q66gln', status: 1, update_time: 3000 },
+      { model: 'mihlth.xiaomi.fitness.app', status: 1, update_time: 9999 },
+    ]);
+    expect(model).toBe('miwear.watch.q66gln');
+    expect(resolveWearableModelName(model)).toBe('Xiaomi Smart Band 11 NFC');
+    expect(resolveWearableModelName('miwear.watch.n66gl')).toBe('Xiaomi Smart Band 9');
+    expect(resolveWearableModelName('miwear.watch.o66tc')).toBe('Xiaomi Smart Band 10 Ceramic');
+    expect(resolveWearableModelName('lchz.watch.n65bgl')).toBe('Redmi Watch 5 Lite');
+    expect(resolveWearableModelName('mijia.watch.o62')).toBe('Xiaomi Watch S4');
+    expect(resolveWearableModelName('hmpace.watch.v7')).toBe('Xiaomi Smart Band 7');
+    // Uncatalogued future wearable falls back cleanly to its sanitized code
+    expect(resolveWearableModelName('miwear.watch.r66gl')).toBe('miwear.watch.r66gl');
+    // Virtual / PII inputs return null
+    expect(resolveWearableModelName('mihlth.xiaomi.fitness.phone')).toBeNull();
+    expect(resolveWearableModelName('9876543210')).toBeNull();
+  });
+
+  it('chunks multi-day fetchAllByTimeChunked requests and narrows incremental sync windows cleanly', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('core-chunk-test-key-0123456789'));
+    const recordedRanges: Array<{ key: string; start: number; end: number }> = [];
+
+    const transport: MiHttpTransport = {
+      async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        const params = new URLSearchParams(req.body ?? '');
+        const signedNonce = computeSignedNonce(ssecurity, params.get('_nonce')!);
+        const payload = JSON.parse(
+          bytesToUtf8(rc4Transform(signedNonce, base64ToBytes(params.get('data')!))),
+        ) as { key?: string; start_time?: number; end_time?: number };
+        const key = req.url.includes('get_sport_records_by_time')
+          ? 'sport_records'
+          : req.url.includes('get_source_list')
+            ? 'source_list'
+            : (payload.key ?? 'unknown');
+        if (payload.start_time != null && payload.end_time != null) {
+          recordedRanges.push({ key, start: payload.start_time, end: payload.end_time });
+        }
+
+        const respPlain = JSON.stringify({
+          code: 0,
+          result: req.url.includes('get_sport_records_by_time')
+            ? { sport_records: [], has_more: false }
+            : req.url.includes('get_source_list')
+              ? { list: [] }
+              : {
+                  data_list:
+                    key === 'heart_rate' && payload.start_time != null
+                      ? [{ key: 'heart_rate', time: payload.start_time + 60, value: JSON.stringify({ time: payload.start_time + 60, bpm: 72 }) }]
+                      : [],
+                  has_more: false,
+                },
+        });
+        return {
+          status: 200,
+          ok: true,
+          headers: {},
+          setCookies: [],
+          text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+        };
+      },
+    };
+
+    const creds = {
+      userId: '123',
+      ssecurity,
+      serviceToken: 'svc',
+      passToken: 'pt',
+      deviceId: 'wb_1',
+      region: 'sg',
+    };
+
+    // 1. Multi-day chunked query (3 days, 1d chunks) issues 3 chunk calls and merges all rows
+    const client = new MiDataClient(creds, transport);
+    const end = 1765240000;
+    const rows = await client.fetchAllByTimeChunked('heart_rate', end - 3 * 86_400, end, {
+      chunkSec: 86_400,
+      concurrency: 2,
+    });
+    expect(rows).toHaveLength(3);
+    expect(recordedRanges.filter((r) => r.key === 'heart_rate')).toHaveLength(3);
+
+    // 2. Incremental pullMiFitnessBatch narrows heart_rate to ~6h while keeping sleep/workouts >= 48h
+    recordedRanges.length = 0;
+    const nowSec = Math.floor(Date.now() / 1000);
+    await pullMiFitnessBatch(creds, 7, 'Asia/Taipei', transport, { sinceSec: nowSec - 1800 });
+
+    const hrCalls = recordedRanges.filter((r) => r.key === 'heart_rate');
+    const sleepCalls = recordedRanges.filter((r) => r.key === 'sleep');
+    const sportCalls = recordedRanges.filter((r) => r.key === 'sport_records');
+    expect(hrCalls).toHaveLength(1);
+    expect(hrCalls[0].end - hrCalls[0].start).toBeLessThan(8 * 3600);
+    expect(sleepCalls[0].end - sleepCalls[0].start).toBeGreaterThanOrEqual(47 * 3600);
+    expect(sportCalls[0].end - sportCalls[0].start).toBeGreaterThanOrEqual(47 * 3600);
   });
 });
