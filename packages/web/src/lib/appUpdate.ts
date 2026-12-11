@@ -246,7 +246,7 @@ export async function getCurrentAppVersion(): Promise<string> {
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
       ? String(import.meta.env.VITE_APP_VERSION).trim()
       : '';
-  return envVer || '0.1.9';
+  return envVer || '0.2.0';
 }
 
 export function getCachedUpdateResult(currentVersion: string): UpdateCheckResult | null {

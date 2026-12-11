@@ -115,8 +115,9 @@ export function calculateCardioFitness(input: {
     }
 
     const speedMPerMin = (w.distanceM ?? 0) / (w.durationSec / 60);
-    // ACSM running equation applies to true jogging/running speeds (>= 120 m/min ≈ 7.2 km/h)
-    if (!(speedMPerMin >= 120 && speedMPerMin <= 350)) continue;
+    // Include easy / slow jogging (>= 90 m/min ≈ 5.4 km/h, ~11'06"/km) while filtering out
+    // forgotten timers or slow walks; aerobic effort is already gated by pctHrr >= 55%.
+    if (!(speedMPerMin >= 90 && speedMPerMin <= 350)) continue;
 
     const pctHrr = (w.avgHr - restingHrUsed) / (maxHrUsed - restingHrUsed);
     if (!(pctHrr >= 0.55 && pctHrr <= 0.98)) continue;

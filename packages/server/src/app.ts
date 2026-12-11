@@ -41,7 +41,7 @@ function resolveServiceVersion(): string {
   } catch {
     // Fallback below if package.json cannot be read
   }
-  return '0.1.9';
+  return '0.2.0';
 }
 
 const SERVICE_VERSION = resolveServiceVersion();

@@ -420,7 +420,38 @@ describe('Physiology Analytics Engine', () => {
     expect(avgFemale.fitnessAge!).toBeGreaterThan(28);
     expect(avgFemale.fitnessAge!).toBeLessThan(48);
 
-    // Trail runs and slow walks (< 120 m/min) are excluded from flat running ACSM calibration
+    // Slow / Zone 2 outdoor jogs (e.g. 9'00"/km = 111.1 m/min, >= 90 m/min) with >= 55% HRR qualify
+    const slowJogCalibrated = calculateCardioFitness({
+      age: 35,
+      sex: 'male',
+      restingHrBaseline: 52,
+      workouts: [
+        {
+          startTime: 1796030688,
+          endTime: 1796032488,
+          sportKey: 'outdoor_running',
+          category: 'running',
+          sportType: 1,
+          durationSec: 1800,
+          distanceM: 3333, // 111.1 m/min ≈ 9'00"/km
+          calories: 290,
+          avgHr: 144, // (144 - 52) / (184 - 52) = 69.7% HRR
+          maxHr: 158,
+          minHr: 112,
+          avgPaceSecPerKm: 540,
+          maxSpeedKmh: 7.4,
+          steps: 4200,
+          avgCadence: 140,
+          zonesSec: { warmup: 60, fatBurn: 600, aerobic: 1080, anaerobic: 60, extreme: 0 },
+        },
+      ],
+    });
+    expect(slowJogCalibrated.method).toBe('running_calibrated');
+    expect(slowJogCalibrated.calibratedRunsCount).toBe(1);
+    expect(slowJogCalibrated.vo2Max).toBeGreaterThan(30);
+    expect(slowJogCalibrated.vo2Max).toBeLessThan(hrRatio.vo2Max!);
+
+    // Trail runs and slow walks (< 90 m/min) are excluded from flat running ACSM calibration
     const excludedRuns = calculateCardioFitness({
       age: 35,
       sex: 'male',
