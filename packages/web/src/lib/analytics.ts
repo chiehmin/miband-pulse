@@ -408,6 +408,20 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
         if (plan.persistLocally) writeStorage(LAST_MONTHLY_KEY, plan.periods.month);
       }
     }
+
+    if (!plan.persistLocally && sent.length > 0) {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (options.token) headers.Authorization = `Bearer ${options.token}`;
+      await fetchFn('/api/telemetry/ack', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          install: sent.includes('install'),
+          daily: sent.includes('daily_active'),
+          monthly: sent.includes('monthly_active'),
+        }),
+      }).catch(() => undefined);
+    }
   } catch {
     // Analytics must never break the app
   }

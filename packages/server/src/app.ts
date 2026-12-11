@@ -236,13 +236,31 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   app.post('/api/telemetry/claim', (c) => {
     const day = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
     const instance = db.getInstanceInfo();
-    const claims = db.claimTelemetryPeriods({ day, month: day.slice(0, 7) });
+    const claims = db.getPendingTelemetryPeriods({ day, month: day.slice(0, 7) });
     return c.json({
       ok: true,
       instanceId: instance.id,
       instanceCreatedAt: instance.createdAt,
       claims,
     });
+  });
+
+  app.post('/api/telemetry/ack', async (c) => {
+    const day = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      install?: boolean;
+      daily?: boolean;
+      monthly?: boolean;
+    };
+    db.ackTelemetryPeriods(
+      { day, month: day.slice(0, 7) },
+      {
+        install: Boolean(body.install),
+        daily: Boolean(body.daily),
+        monthly: Boolean(body.monthly),
+      },
+    );
+    return c.json({ ok: true });
   });
 
   // --- Account Self-Service ---

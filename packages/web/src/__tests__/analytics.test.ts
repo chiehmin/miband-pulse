@@ -163,26 +163,54 @@ describe('Umami cookieless anonymous app analytics', () => {
     expect(await heartbeat(createMockFetch(calls), NOW)).toEqual(['daily_active', 'monthly_active']);
   });
 
-  it('uses the server-issued instance UUID and claims in self-hosted mode', async () => {
+  it('uses the server-issued instance UUID and acks only after Umami accepts', async () => {
     registerLocalApiAdapter(null);
     const instanceId = '11111111-2222-4333-8444-555555555555';
+    let ackedDaily = false;
+    let blockUmami = true;
     const calls: Call[] = [];
-    const fetchImpl = createMockFetch(calls, (n) => ({
-      instanceId,
-      instanceCreatedAt: Math.floor((NOW - 40 * DAY) / 1000),
-      claims: n === 0
-        ? { install: false, daily: true, monthly: false }
-        : { install: false, daily: false, monthly: false },
-    }));
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      calls.push({ url, headers: (init?.headers as Record<string, string>) ?? {}, body });
+      if (url === '/api/telemetry/claim') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            instanceId,
+            instanceCreatedAt: Math.floor((NOW - 40 * DAY) / 1000),
+            claims: { install: false, daily: !ackedDaily, monthly: false },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/telemetry/ack') {
+        if (body.daily) ackedDaily = true;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (blockUmami) throw new Error('ERR_BLOCKED_BY_CLIENT');
+      return new Response(JSON.stringify({ cache: 'tok_session_1' }), { status: 200 });
+    };
 
+    // First browser is ad-blocked: Umami fails, so ack is NOT sent
+    expect(await heartbeat(fetchImpl, NOW, 'mp_tok')).toEqual([]);
+    expect(ackedDaily).toBe(false);
+    expect(calls.some((c) => c.url === '/api/telemetry/ack')).toBe(false);
+
+    // Second browser without ad-block succeeds and acks
+    calls.length = 0;
+    blockUmami = false;
     expect(await heartbeat(fetchImpl, NOW, 'mp_tok')).toEqual(['daily_active']);
+    expect(ackedDaily).toBe(true);
     expect(calls[0].url).toBe('/api/telemetry/claim');
     expect(calls[0].headers.Authorization).toBe('Bearer mp_tok');
+    const ackCall = calls.find((c) => c.url === '/api/telemetry/ack');
+    expect(ackCall?.body).toEqual({ install: false, daily: true, monthly: false });
     const events = umamiEvents(calls);
     expect(events.every((e) => e.id === instanceId && e.url === '/app/server')).toBe(true);
     expect((events[1].data as Record<string, unknown>).install_age).toBe('31d+');
 
-    // Another browser on the same instance: server says already claimed -> nothing sent
+    // Third browser: server says already acked -> nothing sent
     calls.length = 0;
     expect(await heartbeat(fetchImpl, NOW, 'mp_tok')).toEqual([]);
     expect(umamiEvents(calls)).toHaveLength(0);

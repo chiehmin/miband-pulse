@@ -37,20 +37,40 @@ type ClaimResponse = {
 };
 
 describe('Anonymous instance telemetry claims', () => {
-  it('requires auth and hands out each heartbeat period exactly once per instance', async () => {
+  it('requires auth, keeps claims pending until acked, and then dedupes across browsers', async () => {
     const { app } = createTestServer();
 
-    const unauth = await app.request('/api/telemetry/claim', { method: 'POST' });
-    expect(unauth.status).toBe(401);
+    const unauthClaim = await app.request('/api/telemetry/claim', { method: 'POST' });
+    expect(unauthClaim.status).toBe(401);
+    const unauthAck = await app.request('/api/telemetry/ack', { method: 'POST' });
+    expect(unauthAck.status).toBe(401);
 
-    const headers = { Authorization: 'Bearer static-tok-telemetry' };
+    const headers = {
+      Authorization: 'Bearer static-tok-telemetry',
+      'Content-Type': 'application/json',
+    };
+
     const first = (await (
       await app.request('/api/telemetry/claim', { method: 'POST', headers })
     ).json()) as ClaimResponse;
     expect(first.instanceId).toMatch(/^[0-9a-f-]{36}$/);
     expect(first.claims).toEqual({ install: true, daily: true, monthly: true });
 
-    // A second browser on the same deployment gets the same ID but no duplicate claims
+    // Before ack (e.g. browser had an ad-blocker): another browser still sees pending
+    const retry = (await (
+      await app.request('/api/telemetry/claim', { method: 'POST', headers })
+    ).json()) as ClaimResponse;
+    expect(retry.instanceId).toBe(first.instanceId);
+    expect(retry.claims).toEqual({ install: true, daily: true, monthly: true });
+
+    // After ack: second browser sees nothing pending
+    const ackRes = await app.request('/api/telemetry/ack', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ install: true, daily: true, monthly: true }),
+    });
+    expect(ackRes.status).toBe(200);
+
     const second = (await (
       await app.request('/api/telemetry/claim', { method: 'POST', headers })
     ).json()) as ClaimResponse;
@@ -66,12 +86,13 @@ describe('Anonymous instance telemetry claims', () => {
 
     const info = db.getInstanceInfo();
     expect(info.createdAt).toBe(longAgo);
-    expect(db.claimTelemetryPeriods({ day: '2026-12-10', month: '2026-12' })).toEqual({
+    expect(db.getPendingTelemetryPeriods({ day: '2026-12-10', month: '2026-12' })).toEqual({
       install: false,
       daily: true,
       monthly: true,
     });
-    expect(db.claimTelemetryPeriods({ day: '2026-12-11', month: '2026-12' })).toEqual({
+    db.ackTelemetryPeriods({ day: '2026-12-10', month: '2026-12' }, { daily: true, monthly: true });
+    expect(db.getPendingTelemetryPeriods({ day: '2026-12-11', month: '2026-12' })).toEqual({
       install: false,
       daily: true,
       monthly: false,

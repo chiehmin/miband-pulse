@@ -374,27 +374,41 @@ export class PulseDatabase implements PulseDataReader {
   }
 
   /**
-   * Atomically claims instance-wide analytics heartbeats so that only one browser
-   * per deployment reports each period (install once, daily, monthly).
+   * Returns which instance-wide heartbeat periods have not yet been delivered.
    */
-  claimTelemetryPeriods(periods: { day: string; month: string }): {
+  getPendingTelemetryPeriods(periods: { day: string; month: string }): {
     install: boolean;
     daily: boolean;
     monthly: boolean;
   } {
     this.getInstanceInfo();
+    return {
+      install: this.getKv('telemetry_install') === null,
+      daily: this.getKv('telemetry_daily') !== periods.day,
+      monthly: this.getKv('telemetry_monthly') !== periods.month,
+    };
+  }
+
+  /**
+   * Records delivered instance-wide heartbeat periods after Umami accepts them.
+   */
+  ackTelemetryPeriods(
+    periods: { day: string; month: string },
+    acked: { install?: boolean; daily?: boolean; monthly?: boolean },
+  ): void {
+    this.getInstanceInfo();
     this.db.exec('BEGIN IMMEDIATE;');
     try {
-      const claim = (key: string, value: string): boolean => {
-        if (this.getKv(key) === value) return false;
-        this.setKv(key, value);
-        return true;
-      };
-      const install = this.getKv('telemetry_install') === null && claim('telemetry_install', periods.day);
-      const daily = claim('telemetry_daily', periods.day);
-      const monthly = claim('telemetry_monthly', periods.month);
+      if (acked.install && this.getKv('telemetry_install') === null) {
+        this.setKv('telemetry_install', periods.day);
+      }
+      if (acked.daily) {
+        this.setKv('telemetry_daily', periods.day);
+      }
+      if (acked.monthly) {
+        this.setKv('telemetry_monthly', periods.month);
+      }
       this.db.exec('COMMIT;');
-      return { install, daily, monthly };
     } catch (err) {
       this.db.exec('ROLLBACK;');
       throw err;
