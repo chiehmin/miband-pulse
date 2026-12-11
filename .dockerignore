@@ -5,7 +5,8 @@
 data
 _site
 docs
-packages/mobile
+packages/mobile/*
+!packages/mobile/package.json
 *.db
 *.db-wal
 *.db-shm

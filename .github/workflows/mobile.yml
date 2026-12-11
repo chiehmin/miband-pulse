@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   android:
     name: Build Android APK
@@ -27,6 +31,11 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
 
       - name: Accept Android SDK licenses & ensure SDK 36
         run: |
@@ -113,9 +122,18 @@ jobs:
           APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease \
-            "-PversionCode=${APP_VERSION_CODE}" \
-            "-PversionName=${APP_VERSION_NAME}"
+          for attempt in 1 2; do
+            if ./gradlew assembleRelease \
+              "-PversionCode=${APP_VERSION_CODE}" \
+              "-PversionName=${APP_VERSION_NAME}"; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              exit 1
+            fi
+            echo "::warning::Gradle build failed on attempt ${attempt} (possible Maven Central 429/transient error); retrying in 15s..."
+            sleep 15
+          done
 
       - name: Stage APK artifact
         env:
