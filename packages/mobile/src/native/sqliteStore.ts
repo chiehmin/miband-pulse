@@ -94,9 +94,13 @@ async function runBatchedStatements(
  * Uses WAL mode and multi-row parameterized upserts for fast, non-blocking 60-day syncs.
  */
 export class CapacitorSqliteHealthStore implements MobileHealthStore {
-  private readonly sqlite = new SQLiteConnection(CapacitorSQLite);
+  private readonly sqlite: SQLiteConnection;
   private db: SQLiteDBConnection | null = null;
   private initPromise: Promise<void> | null = null;
+
+  constructor(sqlite: SQLiteConnection = new SQLiteConnection(CapacitorSQLite)) {
+    this.sqlite = sqlite;
+  }
 
   async init(): Promise<void> {
     if (this.db) return;
@@ -125,8 +129,19 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       await conn.open();
     }
 
-    // Enable WAL mode & NORMAL sync for non-blocking UI reads and faster batched writes
-    await conn.execute('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;', false);
+    // Enable WAL mode & NORMAL sync for non-blocking UI reads and faster batched writes.
+    // On Android (`sqlcipher-android`), `PRAGMA journal_mode = WAL` returns a result row
+    // and throws if executed via `execSQL()` (`conn.execute()`), so it MUST use `conn.query()`.
+    try {
+      await conn.query('PRAGMA journal_mode = WAL;', []);
+    } catch (err) {
+      console.warn('[MiBand Pulse Mobile] Failed to enable WAL journal mode:', err);
+    }
+    try {
+      await conn.execute('PRAGMA synchronous = NORMAL;', false);
+    } catch (err) {
+      console.warn('[MiBand Pulse Mobile] Failed to set synchronous = NORMAL:', err);
+    }
     await conn.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
 
     // Track schema_version in kv_store for clean forward migrations
@@ -134,10 +149,12 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     const currentVer = Number((verRes.values?.[0] as { value?: string } | undefined)?.value ?? 0);
     if (currentVer < TARGET_SCHEMA_VERSION) {
       await conn.execute(
-        `CREATE INDEX IF NOT EXISTS idx_hr_date_ts ON heart_rate_samples(date, ts);
-         CREATE INDEX IF NOT EXISTS idx_sleep_date_ts ON sleep_sessions(date, start_ts);
-         CREATE INDEX IF NOT EXISTS idx_spo2_date_ts ON spo2_samples(date, ts);
-         CREATE INDEX IF NOT EXISTS idx_workouts_date_ts ON workouts(date, start_ts);`,
+        [
+          'CREATE INDEX IF NOT EXISTS idx_hr_date_ts ON heart_rate_samples(date, ts);',
+          'CREATE INDEX IF NOT EXISTS idx_sleep_date_ts ON sleep_sessions(date, start_ts);',
+          'CREATE INDEX IF NOT EXISTS idx_spo2_date_ts ON spo2_samples(date, ts);',
+          'CREATE INDEX IF NOT EXISTS idx_workouts_date_ts ON workouts(date, start_ts);',
+        ].join('\n'),
       );
       await conn.run(
         `INSERT INTO kv_store (key, value, updated_at) VALUES ('schema_version', ?, ?)

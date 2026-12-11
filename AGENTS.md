@@ -13,6 +13,7 @@ Monorepo using npm workspaces (`Node >= 22.13.0`, TypeScript, Vitest, Vite, Capa
 - **Never commit local Xcode signing team**: Keep `DEVELOPMENT_TEAM = ...` in `packages/mobile/ios/App/App.xcodeproj/project.pbxproj` (and generated `Podfile.lock` / `contents.xcworkspacedata`) uncommitted locally so CI unsigned IPA builds stay clean.
 - **Never log or transmit PII**: Never print or send Xiaomi tokens, passwords, emails, `userId`, `did`, `sn`, `mac`, or user-editable device aliases. Telemetry device models must always pass strict public model validation (`sanitizeDeviceModel` / `sanitizeAnalyticsDeviceModel`), sending either a curated marketing name (e.g. `Xiaomi Smart Band 11 NFC`) or a whitelisted public slug (`miwear.watch.*`).
 - **Keep version numbers synchronized**: Never edit versions manually in only one file. Use `scripts/sync-version.mjs` and always verify with `npm run version:check`.
+- **Android SQLite `execSQL` restriction (`@capacitor-community/sqlite` + `sqlcipher-android`)**: NEVER run row-returning `PRAGMA` statements (e.g. `PRAGMA journal_mode = WAL;`) via `conn.execute()`, and NEVER join statements with `"; "` instead of `";\n"` — Android `sqlcipher-android` throws `Queries can be performed using SQLiteDatabase query or rawQuery methods only.` and bricks startup. Always call `conn.query('PRAGMA journal_mode = WAL;', [])` wrapped in non-fatal `try/catch`, and keep the Android SQLite contract test in `packages/mobile/src/__tests__/sqliteStore.test.ts` green.
 - **Keep privacy docs aligned**: Whenever Umami telemetry events or properties change in `packages/web/src/lib/analytics.ts`, update `packages/web/src/lib/i18n.ts` (`zh-TW` & `en`), `README.md`, `README.zh-TW.md`, and `scripts/verify-umami.mjs` in the same change.
 
 ## Standard Verification Commands
@@ -43,8 +44,9 @@ Before bumping the version, creating a `v*` release tag, or publishing Docker / 
      - Health & sport sync returns real sleep, HRV, resting HR, SpO₂, steps, calories, and workouts.
      - `/app/v1/source/get_source_list` resolves the user's real wearable marketing name (or public model code `miwear.watch.*` fallback) with virtual sources and PII stripped.
      - Computed `DailyOverview` (`recentWorkouts7d`, `hasRecentHrv`, Recovery/Strain/Sleep) and assembled `daily_active` payload match reality.
-4. **Real-Browser / Real-Device Smoke Test (實機／實測瀏覽器驗證)**
-   - Test the compiled production bundle (`packages/web/dist` and/or `packages/mobile/dist` copied via `cap copy`) in a real browser (Chromium/Safari) and on a real iOS/Android device whenever mobile/native/auth/telemetry behavior changes.
+4. **Automated Android Emulator Smoke Test & Nightly Pre-Release Gate (Android 模擬器自動化 + Nightly 實機驗收)**
+   - Every PR and push runs the **Android Emulator Smoke Test** (`android-smoke` in `.github/workflows/mobile.yml`) which installs the built release APK on a KVM Android emulator, launches `dev.cmwang.mibandpulse/.MainActivity`, and asserts zero fatal crashes or SQLite startup failures.
+   - **Nightly-before-Release rule:** Before creating any stable `vX.Y.Z` release tag, publish/update the rolling **`nightly` pre-release** (automatically updated on `main` push or via `gh workflow run mobile.yml --ref <branch>`) and have the user install and manually test both `miband-pulse-nightly-android.apk` and `miband-pulse-nightly-ios-unsigned.ipa` on real Android & iOS hardware. Only tag and publish the stable `vX.Y.Z` release after the user confirms the Nightly build passes on-device!
    - Confirm zero uncaught runtime/React errors (`pageerror` / console errors), clean login → sync → dashboard rendering, and expected Umami event timing (`install` on boot; `daily_active` + `monthly_active` only after setup & sync settle).
 5. **Release Packaging Hygiene**
    - Verify `git status` excludes local Xcode signing (`DEVELOPMENT_TEAM`) and `data/`.

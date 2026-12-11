@@ -16,11 +16,13 @@ interface ActiveSyncEntry {
   promise: Promise<SyncResult>;
   days: number;
   incremental: boolean;
+  epoch: number;
 }
 
 export class SyncScheduler {
   private timer: NodeJS.Timeout | null = null;
   private readonly inFlightByUser = new Map<string, ActiveSyncEntry>();
+  private readonly credEpochByUser = new Map<string, number>();
   private tickBusy = false;
 
   constructor(
@@ -65,6 +67,19 @@ export class SyncScheduler {
 
   isSyncing(userId = DEFAULT_USER_ID): boolean {
     return this.inFlightByUser.has(userId);
+  }
+
+  private getCredEpoch(userId: string): number {
+    return this.credEpochByUser.get(userId) ?? 0;
+  }
+
+  /**
+   * Invalidates any in-flight sync for `userId` (called on logout, region switch, login, or delete)
+   * so stale network pulls can never resurrect logged-out credentials or overwrite new shard data.
+   */
+  invalidateUserSync(userId = DEFAULT_USER_ID): void {
+    this.credEpochByUser.set(userId, this.getCredEpoch(userId) + 1);
+    this.inFlightByUser.delete(userId);
   }
 
   private isUserDue(status: SyncStatusInfo, intervalMin: number, nowSec: number): boolean {
@@ -127,25 +142,30 @@ export class SyncScheduler {
   ): Promise<SyncResult> {
     const clampedDays = Math.min(90, Math.max(1, Math.round(days)));
     const incremental = Boolean(options.incremental);
-    const existing = this.inFlightByUser.get(userId);
-    if (existing) {
-      // Only coalesce if the in-flight sync already covers the requested scope;
-      // otherwise wait for it to finish and run the broader/full sync next.
+    while (true) {
+      const existing = this.inFlightByUser.get(userId);
+      if (!existing) break;
+      const currentEpoch = this.getCredEpoch(userId);
+      // Only coalesce if the in-flight sync belongs to the same credential epoch and covers the scope;
+      // otherwise wait for it to finish and re-check the map before launching a broader/full sync.
       const existingCoversScope =
-        existing.days >= clampedDays && (!existing.incremental || incremental);
+        existing.epoch === currentEpoch &&
+        existing.days >= clampedDays &&
+        (!existing.incremental || incremental);
       if (existingCoversScope) {
         return existing.promise;
       }
       await existing.promise.catch(() => undefined);
     }
 
-    const promise = this.executeSync(clampedDays, userId, { incremental }).finally(() => {
+    const epoch = this.getCredEpoch(userId);
+    const promise = this.executeSync(clampedDays, userId, { incremental }, epoch).finally(() => {
       const current = this.inFlightByUser.get(userId);
       if (current?.promise === promise) {
         this.inFlightByUser.delete(userId);
       }
     });
-    this.inFlightByUser.set(userId, { promise, days: clampedDays, incremental });
+    this.inFlightByUser.set(userId, { promise, days: clampedDays, incremental, epoch });
     return promise;
   }
 
@@ -153,12 +173,14 @@ export class SyncScheduler {
     days: number,
     userId: string,
     options: { incremental?: boolean } = {},
+    expectedEpoch = this.getCredEpoch(userId),
   ): Promise<SyncResult> {
     const creds = this.db.loadMiCredentials(userId);
     if (!creds) {
       throw new Error('Mi Fitness account is not connected.');
     }
 
+    const isStale = () => this.getCredEpoch(userId) !== expectedEpoch || !this.db.getUserById(userId);
     const attemptAt = Math.floor(Date.now() / 1000);
     const prevStatus = this.db.getSyncStatus(userId);
     const sinceSec =
@@ -187,15 +209,15 @@ export class SyncScheduler {
           ...(sinceSec ? { sinceSec } : {}),
           ...(lastHrDataSec ? { lastHrDataSec } : {}),
           onCredentialsRefreshed: (refreshed) => {
-            if (this.db.getUserById(userId)) {
+            if (!isStale()) {
               this.db.saveMiCredentials(refreshed, userId);
             }
           },
         },
       );
 
-      // Guard against the user being deleted while the network pull was in flight.
-      if (!this.db.getUserById(userId)) {
+      // Guard against logout, region change, re-login, or user deletion while pull was in flight.
+      if (isStale()) {
         return {
           heartRate: 0,
           restingHr: 0,
@@ -248,7 +270,7 @@ export class SyncScheduler {
       return result;
     } catch (err) {
       const message = (err as Error).message || 'Sync failed';
-      if (this.db.getUserById(userId)) {
+      if (!isStale()) {
         try {
           this.db.saveSyncStatus(
             {

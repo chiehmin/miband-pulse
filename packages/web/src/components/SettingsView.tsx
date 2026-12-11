@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -131,7 +131,12 @@ export function SettingsView({
 
   // Account & Personal Shortcuts Token state
   const [accountUser, setAccountUser] = useState<AuthUser | null>(currentUser);
+  const [needsCurrentPassword, setNeedsCurrentPassword] = useState<boolean>(false);
   const [personalToken, setPersonalToken] = useState<string>('');
+  const mountedRef = useRef(true);
+  const savedTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+  const prevUserIdRef = useRef<string | null>(currentUser?.id ?? null);
   const [showPersonalToken, setShowPersonalToken] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
   const [editingAccount, setEditingAccount] = useState(false);
@@ -190,6 +195,10 @@ export function SettingsView({
       setAgeDraft(String(settings.profile.age));
       setSyncIntervalDraft(String(settings.profile.syncIntervalMinutes));
       setAccountUser(account.user);
+      setNeedsCurrentPassword(
+        account.needsCurrentPassword ??
+          (account.user.hasPassword || (authRequired && account.user.id === 'default')),
+      );
       setAccDisplayName(account.user.displayName);
       setAccUsername(account.user.username);
       setPersonalToken(account.personalApiToken);
@@ -207,28 +216,42 @@ export function SettingsView({
   }
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
-    // Reset account-scoped transient UI state whenever the active session/user changes
-    setError(null);
-    setMessage(null);
-    setAccountError(null);
-    setAccountMessage(null);
-    setFamilyError(null);
-    setFamilyMessage(null);
-    setMembers([]);
-    setShowPersonalToken(false);
-    setEditingAccount(false);
-    setChangePassword(false);
-    setAddingMember(false);
-    setEditingMemberId(null);
-    setChallenge(null);
-    setCaptchaCode('');
-    setOtpCode('');
+    const nextUserId = currentUser?.id ?? null;
+    const userChanged = prevUserIdRef.current !== nextUserId;
+    prevUserIdRef.current = nextUserId;
+    // Reset account-scoped transient UI state only when switching users (not on same-user token rotation)
+    if (userChanged) {
+      setError(null);
+      setMessage(null);
+      setAccountError(null);
+      setAccountMessage(null);
+      setFamilyError(null);
+      setFamilyMessage(null);
+      setMembers([]);
+      setShowPersonalToken(false);
+      setEditingAccount(false);
+      setChangePassword(false);
+      setAddingMember(false);
+      setEditingMemberId(null);
+      setChallenge(null);
+      setCaptchaCode('');
+      setOtpCode('');
+    }
     void refresh(() => active);
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, currentUser?.id]);
 
   useEffect(() => {
     if (!localAdapter?.subscribeDataUpdated) return;
@@ -443,11 +466,15 @@ export function SettingsView({
     };
     try {
       const res = await api.updateSettings(nextProfile);
+      if (!mountedRef.current) return;
       setProfile({ ...res.profile, language: lang });
       setAgeDraft(String(res.profile.age));
       setSyncIntervalDraft(String(res.profile.syncIntervalMinutes));
       setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 2000);
+      if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setSavedNotice(false);
+      }, 2000);
       onDataChanged();
     } catch (err) {
       handleApiError(err, setError);
@@ -467,7 +494,11 @@ export function SettingsView({
           ? { currentPassword: accCurrentPass, newPassword: accNewPass }
           : {}),
       });
+      if (!mountedRef.current) return;
       setAccountUser(res.user);
+      if (changePassword && accNewPass) {
+        setNeedsCurrentPassword(true);
+      }
       setAccCurrentPass('');
       setAccNewPass('');
       setChangePassword(false);
@@ -480,9 +511,13 @@ export function SettingsView({
       const activeApi = res.token ? new PulseApiClient(res.token) : api;
       if (res.user.role === 'admin') {
         const usersRes = await activeApi.listUsers();
+        if (!mountedRef.current) return;
         setMembers(usersRes.users);
       }
-      onUsersChanged();
+      // When token rotated, onSessionTokenChanged triggers App's new-api effect (avoid stale-token 401)
+      if (!res.token) {
+        onUsersChanged();
+      }
     } catch (err) {
       handleApiError(err, setAccountError);
     } finally {
@@ -504,8 +539,12 @@ export function SettingsView({
     if (!personalToken) return;
     try {
       await navigator.clipboard.writeText(personalToken);
+      if (!mountedRef.current) return;
       setCopiedToken(true);
-      setTimeout(() => setCopiedToken(false), 1800);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setCopiedToken(false);
+      }, 1800);
     } catch {
       // fallback: reveal token for manual copy
       setShowPersonalToken(true);
@@ -553,20 +592,31 @@ export function SettingsView({
         role: editRole,
         ...(!isSelfEdit && editPassword ? { password: editPassword } : {}),
       });
+      if (!mountedRef.current) return;
       setEditingMemberId(null);
       setEditPassword('');
       setFamilyMessage(t.memberUpdatedMsg);
-      if (res.user.id === activeUser?.id) {
+      if (isSelfEdit) {
         setAccountUser(res.user);
+        setAccDisplayName(res.user.displayName);
+        setAccUsername(res.user.username);
         onUserUpdated(res.user);
       }
       if (res.token) {
         onSessionTokenChanged(res.token, res.user);
       }
       const activeApi = res.token ? new PulseApiClient(res.token) : api;
-      const usersRes = await activeApi.listUsers();
-      setMembers(usersRes.users);
-      onUsersChanged();
+      const stillAdmin = isSelfEdit ? res.user.role === 'admin' : activeUser?.role === 'admin';
+      if (stillAdmin) {
+        const usersRes = await activeApi.listUsers();
+        if (!mountedRef.current) return;
+        setMembers(usersRes.users);
+      } else {
+        setMembers([]);
+      }
+      if (!res.token) {
+        onUsersChanged();
+      }
     } catch (err) {
       handleApiError(err, setFamilyError);
     } finally {
@@ -724,7 +774,7 @@ export function SettingsView({
 
                 {changePassword && (
                   <div className="space-y-2.5">
-                    {(activeUser.hasPassword || (authRequired && activeUser.id === 'default')) && (
+                    {needsCurrentPassword && (
                       <div>
                         <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
                           {t.currentPasswordLabel}

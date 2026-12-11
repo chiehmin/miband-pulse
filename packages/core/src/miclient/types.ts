@@ -152,7 +152,7 @@ export function normalizeMiRegion(code?: string | null): MiRegionCode {
     in: 'i2',
     i2: 'i2',
   };
-  return countryMap[c] ?? 'sg';
+  return Object.prototype.hasOwnProperty.call(countryMap, c) ? countryMap[c] : 'sg';
 }
 
 export function miHealthHost(region: string): string {

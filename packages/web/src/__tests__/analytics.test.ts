@@ -829,4 +829,90 @@ describe('Umami cookieless anonymous app analytics', () => {
     expect(sent).toEqual(['daily_active']);
     expect(ackPayloads).toEqual([{ install: false, daily: true, monthly: false }]);
   });
+
+  it('does not mint a local UUID or emit duplicate install on server /api/telemetry/claim 503/401 errors', async () => {
+    registerLocalApiAdapter(null);
+    const umamiCalls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === '/api/telemetry/claim') {
+        return new Response(JSON.stringify({ error: 'temporary outage' }), { status: 503 });
+      }
+      umamiCalls.push(url);
+      return new Response(JSON.stringify({ cache: 'should-not-run' }), { status: 200 });
+    };
+
+    const sent = await heartbeat(fetchImpl, NOW, 'mp_tok');
+    expect(sent).toEqual([]);
+    expect(umamiCalls).toHaveLength(0);
+    expect(localStorage.getItem('miband_pulse_analytics_install_v1')).toBeNull();
+  });
+
+  it('drains a 3rd heartbeat trigger arriving while the 2nd queued heartbeat is running', async () => {
+    let resolveFirst!: (val: HeartbeatSnapshot) => void;
+    const firstSnapshotPromise = new Promise<HeartbeatSnapshot>((r) => {
+      resolveFirst = r;
+    });
+    let resolveSecond!: (val: HeartbeatSnapshot) => void;
+    const secondSnapshotPromise = new Promise<HeartbeatSnapshot>((r) => {
+      resolveSecond = r;
+    });
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+
+    const p1 = trackHeartbeat({
+      lang: 'en',
+      theme: 'dark',
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.1.8',
+      fetchImpl,
+      getSnapshot: () => firstSnapshotPromise,
+    });
+
+    // 2nd trigger queued while 1st is running (still syncing)
+    void trackHeartbeat({
+      lang: 'en',
+      theme: 'dark',
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.1.8',
+      fetchImpl,
+      getSnapshot: () => {
+        // 3rd trigger arrives mid-flight while 2nd is running and now sync is ready!
+        void trackHeartbeat({
+          lang: 'en',
+          theme: 'dark',
+          force: true,
+          nowMs: NOW,
+          versionOverride: '0.1.8',
+          fetchImpl,
+          getSnapshot: async () => snapshot,
+        });
+        return secondSnapshotPromise;
+      },
+    });
+
+    resolveFirst({
+      miConnected: true,
+      miRegion: 'sg',
+      workouts7d: 0,
+      hasHrv: false,
+      syncing: true,
+      readyForDaily: false,
+    });
+
+    await new Promise((r) => setTimeout(r, 10));
+    resolveSecond({
+      miConnected: true,
+      miRegion: 'sg',
+      workouts7d: 0,
+      hasHrv: false,
+      syncing: true,
+      readyForDaily: false,
+    });
+
+    const sent = await p1;
+    expect(sent).toEqual(['install', 'daily_active', 'monthly_active']);
+  });
 });

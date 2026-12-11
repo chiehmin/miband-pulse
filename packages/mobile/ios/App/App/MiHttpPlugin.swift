@@ -20,9 +20,24 @@ private func isAllowedXiaomiUrl(_ url: URL) -> Bool {
 /// or validates allowed HTTPS Xiaomi hosts while stripping Cookie/Authorization across hosts.
 private final class MiRedirectControlDelegate: NSObject, URLSessionTaskDelegate {
     private let disableRedirects: Bool
+    private let lock = NSLock()
+    private var blockedTaskIds = Set<Int>()
 
     init(disableRedirects: Bool) {
         self.disableRedirects = disableRedirects
+    }
+
+    private func markBlocked(_ taskId: Int) {
+        lock.lock()
+        blockedTaskIds.insert(taskId)
+        lock.unlock()
+    }
+
+    func consumeBlocked(_ taskId: Int) -> Bool {
+        lock.lock()
+        let wasBlocked = blockedTaskIds.remove(taskId) != nil
+        lock.unlock()
+        return wasBlocked
     }
 
     func urlSession(
@@ -37,13 +52,15 @@ private final class MiRedirectControlDelegate: NSObject, URLSessionTaskDelegate 
             return
         }
         guard let nextUrl = request.url, isAllowedXiaomiUrl(nextUrl) else {
+            markBlocked(task.taskIdentifier)
             completionHandler(nil)
+            task.cancel()
             return
         }
         var sanitized = request
-        let origHost = task.originalRequest?.url?.host?.lowercased()
+        let currentHost = (response.url ?? task.originalRequest?.url)?.host?.lowercased()
         let nextHost = nextUrl.host?.lowercased()
-        if origHost != nextHost {
+        if currentHost != nextHost {
             sanitized.setValue(nil, forHTTPHeaderField: "Cookie")
             sanitized.setValue(nil, forHTTPHeaderField: "Authorization")
         }
@@ -65,8 +82,11 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)
     ]
 
-    private lazy var blockingDelegate = MiRedirectControlDelegate(disableRedirects: true)
-    private lazy var followingDelegate = MiRedirectControlDelegate(disableRedirects: false)
+    private let sessionLock = NSLock()
+    private let blockingDelegate = MiRedirectControlDelegate(disableRedirects: true)
+    private let followingDelegate = MiRedirectControlDelegate(disableRedirects: false)
+    private var _blockingSession: URLSession?
+    private var _followingSession: URLSession?
 
     private static func makeEphemeralConfig() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
@@ -78,21 +98,33 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         return config
     }
 
-    private lazy var blockingSession: URLSession = URLSession(
-        configuration: MiHttpPlugin.makeEphemeralConfig(),
-        delegate: blockingDelegate,
-        delegateQueue: nil
-    )
-
-    private lazy var followingSession: URLSession = URLSession(
-        configuration: MiHttpPlugin.makeEphemeralConfig(),
-        delegate: followingDelegate,
-        delegateQueue: nil
-    )
+    private func getSession(disableRedirects: Bool) -> URLSession {
+        sessionLock.lock()
+        defer { sessionLock.unlock() }
+        if disableRedirects {
+            if let existing = _blockingSession { return existing }
+            let created = URLSession(
+                configuration: MiHttpPlugin.makeEphemeralConfig(),
+                delegate: blockingDelegate,
+                delegateQueue: nil
+            )
+            _blockingSession = created
+            return created
+        } else {
+            if let existing = _followingSession { return existing }
+            let created = URLSession(
+                configuration: MiHttpPlugin.makeEphemeralConfig(),
+                delegate: followingDelegate,
+                delegateQueue: nil
+            )
+            _followingSession = created
+            return created
+        }
+    }
 
     deinit {
-        blockingSession.finishTasksAndInvalidate()
-        followingSession.finishTasksAndInvalidate()
+        _blockingSession?.finishTasksAndInvalidate()
+        _followingSession?.finishTasksAndInvalidate()
     }
 
     @objc public func request(_ call: CAPPluginCall) {
@@ -131,8 +163,15 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
             urlRequest.httpBody = body.data(using: .utf8)
         }
 
-        let session = disableRedirects ? blockingSession : followingSession
+        let session = getSession(disableRedirects: disableRedirects)
+        let delegate = disableRedirects ? blockingDelegate : followingDelegate
+        weak var taskRef: URLSessionDataTask?
         let task = session.dataTask(with: urlRequest) { data, response, error in
+            if let taskId = taskRef?.taskIdentifier, delegate.consumeBlocked(taskId) {
+                call.reject("Blocked redirect: MiHttp only allows HTTPS redirects to Xiaomi/Mi domains.")
+                return
+            }
+
             if let error = error {
                 call.reject("MiHttp request failed: \(error.localizedDescription)", nil, error)
                 return
@@ -140,6 +179,11 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
 
             guard let httpResponse = response as? HTTPURLResponse else {
                 call.reject("MiHttp received non-HTTP response.")
+                return
+            }
+
+            if httpResponse.expectedContentLength > Int64(kMaxMiHttpResponseBytes) {
+                call.reject("MiHttp response exceeded maximum size limit.")
                 return
             }
 
@@ -177,6 +221,7 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
             ])
         }
 
+        taskRef = task
         task.resume()
     }
 }

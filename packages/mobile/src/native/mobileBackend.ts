@@ -165,6 +165,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         if (!(ALL_MI_REGIONS as readonly string[]).includes(region)) {
           throw new Error(`Invalid region. Expected one of: ${ALL_MI_REGIONS.join(', ')}`);
         }
+        syncManager.cancelPending();
         const updated = { ...creds, region };
         await credentials.saveCredentials(updated);
         // Reset incremental cursor so next sync fetches the full window from the new shard.
@@ -202,13 +203,14 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           return { ok: false, challenge: outcome.challenge } as T;
         }
 
-        syncManager.cancelPending();
-        const prevMiUserId = await store.getLastMiUserId();
-        if (prevMiUserId && prevMiUserId !== outcome.credentials.userId) {
-          await syncManager.clearLocalData();
-        }
         const region = await discoverRegion(outcome.credentials, transport);
         const saved = { ...outcome.credentials, region };
+        const existingCreds = await credentials.loadCredentials();
+        const prevMiUserId = (await store.getLastMiUserId()) ?? existingCreds?.userId ?? null;
+        syncManager.cancelPending();
+        if (prevMiUserId && prevMiUserId !== saved.userId) {
+          await syncManager.clearLocalData();
+        }
         await credentials.saveCredentials(saved);
         await store.setLastMiUserId(saved.userId);
         void syncManager.syncInitial();
@@ -227,13 +229,14 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           throw new Error('challengeId and code are required.');
         }
         const creds = await verifyEmailOtp(challengeId, code, transport);
-        syncManager.cancelPending();
-        const prevMiUserId = await store.getLastMiUserId();
-        if (prevMiUserId && prevMiUserId !== creds.userId) {
-          await syncManager.clearLocalData();
-        }
         const region = await discoverRegion(creds, transport);
         const saved = { ...creds, region };
+        const existingCreds = await credentials.loadCredentials();
+        const prevMiUserId = (await store.getLastMiUserId()) ?? existingCreds?.userId ?? null;
+        syncManager.cancelPending();
+        if (prevMiUserId && prevMiUserId !== saved.userId) {
+          await syncManager.clearLocalData();
+        }
         await credentials.saveCredentials(saved);
         await store.setLastMiUserId(saved.userId);
         void syncManager.syncInitial();
@@ -256,6 +259,10 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
 
       if (method === 'POST' && path === '/api/mi/logout') {
         syncManager.cancelPending();
+        const existingCreds = await credentials.loadCredentials();
+        if (existingCreds?.userId && !(await store.getLastMiUserId())) {
+          await store.setLastMiUserId(existingCreds.userId);
+        }
         await credentials.clearCredentials();
         return { ok: true } as T;
       }

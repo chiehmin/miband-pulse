@@ -139,23 +139,25 @@ if (!iosOnly) {
   const gradleAbs = join(root, ANDROID_GRADLE);
   const gradleOriginal = readFileSync(gradleAbs, 'utf8');
   const gradleMatches = [...gradleOriginal.matchAll(/def fallbackPackageVersion = "([^"]+)"/g)];
-  if (gradleMatches.length > 0) {
-    for (const m of gradleMatches) {
-      if (m[1] !== targetVersion) {
-        if (check) {
-          drifts.push(`${ANDROID_GRADLE}: fallbackPackageVersion ${m[1]} !== ${targetVersion}`);
-        }
+  if (gradleMatches.length === 0) {
+    console.error(`No fallbackPackageVersion entry found in ${ANDROID_GRADLE}`);
+    process.exit(1);
+  }
+  for (const m of gradleMatches) {
+    if (m[1] !== targetVersion) {
+      if (check) {
+        drifts.push(`${ANDROID_GRADLE}: fallbackPackageVersion ${m[1]} !== ${targetVersion}`);
       }
     }
-    if (!check) {
-      const gradleNext = gradleOriginal.replace(
-        /def fallbackPackageVersion = "[^"]+"/g,
-        `def fallbackPackageVersion = "${targetVersion}"`,
-      );
-      if (gradleNext !== gradleOriginal) {
-        writeFileSync(gradleAbs, gradleNext, 'utf8');
-        updated.push(ANDROID_GRADLE);
-      }
+  }
+  if (!check) {
+    const gradleNext = gradleOriginal.replace(
+      /def fallbackPackageVersion = "[^"]+"/g,
+      `def fallbackPackageVersion = "${targetVersion}"`,
+    );
+    if (gradleNext !== gradleOriginal) {
+      writeFileSync(gradleAbs, gradleNext, 'utf8');
+      updated.push(ANDROID_GRADLE);
     }
   }
 }

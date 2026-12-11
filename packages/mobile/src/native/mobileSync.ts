@@ -21,7 +21,9 @@ export class MobileSyncManager {
   private inFlight: Promise<SyncResult> | null = null;
   private activePhase: MobileSyncPhase | null = null;
   private activeDays: number | null = null;
+  private activeIncremental = false;
   private initialSyncGen: number | null = null;
+  private initialSyncPromise: Promise<void> | null = null;
   private generation = 0;
   private readonly listeners = new Set<() => void>();
   private lifecycleAttached = false;
@@ -93,7 +95,9 @@ export class MobileSyncManager {
     this.inFlight = null;
     this.activePhase = null;
     this.activeDays = null;
+    this.activeIncremental = false;
     this.initialSyncGen = null;
+    this.initialSyncPromise = null;
     this.notify();
   }
 
@@ -154,11 +158,12 @@ export class MobileSyncManager {
     options: { incremental?: boolean } = {},
   ): Promise<SyncResult> {
     const clampedDays = Math.min(60, Math.max(1, Math.round(days)));
+    const incremental = Boolean(options.incremental);
     const expectedGen = this.generation;
-    if (this.inFlight) {
+    while (this.inFlight) {
       // Only coalesce if existing sync already covers this request's day window & mode
       const existingCovers =
-        (this.activeDays ?? 0) >= clampedDays && (Boolean(options.incremental) || phase !== 'manual');
+        (this.activeDays ?? 0) >= clampedDays && (!this.activeIncremental || incremental);
       if (existingCovers) {
         return this.inFlight;
       }
@@ -179,11 +184,13 @@ export class MobileSyncManager {
 
     this.activePhase = phase;
     this.activeDays = clampedDays;
-    const promise = this.executeSync(clampedDays, expectedGen, options).finally(() => {
+    this.activeIncremental = incremental;
+    const promise = this.executeSync(clampedDays, expectedGen, { incremental }).finally(() => {
       if (this.inFlight === promise) {
         this.inFlight = null;
         this.activePhase = null;
         this.activeDays = null;
+        this.activeIncremental = false;
         this.notify();
       }
     });
@@ -200,43 +207,52 @@ export class MobileSyncManager {
   async syncInitial(): Promise<void> {
     const expectedGen = this.generation;
     this.initialSyncGen = expectedGen;
-    try {
+    const run = (async () => {
       try {
-        await this.syncNow(3, 'quick');
-      } catch (err) {
-        if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
-        this.notify();
-        console.error('[MiBand Pulse Mobile] Quick initial sync failed:', (err as Error).message);
-        return;
-      }
+        try {
+          await this.syncNow(3, 'quick');
+        } catch (err) {
+          if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
+          this.notify();
+          console.error('[MiBand Pulse Mobile] Quick initial sync failed:', (err as Error).message);
+          return;
+        }
 
-      // Abort backfill if user disconnected, switched region, or cleared cache mid-sync
-      if (this.generation !== expectedGen) {
-        if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
-        this.notify();
-        return;
-      }
-      const stillConnected = await this.credentials.loadCredentials();
-      if (!stillConnected || this.generation !== expectedGen) {
-        if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
-        this.notify();
-        return;
-      }
+        // Abort backfill if user disconnected, switched region, or cleared cache mid-sync
+        if (this.generation !== expectedGen) {
+          if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
+          this.notify();
+          return;
+        }
+        const stillConnected = await this.credentials.loadCredentials();
+        if (!stillConnected || this.generation !== expectedGen) {
+          if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
+          this.notify();
+          return;
+        }
 
-      try {
-        const backfillPromise = this.syncNow(60, 'backfill');
-        // Backfill has registered `this.inFlight`, so the inter-phase gap is over.
-        if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
-        await backfillPromise;
-      } catch (err) {
-        if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
-        console.error('[MiBand Pulse Mobile] 60-day background backfill failed:', (err as Error).message);
+        try {
+          const backfillPromise = this.syncNow(60, 'backfill');
+          // Backfill has registered `this.inFlight`, so the inter-phase gap is over.
+          if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
+          await backfillPromise;
+        } catch (err) {
+          if (this.initialSyncGen === expectedGen) this.initialSyncGen = null;
+          console.error('[MiBand Pulse Mobile] 60-day background backfill failed:', (err as Error).message);
+        }
+      } finally {
+        if (this.initialSyncGen === expectedGen) {
+          this.initialSyncGen = null;
+        }
       }
-    } finally {
-      if (this.initialSyncGen === expectedGen) {
-        this.initialSyncGen = null;
+    })();
+    const tracked = run.finally(() => {
+      if (this.initialSyncPromise === tracked) {
+        this.initialSyncPromise = null;
       }
-    }
+    });
+    this.initialSyncPromise = tracked;
+    return tracked;
   }
 
   private async executeSync(
@@ -250,6 +266,10 @@ export class MobileSyncManager {
       throw new Error('Mi Fitness account is not connected.');
     }
     this.cachedHasCreds = true;
+    // Backfill `last_mi_user_id` for users upgraded from v0.1.7 so switching Mi accounts clears old SQLite rows.
+    if (creds.userId && !(await this.store.getLastMiUserId())) {
+      await this.store.setLastMiUserId(creds.userId);
+    }
 
     const timeZone = this.getTimeZone();
     const attemptAt = Math.floor(Date.now() / 1000);
@@ -272,16 +292,25 @@ export class MobileSyncManager {
       });
     });
 
+    // Unlocked variant MUST be called when already inside `enqueueDbOp` to prevent re-entrant deadlock.
+    // Guarded by `lastAttemptAt === attemptAt && this.inFlight === null` so a cancelled sync never
+    // clobbers a newer sync's or cleared account's sync_status.
+    const restoreSyncStatusUnlocked = async () => {
+      const current = await this.store.getSyncStatus();
+      if (
+        current.lastSyncStatus === 'syncing' &&
+        current.lastAttemptAt === attemptAt &&
+        this.inFlight === null
+      ) {
+        await this.store.saveSyncStatus({
+          ...prevStatus,
+          lastSyncStatus: prevStatus.lastSyncStatus === 'syncing' ? 'idle' : prevStatus.lastSyncStatus,
+        });
+      }
+    };
+
     const restoreIfCancelled = async () => {
-      await this.enqueueDbOp(async () => {
-        const current = await this.store.getSyncStatus();
-        if (current.lastSyncStatus === 'syncing') {
-          await this.store.saveSyncStatus({
-            ...prevStatus,
-            lastSyncStatus: prevStatus.lastSyncStatus === 'syncing' ? 'idle' : prevStatus.lastSyncStatus,
-          });
-        }
-      });
+      await this.enqueueDbOp(restoreSyncStatusUnlocked);
     };
 
     try {
@@ -325,7 +354,7 @@ export class MobileSyncManager {
 
       return await this.enqueueDbOp(async () => {
         if (this.generation !== expectedGen) {
-          await restoreIfCancelled();
+          await restoreSyncStatusUnlocked();
           return {
             heartRate: 0,
             restingHr: 0,
@@ -344,6 +373,7 @@ export class MobileSyncManager {
           () => this.generation !== expectedGen,
         );
         if (this.generation !== expectedGen) {
+          await restoreSyncStatusUnlocked();
           return {
             heartRate: 0,
             restingHr: 0,
@@ -358,6 +388,7 @@ export class MobileSyncManager {
 
         await this.store.pruneOldData(timeZone);
         if (this.generation !== expectedGen) {
+          await restoreSyncStatusUnlocked();
           return {
             heartRate: 0,
             restingHr: 0,
@@ -513,8 +544,9 @@ export class MobileSyncManager {
       void BackgroundTask.beforeExit(async () => {
         let timer: ReturnType<typeof setTimeout> | null = null;
         try {
-          const work = this.inFlight
-            ? this.inFlight.catch(() => undefined)
+          const activeWork = this.initialSyncPromise ?? this.inFlight;
+          const work = activeWork
+            ? activeWork.catch(() => undefined)
             : this.maybeAutoSync(7).catch(() => undefined);
           await Promise.race([
             work,

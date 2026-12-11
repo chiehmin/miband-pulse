@@ -88,12 +88,17 @@ export function InstallBanner({
 
   async function handleInstallClick() {
     if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice;
-    setLocalPrompt(null);
-    onClearPrompt?.();
-    if (choice.outcome === 'accepted') {
-      handleDismiss();
+    try {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        handleDismiss();
+      }
+    } catch {
+      // Prompt may already have been consumed or cancelled by the browser
+    } finally {
+      setLocalPrompt(null);
+      onClearPrompt?.();
     }
   }
 

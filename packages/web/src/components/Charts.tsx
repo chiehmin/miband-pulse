@@ -41,16 +41,18 @@ function useDismissOutside(
   active: boolean,
   onDismiss: () => void,
 ) {
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
   useEffect(() => {
     if (!active) return;
     const onPointerDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        onDismiss();
+        onDismissRef.current();
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [active, containerRef, onDismiss]);
+  }, [active, containerRef]);
 }
 
 const TOOLTIP_PILL_CLS =
@@ -123,7 +125,9 @@ export function HeartRateLineChart({ series }: HrChartProps) {
         viewBox={`0 0 ${W} ${H + 14}`}
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
-        onPointerLeave={() => setActiveIdx(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
@@ -181,6 +185,7 @@ interface BaselineLineChartProps {
   mean: number | null;
   std: number | null;
   color: string;
+  tooltipValueClassName?: string;
   unit: string;
 }
 
@@ -189,6 +194,7 @@ export function BaselineLineChart({
   mean,
   std,
   color,
+  tooltipValueClassName,
   unit,
 }: BaselineLineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -249,16 +255,24 @@ export function BaselineLineChart({
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
-          <strong style={{ color }}>
-            {activePoint.value} {unit}
-          </strong>
+          {tooltipValueClassName ? (
+            <strong className={tooltipValueClassName}>
+              {activePoint.value} {unit}
+            </strong>
+          ) : (
+            <strong style={{ color }}>
+              {activePoint.value} {unit}
+            </strong>
+          )}
         </div>
       )}
       <svg
         viewBox={`0 0 ${W} ${H + 16}`}
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
-        onPointerLeave={() => setActiveIdx(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
@@ -387,7 +401,9 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
         viewBox={`0 0 ${W} ${H + 16}`}
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
-        onPointerLeave={() => setActiveIdx(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
@@ -529,7 +545,9 @@ export function CaloriesTrendChart({
         viewBox={`0 0 ${W} ${H + 16}`}
         onPointerMove={handlePointer}
         onPointerDown={handlePointer}
-        onPointerLeave={() => setActiveIdx(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') setActiveIdx(null);
+        }}
         onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >

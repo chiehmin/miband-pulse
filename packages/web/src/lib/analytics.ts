@@ -481,6 +481,7 @@ async function planHeartbeat(
   if (mode === 'server') {
     // Self-hosted: one random UUID per deployment, and the server hands out each
     // period once so N browsers on the same instance still count as one.
+    let allowLocalFallback = false;
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers.Authorization = `Bearer ${token}`;
@@ -501,9 +502,22 @@ async function planHeartbeat(
             periods,
           };
         }
+      } else if (res.status === 404 || res.status === 405) {
+        // Older server without the claim endpoint: fall back to per-browser identity.
+        allowLocalFallback = true;
       }
     } catch {
-      // Older server without the claim endpoint: fall back to per-browser identity.
+      // Transient network error or auth failure: never mint a duplicate per-browser UUID.
+    }
+
+    if (!allowLocalFallback) {
+      return {
+        distinctId: readStorage(SERVER_INSTANCE_KEY) ?? '',
+        firstSeenMs: nowMs,
+        claims: { install: false, daily: false, monthly: false },
+        persistLocally: false,
+        periods,
+      };
     }
   }
 
@@ -550,19 +564,22 @@ export async function trackHeartbeat(options: {
     return heartbeatInFlight;
   }
   const run = (async (): Promise<HeartbeatEvent[]> => {
-    const firstSent = await runHeartbeat(options);
-    if (queuedHeartbeatOptions) {
+    const allSent: HeartbeatEvent[] = [...(await runHeartbeat(options))];
+    let followUps = 0;
+    while (queuedHeartbeatOptions && followUps < 5) {
       const next = queuedHeartbeatOptions;
       queuedHeartbeatOptions = null;
+      followUps += 1;
       if (canSend(next.force)) {
         const followSent = await runHeartbeat(next);
-        return [...firstSent, ...followSent];
+        allSent.push(...followSent);
       }
     }
-    return firstSent;
+    return allSent;
   })();
   heartbeatInFlight = run.finally(() => {
     heartbeatInFlight = null;
+    queuedHeartbeatOptions = null;
   });
   return heartbeatInFlight;
 }

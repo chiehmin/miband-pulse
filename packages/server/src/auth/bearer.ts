@@ -65,6 +65,14 @@ export class BearerAuthManager {
     return this.password.length > 0;
   }
 
+  hasStaticAccessToken(): boolean {
+    return this.staticAccessToken.length > 0;
+  }
+
+  private userHasEffectivePassword(user: StoredUserRow): boolean {
+    return Boolean(user.passwordHash) || (user.id === DEFAULT_USER_ID && this.password.length > 0);
+  }
+
   private pruneRateLimitMap(now: number): void {
     for (const [k, entry] of this.loginAttempts.entries()) {
       if (entry.resetAt <= now) {
@@ -155,7 +163,11 @@ export class BearerAuthManager {
       return null;
     }
 
-    const def = this.db?.getUserById(DEFAULT_USER_ID) ?? fallbackAdmin;
+    const def = this.db ? this.db.getUserById(DEFAULT_USER_ID) : fallbackAdmin;
+    if (!def) {
+      dummyPasswordVerify(password);
+      return null;
+    }
     if (def.passwordHash) {
       return verifyPasswordHash(password, def.passwordHash) ? def : null;
     }
@@ -244,10 +256,17 @@ export class BearerAuthManager {
           if (this.db) {
             const user = this.db.getUserById(targetUid);
             if (!user) return null;
+            // Reject pre-lockdown open-mode session tokens once authentication is enabled.
+            if (this.isAuthRequired() && !this.userHasEffectivePassword(user)) {
+              return null;
+            }
             if (parsed.pr !== this.effectivePasswordRevision(user.id, user.passwordHash)) {
               return null;
             }
             return { userId: user.id, role: user.role, authMethod: 'session' };
+          }
+          if (this.isAuthRequired() && !(targetUid === DEFAULT_USER_ID && this.password.length > 0)) {
+            return null;
           }
           if (parsed.pr !== this.effectivePasswordRevision(targetUid, null)) {
             return null;

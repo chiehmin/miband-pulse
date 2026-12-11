@@ -82,7 +82,7 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 **3. 睡眠表現（權重 `25%`）** — 直接整合當晚的睡眠分數（見下方計算方式）。
 
 **4. 分數映射與防呆機制**
-- 採用非對稱 Z 分數曲線：當數值剛好落在個人基準線（$`z = 0`$）時對應 **`70` 分**；正向偏差以 `+15/σ` 緩和上升（$`z = +1.5 \rightarrow 93`$ 分），負向偏差以 `−22/σ` 加速扣分（$`z = -1.5 \rightarrow 37`$ 分），讓恢復不足時能清楚反映在黃／紅燈。
+- 採用非對稱 Z 分數曲線：當數值剛好落在個人基準線（$`z = 0`$）時對應 **`70` 分**；正向偏差以 `+15/σ` 緩和上升（$`z = +1.5 \rightarrow 93`$ 分），負向偏差以 `−26/σ` 加速扣分（$`z = -1.5 \rightarrow 31`$ 分），讓恢復不足時能清楚反映在黃／紅燈。
 - 若夜間睡眠期間平均血氧 SpO₂ 低於 `94%`，會依幅度扣減最多 `15` 分作為生理壓力提醒。
 - 若某晚沒有獨立 HRV 數值（例如配戴過鬆或不支援的舊款手環），權重會自動按比例重新分配給 RHR 與睡眠，並在介面清楚標示。
 
@@ -104,13 +104,13 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 \%\text{HRR} = \text{clamp}\left(\frac{\text{HR} - \text{RHR}}{\text{HR}_{\max} - \text{RHR}},\ 0,\ 1.05\right)
 ```
 
-**2. 平滑雙層門檻指數積分** — 儲備心率達 $`\%\text{HRR} \ge 0.46`$（快走、跑步或正式運動）給予完整指數權重（`1.0×`）；$`0.25 < \%\text{HRR} \le 0.36`$ 區間以 `0.15×` 計入日常活動，並在 `0.36–0.46` 之間線性平滑過渡避免門檻跳階，同時套用 Banister 分性別常數（男性 $`a = 0.64, k = 1.92`$、女性 $`a = 0.86, k = 1.67`$、中性 $`a = 0.75, k = 1.80`$）：
+**2. 平滑二次遞增門檻指數積分** — 儲備心率達 $`\%\text{HRR} \ge 0.50`$（快走、跑步或正式運動）給予完整指數權重（`1.0×`）；$`0.25 < \%\text{HRR} < 0.50`$ 區間以平滑二次曲線 $`w(\%\text{HRR}) = 0.12 + 0.88 \cdot \left(\frac{\%\text{HRR} - 0.25}{0.25}\right)^2`$ 漸進計入日常活動，避免門檻跳階與靜坐心率灌水，同時套用 Banister 分性別常數（男性 $`a = 0.64, k = 1.92`$、女性 $`a = 0.86, k = 1.67`$、中性 $`a = 0.75, k = 1.80`$）：
 
 ```math
 \Delta \text{TRIMP} = w(\%\text{HRR}) \cdot \Delta t_{\min} \cdot \%\text{HRR} \cdot a \cdot e^{k \cdot \%\text{HRR}}
 ```
 
-- **離腕斷層保護：** 相鄰心率樣本間隔超過 `10 分鐘` 時不進行內插（該點僅算 1 分鐘），避免拿下手環充電時誤灌水負荷。
+- **離腕斷層保護：** 相鄰心率樣本間隔超過 `15 分鐘` 時不進行內插（該點僅算 1 分鐘）；`15 分鐘` 內的週期間隔則採中點心率並封頂 `10 分鐘`，避免拿下手環充電時誤灌水負荷。
 
 **3. 對數曲線映射** — 符合實際心血管疲勞累積特性：前期累積較快，越接近極限負荷越難繼續推高：
 
@@ -140,7 +140,7 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 ```
 
 **睡眠分數（`0–100%`）：**
-- `70%` **總睡眠時長達成率** — 採 $`(\text{有效睡眠} / \text{動態需求})^{1.85}`$ 嚴謹曲線（午睡以 `35%` 折抵，上限 `30 分鐘`），並對嚴重缺眠設分數上限，避免睡眠結構比例掩蓋時長不足
+- `70%` **總睡眠時長達成率** — 採 $`(\text{有效睡眠} / \text{動態需求})^{1.85}`$ 嚴謹曲線（午睡以 `35%` 折抵睡眠債），並對嚴重缺眠設分數上限，避免睡眠結構比例掩蓋時長不足
 - `22%` **深睡＋REM 實際修復時長** — 依個人睡眠需求換算深睡（約 `20%`）與 REM（約 `23%`）分鐘數目標
 - `8%` **睡眠效率** — 嚴格映射 `85%–100%` 區間並納入夜間清醒中斷懲罰
 
@@ -150,7 +150,7 @@ z_{\text{RHR}} = \frac{\mu_{\text{RHR}} - \text{RHR}_{\text{today}}}{\max(\sigma
 
 - **運動紀錄整合同步**：直接擷取小米雲端每次運動明細（`/app/v1/data/get_sport_records_by_time`），完整呈現時長、距離、配速／均速、消耗熱量、平均與最高心率、5 大心率區間分佈，以及該時段血氧 SpO₂。
 - **每日熱量消耗**：活動消耗以全天心率估算（Flex-HR 法，Spurr 1988；搭配 Keytel 2005 心率熱量公式，依體重、年齡、性別計算），心率高於「靜息心率 + 25% 心率儲備」的清醒時段每一分鐘都會計入（並封頂斷點間隔），沒運動的日子也能反映日常走動；再加上 Mifflin–St Jeor 基礎代謝（身高體重），即為全日估計總消耗。
-- **最大攝氧量 $`\text{VO}_2\max`$ 推估**：當有 15 分鐘以上（滿 `1.5 km`、心率儲備 `60–92%`、時速 `6–20 km/h`）戶外跑步紀錄時，使用 **ACSM 跑步耗氧公式**（$`0.2 \times \text{配速}_{\text{m/min}} + 3.5`$）搭配儲備心率比例校正（$`(\text{VO}_{2\text{run}} - 3.5) / \%\text{HRR} + 3.5`$）；無跑步紀錄時則以近 60 天中位數靜息心率套用 **Uth 心率比公式**（$`15.3 \times \text{HR}_{\max} / \text{RHR}`$）。
+- **最大攝氧量 $`\text{VO}_2\max`$ 推估**：當有 15 分鐘以上（滿 `1.5 km`、心率儲備 `55–98%`、時速 `7.2–21 km/h`）平地戶外跑步紀錄時，以 `75%` **ACSM 跑步校正中位數**（$`3.5 + (0.2 \times \text{配速}_{\text{m/min}}) / \%\text{HRR}`$）搭配 `25%` 經性別與清醒靜息心率校正的 **Uth 心率比基準**（$`15.3 \times s_{\text{sex}} \times \text{HR}_{\max} / (\text{RHR} + 4)`$，男性 `1.0`／女性 `0.85`／中性 `0.925`，`+4 bpm` 換算睡眠與清醒仰臥 RHR 差異，採近 60 天 RHR 均值）；無跑步紀錄時則直接使用 Uth 基準。
 - **體能年齡（Fitness Age）**：將推估得到的 $`\text{VO}_2\max`$ 對照 **FRIEND Registry** 分性別與年齡常模，估算目前心肺機能對應的生理年齡。
 
 > **免責聲明：** MiBand Pulse 為運動健康與自我追蹤工具，**並非醫療器材**。手腕光學感測器（PPG）在夜間睡眠與穩定有氧時準確度佳，但劇烈晃動或睡眠分期判斷仍具穿戴裝置固有誤差，請搭配自身體感參考。
@@ -212,6 +212,13 @@ flowchart LR
     ```
   > **iOS 說明：** 免費 Apple ID 側載每 7 天需續簽一次（搭配 AltStore + AltServer 可於同區網 Wi-Fi 自動續簽）；若想在 iPhone 上完全免續簽，「方式二：自架伺服器 + Safari PWA」仍是零維護的最佳選擇。
 - **手機操作體驗：** 支援下拉更新同步、今日頁左右滑動切換日期、固定頂部列、前景／背景自動同步，以及自動檢查 GitHub Releases 新版更新（Android 直接下載 APK、iOS 直接下載 IPA）。
+- **Nightly 測試版（搶先體驗／發版前實測）：** 想在正式版發佈前測試最新修正？CI 通過 Android 模擬器開機測試後會自動更新固定網址的 Nightly 預覽版（完全不影響一般使用者的正式版更新與正式 AltStore 軟體源，且共用相同套件／Bundle ID，覆蓋安裝可保留本機 SQLite 資料與登入狀態）：
+  - 🧪 **[前往 Nightly Pre-release 頁面](https://github.com/chiehmin/miband-pulse/releases/tag/nightly)**
+  - 🤖 **[直接下載 Nightly Android APK](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk)** *（使用正式 release keystore 簽章，可直接覆蓋現有版本）*
+  - 🍎 **[直接下載 Nightly iOS IPA](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)** · **iOS Nightly AltStore 軟體源網址** *（於 AltStore → 軟體源 → `+` 貼上即可下拉一鍵更新 Nightly）*：
+    ```text
+    https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json
+    ```
 
 ---
 
@@ -337,7 +344,7 @@ npm start
 ```bash
 npm run dev          # 同時啟動後端 API (:3000) 與 Vite 前端 (:5173) 熱重載
 npm run dev:mobile   # 於瀏覽器預覽獨立手機版介面 (:5174)
-npm test             # 執行 Vitest 單元與整合測試（core / server / mobile）
+npm test             # 執行 Vitest 單元與整合測試（core / server / web / mobile / scripts）
 npm run typecheck    # 全工作區 TypeScript 型別檢查（core / server / web / mobile）
 npm run build        # 編譯正式版 core、PWA 靜態檔與後端程式
 npm run build:mobile # 編譯 core 與 Capacitor 手機版前端資源

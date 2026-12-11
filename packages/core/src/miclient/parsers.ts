@@ -15,6 +15,10 @@ const HRV_MS_MIN = 5;
 const HRV_MS_MAX = 300;
 const SLEEP_KEYS = new Set(['sleep', 'watch_night_sleep', 'watch_daytime_sleep']);
 
+function isValidEpochSec(v: number | null | undefined): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
 function numField(obj: Record<string, unknown>, ...keys: string[]): number | null {
   for (const k of keys) {
     const v = obj[k];
@@ -102,7 +106,7 @@ export function parseHeartRateSamples(entries: RawFitnessEntry[]): HeartRateSamp
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const bpm = numField(obj, 'bpm', 'hr');
       const ts = numField(obj, 'time') ?? entry.time;
-      if (bpm == null || bpm < 25 || bpm > 240 || !ts) continue;
+      if (bpm == null || bpm < 25 || bpm > 240 || !isValidEpochSec(ts)) continue;
       map.set(Math.floor(ts), {
         timestamp: Math.floor(ts),
         bpm: Math.round(bpm),
@@ -125,7 +129,7 @@ export function parseRestingHeartRateSamples(
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const bpm = numField(obj, 'bpm', 'hr');
       const ts = numField(obj, 'date_time', 'time') ?? entry.time;
-      if (bpm == null || bpm < 25 || bpm > 150 || !ts) continue;
+      if (bpm == null || bpm < 25 || bpm > 150 || !isValidEpochSec(ts)) continue;
       const date = formatDateInTz(ts, timeZone);
       const existing = byDate.get(date);
       if (!existing || ts >= existing.timestamp) {
@@ -182,7 +186,13 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
         const startTime = numField(rec, 'start_time', 'startTime');
         const endTime = numField(rec, 'end_time', 'endTime');
         const state = numField(rec, 'state', 'stage');
-        if (startTime != null && endTime != null && endTime > startTime && state != null) {
+        if (
+          startTime != null &&
+          endTime != null &&
+          startTime > 0 &&
+          endTime > startTime &&
+          state != null
+        ) {
           rawStages.push({
             startTime: Math.floor(startTime),
             endTime: Math.floor(endTime),
@@ -192,8 +202,11 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
       }
 
       const stages = fillAwakeGaps(rawStages);
-      const startTime = Math.floor(numField(obj, 'bedtime', 'start_time') ?? entry.time);
-      const endTime = Math.floor(numField(obj, 'wake_up_time', 'end_time') ?? entry.time);
+      const rawStart = numField(obj, 'bedtime', 'start_time') ?? entry.time;
+      const rawEnd = numField(obj, 'wake_up_time', 'end_time') ?? entry.time;
+      if (!isValidEpochSec(rawStart) || !isValidEpochSec(rawEnd)) continue;
+      const startTime = Math.floor(rawStart);
+      const endTime = Math.floor(rawEnd);
       if (endTime <= startTime) continue;
 
       const rawBed = numField(obj, 'bed_timestamp');
@@ -207,27 +220,23 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
           ? Math.floor(rawOutBed)
           : endTime;
 
-      const deepMin = Math.round(
-        numField(obj, 'sleep_deep_duration') ??
-          stages.filter((s) => s.stage === 3).reduce((a, s) => a + (s.endTime - s.startTime) / 60, 0),
-      );
-      const lightMin = Math.round(
-        numField(obj, 'sleep_light_duration') ??
-          stages.filter((s) => s.stage === 2).reduce((a, s) => a + (s.endTime - s.startTime) / 60, 0),
-      );
-      const remMin = Math.round(
-        numField(obj, 'sleep_rem_duration') ??
-          stages.filter((s) => s.stage === 4).reduce((a, s) => a + (s.endTime - s.startTime) / 60, 0),
-      );
-      const awakeMin = Math.round(
-        numField(obj, 'sleep_awake_duration') ??
-          stages.filter((s) => s.stage === 5).reduce((a, s) => a + (s.endTime - s.startTime) / 60, 0),
-      );
+      const stageSumMin = (code: number) =>
+        stages.filter((s) => s.stage === code).reduce((a, s) => a + (s.endTime - s.startTime) / 60, 0);
+      const rawDeep = numField(obj, 'sleep_deep_duration');
+      const rawLight = numField(obj, 'sleep_light_duration');
+      const rawRem = numField(obj, 'sleep_rem_duration');
+      const rawAwake = numField(obj, 'sleep_awake_duration');
+      const deepMin = Math.max(0, Math.round(rawDeep != null && rawDeep >= 0 ? rawDeep : stageSumMin(3)));
+      const lightMin = Math.max(0, Math.round(rawLight != null && rawLight >= 0 ? rawLight : stageSumMin(2)));
+      const remMin = Math.max(0, Math.round(rawRem != null && rawRem >= 0 ? rawRem : stageSumMin(4)));
+      const awakeMin = Math.max(0, Math.round(rawAwake != null && rawAwake >= 0 ? rawAwake : stageSumMin(5)));
 
       // Note: `sleep_duration` in Mi Band 11 payloads is the user's target duration (e.g. 480m),
       // while `duration` is the actual sleep duration.
+      const rawDuration = numField(obj, 'duration');
+      const validDuration = rawDuration != null && rawDuration > 0 ? Math.round(rawDuration) : 0;
       const totalAsleepMin =
-        Math.round(numField(obj, 'duration') ?? 0) ||
+        validDuration ||
         deepMin + lightMin + remMin ||
         Math.max(0, Math.round((endTime - startTime) / 60) - awakeMin);
 
@@ -366,6 +375,16 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
         primary.hrvAnalysisTimeSec = donor.hrvAnalysisTimeSec;
       }
       if (primary.avgHr == null && donor.avgHr != null) primary.avgHr = donor.avgHr;
+      if (
+        primary.deepMin + primary.lightMin + primary.remMin === 0 &&
+        donor.deepMin + donor.lightMin + donor.remMin > 0
+      ) {
+        primary.deepMin = donor.deepMin;
+        primary.lightMin = donor.lightMin;
+        primary.remMin = donor.remMin;
+        primary.awakeMin = donor.awakeMin;
+        if (donor.efficiency > 0) primary.efficiency = donor.efficiency;
+      }
       if (primary.stages.length === 0 && donor.stages.length > 0) primary.stages = donor.stages;
     }
     return primary;
@@ -381,7 +400,7 @@ export function parseSpO2Samples(entries: RawFitnessEntry[]): SpO2Sample[] {
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const val = numField(obj, 'spo2', 'value');
       const ts = numField(obj, 'time') ?? entry.time;
-      if (val == null || val < 70 || val > 100 || !ts) continue;
+      if (val == null || val < 70 || val > 100 || !isValidEpochSec(ts)) continue;
       map.set(Math.floor(ts), { timestamp: Math.floor(ts), value: Math.round(val) });
     } catch {
       // skip malformed row
@@ -407,7 +426,7 @@ function aggregateHourlyMetric(
       const obj = JSON.parse(entry.value) as Record<string, unknown>;
       const val = numField(obj, ...fieldNames);
       const ts = numField(obj, 'time') ?? entry.time;
-      if (val == null || val < 0 || !ts) continue;
+      if (val == null || val < 0 || !isValidEpochSec(ts)) continue;
       const t = Math.floor(ts);
       const hourTs = floorToLocalHourSec(t, timeZone);
       let bucket = buckets.get(hourTs);
@@ -483,15 +502,16 @@ export function parseSportRecords(rawList: RawSportRecord[]): WorkoutRecord[] {
       const startRaw = numField(obj, 'start_time', 'time') ?? item.time;
       const endRaw = numField(obj, 'end_time');
       const durRaw = numField(obj, 'duration');
+      if (!isValidEpochSec(startRaw)) continue;
 
-      const startTime = Math.floor(startRaw ?? 0);
-      const durationSec = Math.round(
+      const startTime = Math.floor(startRaw);
+      const rawDuration =
         durRaw != null && durRaw > 0
           ? durRaw
           : endRaw != null && endRaw > startTime
             ? endRaw - startTime
-            : 0,
-      );
+            : 0;
+      const durationSec = Number.isFinite(rawDuration) ? Math.round(rawDuration) : 0;
       if (startTime <= 0 || durationSec <= 0) continue;
 
       const endTime = Math.floor(endRaw != null && endRaw >= startTime ? endRaw : startTime + durationSec);

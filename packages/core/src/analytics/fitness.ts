@@ -55,7 +55,8 @@ export function calculateCardioFitness(input: {
   restingHrBaseline: number | null;
   workouts: WorkoutRecord[];
 }): CardioFitnessResult {
-  const actualAge = Math.min(100, Math.max(12, Math.round(input.age)));
+  const rawAge = Number.isFinite(input.age) ? input.age : 30;
+  const actualAge = Math.min(100, Math.max(12, Math.round(rawAge)));
   const maxHrUsed = estimateMaxHr(actualAge, input.customMaxHr);
   const rhr = input.restingHrBaseline;
 
@@ -115,10 +116,10 @@ export function calculateCardioFitness(input: {
 
     const speedMPerMin = (w.distanceM ?? 0) / (w.durationSec / 60);
     // ACSM running equation applies to true jogging/running speeds (>= 120 m/min ≈ 7.2 km/h)
-    if (speedMPerMin < 120 || speedMPerMin > 350) continue;
+    if (!(speedMPerMin >= 120 && speedMPerMin <= 350)) continue;
 
     const pctHrr = (w.avgHr - restingHrUsed) / (maxHrUsed - restingHrUsed);
-    if (pctHrr < 0.55 || pctHrr > 0.98) continue;
+    if (!(pctHrr >= 0.55 && pctHrr <= 0.98)) continue;
 
     const vo2AtPace = 0.2 * speedMPerMin + 3.5;
     const vo2Run = clamp(3.5 + (vo2AtPace - 3.5) / pctHrr, 20, 78);

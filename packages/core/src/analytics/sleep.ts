@@ -18,14 +18,81 @@ export interface SleepAnalysisResult {
 const SPLIT_NIGHT_MAX_GAP_SEC = 3 * 3600;
 
 /**
+ * Deduplicates overlapping stored sleep rows (e.g. `sleep` vs `watch_night_sleep` synced across
+ * separate runs with slightly shifted `start_time` keys) while merging HRV, avg HR, and stages
+ * from overlapping donors into the highest-quality row.
+ */
+export function dedupeStoredSleepRows(sessions: StoredSleepRow[]): StoredSleepRow[] {
+  if (sessions.length <= 1) return [...sessions];
+  const sorted = [...sessions].sort((a, b) => a.startTime - b.startTime);
+  const clusters: StoredSleepRow[][] = [];
+
+  for (const row of sorted) {
+    let matched: StoredSleepRow[] | null = null;
+    for (const cluster of clusters) {
+      const overlaps = cluster.some((other) => {
+        const overlapSec = Math.min(row.endTime, other.endTime) - Math.max(row.startTime, other.startTime);
+        if (overlapSec <= 0) return false;
+        const minSpan = Math.max(
+          1,
+          Math.min(row.endTime - row.startTime, other.endTime - other.startTime),
+        );
+        return overlapSec / minSpan >= 0.5 || Math.abs(row.startTime - other.startTime) <= 300;
+      });
+      if (overlaps) {
+        matched = cluster;
+        break;
+      }
+    }
+    if (matched) matched.push(row);
+    else clusters.push([row]);
+  }
+
+  return clusters
+    .map((cluster) => {
+      if (cluster.length === 1) return cluster[0];
+      const ranked = [...cluster].sort((a, b) => {
+        const aHasHrv = a.avgHrvMs != null ? 1 : 0;
+        const bHasHrv = b.avgHrvMs != null ? 1 : 0;
+        if (aHasHrv !== bHasHrv) return bHasHrv - aHasHrv;
+        const aHasStages = a.deepMin + a.lightMin + a.remMin > 0 || a.stages.length > 0 ? 1 : 0;
+        const bHasStages = b.deepMin + b.lightMin + b.remMin > 0 || b.stages.length > 0 ? 1 : 0;
+        if (aHasStages !== bHasStages) return bHasStages - aHasStages;
+        return b.durationMin - a.durationMin;
+      });
+      const primary = { ...ranked[0] };
+      for (let i = 1; i < ranked.length; i++) {
+        const donor = ranked[i];
+        if (primary.avgHrvMs == null && donor.avgHrvMs != null) primary.avgHrvMs = donor.avgHrvMs;
+        if (primary.minHrvMs == null && donor.minHrvMs != null) primary.minHrvMs = donor.minHrvMs;
+        if (primary.maxHrvMs == null && donor.maxHrvMs != null) primary.maxHrvMs = donor.maxHrvMs;
+        if (primary.avgHr == null && donor.avgHr != null) primary.avgHr = donor.avgHr;
+        if (
+          primary.deepMin + primary.lightMin + primary.remMin === 0 &&
+          donor.deepMin + donor.lightMin + donor.remMin > 0
+        ) {
+          primary.deepMin = donor.deepMin;
+          primary.lightMin = donor.lightMin;
+          primary.remMin = donor.remMin;
+          primary.awakeMin = donor.awakeMin;
+          if (donor.efficiency > 0) primary.efficiency = donor.efficiency;
+        }
+        if (primary.stages.length === 0 && donor.stages.length > 0) primary.stages = donor.stages;
+      }
+      return primary;
+    })
+    .sort((a, b) => a.startTime - b.startTime);
+}
+
+/**
  * Groups consecutive sleep segments separated by <= 3 hours into continuous episodes so a
  * split overnight sleep (e.g. 160m + 30m awake + 270m) is evaluated as one overnight sleep
  * rather than discounting the shorter half as a daytime nap.
  */
-function groupSleepEpisodes(sessions: StoredSleepRow[]): StoredSleepRow[][] {
-  const sorted = [...sessions].sort((a, b) => a.startTime - b.startTime);
+export function groupSleepEpisodes(sessions: StoredSleepRow[]): StoredSleepRow[][] {
+  const deduped = dedupeStoredSleepRows(sessions);
   const episodes: StoredSleepRow[][] = [];
-  for (const s of sorted) {
+  for (const s of deduped) {
     const lastEp = episodes[episodes.length - 1];
     if (!lastEp) {
       episodes.push([s]);
@@ -86,13 +153,14 @@ export function calculateSleepAnalysis(
     };
   }
 
-  const durationMin = sessions.reduce((acc, s) => acc + s.durationMin, 0);
-  const episodes = groupSleepEpisodes(sessions);
+  const deduped = dedupeStoredSleepRows(sessions);
+  const durationMin = deduped.reduce((acc, s) => acc + s.durationMin, 0);
+  const episodes = groupSleepEpisodes(deduped);
   const overnightEpisodes = episodes.filter(
     (ep) => ep.reduce((sum, s) => sum + s.durationMin, 0) >= 180,
   );
   const hasOvernight = overnightEpisodes.length > 0;
-  const qualitySessions = hasOvernight ? overnightEpisodes.flat() : sessions;
+  const qualitySessions = hasOvernight ? overnightEpisodes.flat() : deduped;
 
   const primaryDurationMin = qualitySessions.reduce((acc, s) => acc + s.durationMin, 0);
   const napMin = Math.max(0, durationMin - primaryDurationMin);
