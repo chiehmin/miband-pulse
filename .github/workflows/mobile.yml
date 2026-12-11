@@ -149,6 +149,80 @@ jobs:
           path: artifacts/*.apk
           retention-days: 30
 
+  android-smoke:
+    name: Android Emulator Smoke Test
+    needs: [android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download built Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: miband-pulse-android-apk
+          path: release-apk
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot Android Emulator & smoke-test APK startup + SQLite init
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          ram-size: 2048M
+          disk-size: 4096M
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            APK_FILE="$(ls release-apk/*.apk | head -n 1)"
+            echo "Installing APK: ${APK_FILE}"
+            adb logcat -c
+            adb install -r "${APK_FILE}"
+            adb shell am start -W -n dev.cmwang.mibandpulse/.MainActivity
+            sleep 15
+
+            PID="$(adb shell pidof dev.cmwang.mibandpulse | tr -d '\r\n')"
+            if [ -z "${PID}" ]; then
+              echo "::error::MiBand Pulse Android process crashed or exited after launch."
+              adb logcat -d > logcat.txt || true
+              exit 1
+            fi
+            echo "App running cleanly with PID=${PID}"
+
+            adb logcat -d > logcat.txt
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1 || touch ui.xml
+
+            if grep -Eqi "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|MiBand Pulse mobile init failed" logcat.txt ui.xml; then
+              echo "::error::Android startup / SQLite failure detected!"
+              grep -Eni "Unable to Open Local Storage|Queries can be performed using SQLiteDatabase|SQLiteException|MiBand Pulse mobile init failed|Capacitor" logcat.txt | tail -n 80 || true
+              exit 1
+            fi
+
+            if grep -A 5 "FATAL EXCEPTION" logcat.txt | grep -q "dev.cmwang.mibandpulse"; then
+              echo "::error::Android FATAL EXCEPTION in dev.cmwang.mibandpulse!"
+              grep -A 25 "FATAL EXCEPTION" logcat.txt | tail -n 80 || true
+              exit 1
+            fi
+
+            echo "Android emulator smoke test passed (process alive, SQLite initialized cleanly)."
+
+      - name: Upload smoke-test diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-diagnostics
+          path: |
+            logcat.txt
+            ui.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
   ios:
     name: Build iOS IPA (Unsigned)
     runs-on: macos-latest
@@ -187,6 +261,9 @@ jobs:
           npm run cap:sync:ios -w @miband-pulse/mobile
 
       - name: Compile iOS App (unsigned ARM64 device build)
+        env:
+          IOS_MARKETING_VERSION: ${{ steps.meta.outputs.ios_marketing_version }}
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           xcodebuild \
             -workspace packages/mobile/ios/App/App.xcworkspace \
@@ -195,8 +272,8 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath packages/mobile/ios/build \
-            MARKETING_VERSION="${{ steps.meta.outputs.ios_marketing_version }}" \
-            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.version_code }}" \
+            MARKETING_VERSION="${IOS_MARKETING_VERSION}" \
+            CURRENT_PROJECT_VERSION="${APP_VERSION_CODE}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -205,6 +282,8 @@ jobs:
             build
 
       - name: Package unsigned IPA for sideloading
+        env:
+          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           APP_PATH="packages/mobile/ios/build/Build/Products/Release-iphoneos/App.app"
           if [ ! -d "$APP_PATH" ]; then
@@ -231,7 +310,7 @@ jobs:
             ls -la "$STAGE_DIR/Payload/App.app/Frameworks"
           fi
 
-          IPA_PATH="${GITHUB_WORKSPACE}/artifacts/miband-pulse-${{ steps.meta.outputs.version_name }}-ios-unsigned.ipa"
+          IPA_PATH="${GITHUB_WORKSPACE}/artifacts/miband-pulse-${APP_VERSION_NAME}-ios-unsigned.ipa"
           (cd "$STAGE_DIR" && zip -r -y -9 "$IPA_PATH" Payload >/dev/null)
           ls -lh "$IPA_PATH"
 
@@ -243,7 +322,7 @@ jobs:
 
   release:
     name: Publish Mobile Artifacts to GitHub Release
-    needs: [android, ios]
+    needs: [android, android-smoke, ios]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

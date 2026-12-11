@@ -41,7 +41,7 @@ function resolveServiceVersion(): string {
   } catch {
     // Fallback below if package.json cannot be read
   }
-  return '0.1.7';
+  return '0.1.8';
 }
 
 const SERVICE_VERSION = resolveServiceVersion();
@@ -70,6 +70,25 @@ function toPublicUser(user: StoredUserRow): UserRecord {
 
 function asOptionalString(v: unknown): string | undefined {
   return typeof v === 'string' ? v : undefined;
+}
+
+async function readJsonObject(
+  c: Context<AppEnv>,
+  options: { allowEmpty?: boolean } = {},
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false }> {
+  const text = await c.req.text();
+  if (!text.trim()) {
+    return options.allowEmpty ? { ok: true, data: {} } : { ok: false };
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false };
+    }
+    return { ok: true, data: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false };
+  }
 }
 
 function isValidIsoCalendarDate(date: string): boolean {
@@ -157,26 +176,56 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     );
   }
 
-  // Open-mode CSRF protection: block cross-site browser requests & non-JSON body mutations
+  // Open-mode CSRF protection: block cross-origin browser requests & non-JSON body mutations
   app.use('/api/*', async (c, next) => {
     const method = c.req.method.toUpperCase();
     if (
       !auth.isAuthRequired() &&
       (method === 'POST' || method === 'PUT' || method === 'DELETE')
     ) {
+      const reqOrigin = c.req.header('origin');
+      const explicitlyAllowedOrigin =
+        allowedOrigins.length > 0 &&
+        (allowedOrigins.includes('*') || (Boolean(reqOrigin) && allowedOrigins.includes(reqOrigin!)));
+
       const fetchSite = c.req.header('sec-fetch-site')?.toLowerCase();
-      if (fetchSite === 'cross-site') {
-        const reqOrigin = c.req.header('origin') ?? '';
-        const explicitlyAllowed =
-          allowedOrigins.length > 0 &&
-          (allowedOrigins.includes('*') || (reqOrigin && allowedOrigins.includes(reqOrigin)));
-        if (!explicitlyAllowed) {
-          return c.json({ error: 'Cross-site mutation rejected in open mode.' }, 403);
+      if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none' && !explicitlyAllowedOrigin) {
+        return c.json({ error: 'Cross-site mutation rejected in open mode.' }, 403);
+      }
+
+      if (reqOrigin !== undefined && !explicitlyAllowedOrigin) {
+        const trimmedOrigin = reqOrigin.trim();
+        if (!trimmedOrigin || trimmedOrigin.toLowerCase() === 'null') {
+          return c.json({ error: 'Cross-origin mutation rejected in open mode.' }, 403);
+        }
+        const expectedHost = (
+          (config.trustProxy
+            ? c.req.header('x-forwarded-host')?.split(',')[0]?.trim()
+            : undefined) ||
+          c.req.header('host')?.trim() ||
+          new URL(c.req.url).host
+        ).toLowerCase();
+        try {
+          const originHost = new URL(trimmedOrigin).host.toLowerCase();
+          if (originHost !== expectedHost) {
+            return c.json({ error: 'Cross-origin mutation rejected in open mode.' }, 403);
+          }
+        } catch {
+          return c.json({ error: 'Cross-origin mutation rejected in open mode.' }, 403);
         }
       }
-      const contentType = c.req.header('content-type')?.toLowerCase() ?? '';
-      if (contentType && !contentType.includes('application/json')) {
+
+      const rawContentType = c.req.header('content-type') ?? '';
+      const mimeEssence = rawContentType.split(';')[0].trim().toLowerCase();
+      if (mimeEssence && mimeEssence !== 'application/json') {
         return c.json({ error: 'Content-Type must be application/json.' }, 415);
+      }
+      if (!mimeEssence) {
+        const contentLength = Number(c.req.header('content-length') ?? '0');
+        const hasTransferEncoding = Boolean(c.req.header('transfer-encoding'));
+        if ((Number.isFinite(contentLength) && contentLength > 0) || hasTransferEncoding) {
+          return c.json({ error: 'Content-Type must be application/json.' }, 415);
+        }
       }
     }
     return next();
@@ -199,13 +248,31 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.get('/api/auth/ping', (c) => {
     const token = extractBearerFromHeader(c.req.header('Authorization'));
-    const resolved = auth.resolveToken(token);
+    const authRequired = auth.isAuthRequired();
+    const clientKey = resolveClientIpKey(c, Boolean(config.trustProxy));
+    if (authRequired && token) {
+      const limit = auth.checkRateLimit(clientKey);
+      if (!limit.allowed) {
+        return c.json(
+          { error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.` },
+          429,
+        );
+      }
+    }
+    const rawResolved = auth.resolveToken(token);
+    // Export-only personal tokens (mpk_*) cannot unlock the dashboard UI.
+    const resolved =
+      rawResolved && rawResolved.authMethod !== 'personal_token' ? rawResolved : null;
+    if (authRequired && token) {
+      if (!resolved) auth.recordFailedAttempt(clientKey);
+      else auth.clearAttempts(clientKey);
+    }
     const activeUser = resolved ? db.getUserById(resolved.userId) : null;
     const userCount = db.countUsers();
     return c.json({
       ok: true,
       service: 'miband-pulse',
-      authRequired: auth.isAuthRequired(),
+      authRequired,
       hasPasswordAuth: auth.hasPasswordAuth(),
       authenticated: resolved !== null,
       multiUser: userCount > 1,
@@ -215,7 +282,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   });
 
   app.post('/api/auth/login', async (c) => {
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c, { allowEmpty: true });
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid credentials payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const username = asOptionalString(raw.username);
     const password = asOptionalString(raw.password);
     const tokenInput = asOptionalString(raw.token);
@@ -294,8 +365,22 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       return next();
     }
     const token = extractBearerFromHeader(c.req.header('Authorization'));
+    const authRequired = auth.isAuthRequired();
+    const clientKey = resolveClientIpKey(c, Boolean(config.trustProxy));
+    if (authRequired && token) {
+      const limit = auth.checkRateLimit(clientKey);
+      if (!limit.allowed) {
+        return c.json(
+          { error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.` },
+          429,
+        );
+      }
+    }
     const resolved = auth.resolveToken(token);
     if (!resolved) {
+      if (authRequired && token) {
+        auth.recordFailedAttempt(clientKey);
+      }
       return c.json({ error: 'Unauthorized. Provide a valid Bearer token.' }, 401);
     }
     // Personal API tokens (mpk_*) are strictly scoped to read-only export endpoints (iOS Shortcuts).
@@ -323,7 +408,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
         403,
       );
     }
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid switch payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const targetId = asOptionalString(raw.userId)?.trim() ?? '';
     if (!targetId) {
       return c.json({ error: 'userId is required.' }, 400);
@@ -357,7 +446,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.post('/api/telemetry/ack', async (c) => {
     const day = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
-    const body = (await c.req.json().catch(() => ({}))) as {
+    const parsedBody = await readJsonObject(c, { allowEmpty: true });
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid telemetry payload.' }, 400);
+    }
+    const body = parsedBody.data as {
       install?: boolean;
       daily?: boolean;
       monthly?: boolean;
@@ -385,6 +478,9 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       user: toPublicUser(user),
       personalApiToken: db.getOrCreatePersonalApiToken(userId),
       authRequired: auth.isAuthRequired(),
+      needsCurrentPassword:
+        auth.isAuthRequired() &&
+        (Boolean(user.passwordHash) || (user.id === DEFAULT_USER_ID && auth.hasEnvPassword())),
     });
   });
 
@@ -395,7 +491,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       return c.json({ error: 'User not found.' }, 404);
     }
 
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid account payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const displayName = asOptionalString(raw.displayName);
     const username = asOptionalString(raw.username);
     const currentPassword = asOptionalString(raw.currentPassword);
@@ -485,7 +585,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     if (c.get('userRole') !== 'admin') {
       return c.json({ error: 'Admin permission required.' }, 403);
     }
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid user payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const username = asOptionalString(raw.username);
     const displayName = asOptionalString(raw.displayName);
     const rawPassword = raw.password === undefined || raw.password === null ? '' : asOptionalString(raw.password);
@@ -541,7 +645,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     }
     const userId = c.get('userId');
     const targetId = c.req.param('id');
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid user update payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const username = asOptionalString(raw.username);
     const displayName = asOptionalString(raw.displayName);
     const password = asOptionalString(raw.password);
@@ -592,6 +700,27 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       passwordHash = hashPassword(password);
     }
 
+    if (raw.role === 'member' && auth.isAuthRequired()) {
+      const targetRow = db.getUserById(targetId);
+      if (targetRow && targetRow.role === 'admin') {
+        const hasOtherLoginCapableAdmin = db
+          .listUsers()
+          .some(
+            (u) =>
+              u.id !== targetId &&
+              u.role === 'admin' &&
+              (u.hasPassword ||
+                (u.id === DEFAULT_USER_ID && (auth.hasEnvPassword() || auth.hasStaticAccessToken()))),
+          );
+        if (!hasOtherLoginCapableAdmin) {
+          return c.json(
+            { error: 'Cannot demote the only admin account with login credentials.' },
+            400,
+          );
+        }
+      }
+    }
+
     try {
       const updated = db.updateUser(targetId, {
         ...(username !== undefined ? { username } : {}),
@@ -626,6 +755,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       if (!deleted) {
         return c.json({ error: 'User not found.' }, 404);
       }
+      scheduler.invalidateUserSync(targetId);
       for (const [cid, entry] of challengeOwners.entries()) {
         if (entry.userId === targetId) challengeOwners.delete(cid);
       }
@@ -654,7 +784,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.put('/api/mi/region', async (c) => {
     const userId = c.get('userId');
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid region payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const creds = db.loadMiCredentials(userId);
     if (!creds) {
       return c.json({ error: 'Mi Fitness account is not connected.' }, 400);
@@ -666,6 +800,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
         400,
       );
     }
+    scheduler.invalidateUserSync(userId);
     const updated = { ...creds, region };
     db.saveMiCredentials(updated, userId);
     // Reset incremental cursor so next sync fetches the full requested window from the new shard.
@@ -687,7 +822,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   app.post('/api/mi/login/password', async (c) => {
     pruneChallenges();
     const userId = c.get('userId');
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid login payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const email = asOptionalString(raw.email) ?? '';
     const password = asOptionalString(raw.password) ?? '';
     const challengeId = (asOptionalString(raw.challengeId) ?? '').trim();
@@ -729,6 +868,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
       const region = await discoverRegion(outcome.credentials);
       const saved = { ...outcome.credentials, region };
+      scheduler.invalidateUserSync(userId);
       db.saveMiCredentials(saved, userId);
       void scheduler.syncNow(60, userId).catch((err) => {
         console.error('[MiBand Pulse] Initial sync failed:', (err as Error).message);
@@ -750,7 +890,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   app.post('/api/mi/login/otp', async (c) => {
     pruneChallenges();
     const userId = c.get('userId');
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid OTP payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const challengeId = (asOptionalString(raw.challengeId) ?? '').trim();
     const code = (asOptionalString(raw.code) ?? '').trim();
     if (!challengeId || !code) {
@@ -768,6 +912,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       challengeOwners.delete(challengeId);
       const region = await discoverRegion(creds);
       const saved = { ...creds, region };
+      scheduler.invalidateUserSync(userId);
       db.saveMiCredentials(saved, userId);
       void scheduler.syncNow(60, userId).catch((err) => {
         console.error('[MiBand Pulse] Initial sync failed:', (err as Error).message);
@@ -786,7 +931,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   app.post('/api/mi/login/otp/resend', async (c) => {
     pruneChallenges();
     const userId = c.get('userId');
-    const raw = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid resend payload.' }, 400);
+    }
+    const raw = parsedBody.data;
     const challengeId = (asOptionalString(raw.challengeId) ?? '').trim();
     if (!challengeId) {
       return c.json({ error: 'challengeId is required.' }, 400);
@@ -808,6 +957,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.post('/api/mi/logout', (c) => {
     const userId = c.get('userId');
+    scheduler.invalidateUserSync(userId);
     db.clearMiCredentials(userId);
     return c.json({ ok: true });
   });
@@ -816,7 +966,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.post('/api/sync/now', async (c) => {
     const userId = c.get('userId');
-    const body = (await c.req.json().catch(() => ({}))) as { days?: number; incremental?: boolean };
+    const parsedBody = await readJsonObject(c, { allowEmpty: true });
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid sync payload.' }, 400);
+    }
+    const body = parsedBody.data as { days?: number; incremental?: boolean };
     const days = typeof body.days === 'number' ? body.days : 7;
     const incremental = typeof body.incremental === 'boolean' ? body.incremental : days <= 7;
     try {
@@ -893,7 +1047,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   app.get('/api/settings', (c) => {
     const userId = c.get('userId');
     return c.json({
-      profile: db.getUserProfile(userId),
+      profile: db.getUserProfile(userId, config.syncIntervalMinutes),
       timeZone: config.timeZone,
       authRequired: auth.isAuthRequired(),
     });
@@ -901,8 +1055,11 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.put('/api/settings', async (c) => {
     const userId = c.get('userId');
-    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    const updated = db.saveUserProfile(body, userId);
+    const parsedBody = await readJsonObject(c);
+    if (!parsedBody.ok) {
+      return c.json({ error: 'Invalid settings payload.' }, 400);
+    }
+    const updated = db.saveUserProfile(parsedBody.data, userId, config.syncIntervalMinutes);
     scheduler.updateInterval(updated.syncIntervalMinutes);
     return c.json({ ok: true, profile: updated });
   });

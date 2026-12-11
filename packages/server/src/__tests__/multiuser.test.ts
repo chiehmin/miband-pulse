@@ -304,6 +304,13 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
       body: JSON.stringify({ token: momAcc.personalApiToken }),
     });
     expect(mpkLoginBlocked.status).toBe(401);
+    const mpkPing = await app.request('/api/auth/ping', {
+      headers: { Authorization: `Bearer ${momAcc.personalApiToken}` },
+    });
+    expect(mpkPing.status).toBe(200);
+    const mpkPingJson = (await mpkPing.json()) as { authenticated: boolean; user: unknown };
+    expect(mpkPingJson.authenticated).toBe(false);
+    expect(mpkPingJson.user).toBeNull();
 
     await app.request('/api/account/token/rotate', {
       method: 'POST',
@@ -440,6 +447,32 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
     expect(setAdminPass.status).toBe(200);
     const adminAcc = (await setAdminPass.json()) as { token: string };
     expect(adminAcc.token).toBeTruthy();
+
+    // 2b. Pre-lockdown open-mode mp_* token for passwordless member must be immediately rejected
+    const staleSiblingAfterLockdown = await app.request('/api/dashboard/today', {
+      headers: { Authorization: `Bearer ${siblingToken}` },
+    });
+    expect(staleSiblingAfterLockdown.status).toBe(401);
+
+    // 2c. Cannot delete primary default admin even if a second admin exists,
+    // and cannot demote sole passworded admin if second admin has no password.
+    const secondaryAdmin = db.createUser({
+      username: 'backup_admin',
+      displayName: 'Backup Admin',
+      passwordHash: null,
+      role: 'admin',
+    });
+    expect(() => db.deleteUser(DEFAULT_USER_ID)).toThrow(/default admin/i);
+    const demoteSoleCredAdmin = await app.request(`/api/users/${DEFAULT_USER_ID}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAcc.token}`,
+      },
+      body: JSON.stringify({ role: 'member' }),
+    });
+    expect(demoteSoleCredAdmin.status).toBe(400);
+    db.deleteUser(secondaryAdmin.id);
 
     // 3. Now Admin can safely create a password-protected member
     const allowedCreate = await app.request('/api/users', {

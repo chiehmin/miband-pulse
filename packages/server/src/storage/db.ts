@@ -126,7 +126,6 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, ts),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_hr_user_date ON heart_rate_samples(user_id, date);
 
       CREATE TABLE IF NOT EXISTS resting_hr_daily (
         user_id TEXT NOT NULL DEFAULT 'default',
@@ -157,7 +156,6 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, start_ts),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_sleep_user_date ON sleep_sessions(user_id, date);
 
       CREATE TABLE IF NOT EXISTS spo2_samples (
         user_id TEXT NOT NULL DEFAULT 'default',
@@ -167,7 +165,6 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, ts),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_spo2_user_date ON spo2_samples(user_id, date);
 
       CREATE TABLE IF NOT EXISTS steps_hourly (
         user_id TEXT NOT NULL DEFAULT 'default',
@@ -201,7 +198,6 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, start_ts, sport_key),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date);
 
       CREATE TABLE IF NOT EXISTS calories_hourly (
         user_id TEXT NOT NULL DEFAULT 'default',
@@ -216,6 +212,10 @@ export class PulseDatabase implements PulseDataReader {
       CREATE INDEX IF NOT EXISTS idx_sleep_user_date_ts ON sleep_sessions(user_id, date, start_ts);
       CREATE INDEX IF NOT EXISTS idx_spo2_user_date_ts ON spo2_samples(user_id, date, ts);
       CREATE INDEX IF NOT EXISTS idx_workouts_user_date_ts ON workouts(user_id, date, start_ts);
+      DROP INDEX IF EXISTS idx_hr_user_date;
+      DROP INDEX IF EXISTS idx_sleep_user_date;
+      DROP INDEX IF EXISTS idx_spo2_user_date;
+      DROP INDEX IF EXISTS idx_workouts_user_date;
     `);
 
     if (this.getKv('schema_version') !== '2') {
@@ -665,6 +665,9 @@ export class PulseDatabase implements PulseDataReader {
   }
 
   deleteUser(id: string): boolean {
+    if (id === DEFAULT_USER_ID) {
+      throw new Error('Cannot delete the primary default admin account.');
+    }
     const existing = this.getUserById(id);
     if (!existing) return false;
     if (existing.role === 'admin' && this.countAdmins() <= 1) {
@@ -740,23 +743,48 @@ export class PulseDatabase implements PulseDataReader {
 
   // --- User Profile ---
 
-  getUserProfile(userId = DEFAULT_USER_ID): UserProfileSettings {
+  getUserProfile(
+    userId = DEFAULT_USER_ID,
+    defaultSyncIntervalMinutes?: number,
+  ): UserProfileSettings {
+    const base: UserProfileSettings =
+      defaultSyncIntervalMinutes !== undefined
+        ? { ...DEFAULT_USER_PROFILE, syncIntervalMinutes: defaultSyncIntervalMinutes }
+        : { ...DEFAULT_USER_PROFILE };
     const raw = this.getUserKv(userId, 'user_profile');
-    if (!raw) return { ...DEFAULT_USER_PROFILE };
+    if (!raw) return base;
     try {
-      return { ...DEFAULT_USER_PROFILE, ...(JSON.parse(raw) as Partial<UserProfileSettings>) };
+      return { ...base, ...(JSON.parse(raw) as Partial<UserProfileSettings>) };
     } catch {
-      return { ...DEFAULT_USER_PROFILE };
+      return base;
     }
   }
 
   saveUserProfile(
     partial: Partial<UserProfileSettings>,
     userId = DEFAULT_USER_ID,
+    defaultSyncIntervalMinutes?: number,
   ): UserProfileSettings {
-    const current = this.getUserProfile(userId);
+    const hadCustomInterval = this.hasCustomSyncInterval(userId);
+    const current = this.getUserProfile(userId, defaultSyncIntervalMinutes);
     const next = normalizeUserProfilePatch(current, partial);
-    this.setUserKv(userId, 'user_profile', JSON.stringify(next));
+
+    // Keep env SYNC_INTERVAL_MINUTES active unless the user explicitly overrides it to a distinct value.
+    const explicitInterval =
+      Object.prototype.hasOwnProperty.call(partial, 'syncIntervalMinutes') &&
+      partial.syncIntervalMinutes !== undefined;
+    const shouldPersistInterval =
+      hadCustomInterval ||
+      (explicitInterval &&
+        (defaultSyncIntervalMinutes === undefined ||
+          next.syncIntervalMinutes !== defaultSyncIntervalMinutes));
+
+    if (shouldPersistInterval) {
+      this.setUserKv(userId, 'user_profile', JSON.stringify(next));
+    } else {
+      const { syncIntervalMinutes: _omit, ...withoutInterval } = next;
+      this.setUserKv(userId, 'user_profile', JSON.stringify(withoutInterval));
+    }
     return next;
   }
 

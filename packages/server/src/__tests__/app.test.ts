@@ -148,4 +148,101 @@ describe('Hono API, Bearer Auth & CORS', () => {
 
     db.close();
   });
+
+  it('enforces open-mode CSRF Origin/MIME checks, rejects null JSON bodies, and preserves SYNC_INTERVAL_MINUTES', async () => {
+    const key = crypto.randomBytes(32);
+    const db = new PulseDatabase(':memory:', key);
+    const config: AppConfig = {
+      port: 3000,
+      host: '127.0.0.1',
+      dataDir: '/tmp',
+      timeZone: 'Asia/Taipei',
+      apiAuthPassword: '',
+      apiAccessToken: '',
+      appSecret: '',
+      corsOrigin: '',
+      syncIntervalMinutes: 30,
+    };
+    const auth = new BearerAuthManager({
+      password: '',
+      staticAccessToken: '',
+      signingKey: key,
+      db,
+    });
+    const scheduler = new SyncScheduler(db, config.timeZone, config.syncIntervalMinutes);
+    const app = createApp({ config, db, auth, scheduler });
+
+    // Cross-origin plain-HTTP Origin header is blocked in Open Mode
+    const evilOrigin = await app.request('http://192.168.1.10:3000/api/settings', {
+      method: 'PUT',
+      headers: {
+        Host: '192.168.1.10:3000',
+        Origin: 'http://evil.example',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ age: 40 }),
+    });
+    expect(evilOrigin.status).toBe(403);
+
+    // Same-site (different subdomain) Sec-Fetch-Site is also blocked in Open Mode
+    const sameSite = await app.request('http://pulse.lan:3000/api/settings', {
+      method: 'PUT',
+      headers: {
+        Host: 'pulse.lan:3000',
+        'Sec-Fetch-Site': 'same-site',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ age: 40 }),
+    });
+    expect(sameSite.status).toBe(403);
+
+    // Parameterized spoofed Content-Type is rejected with 415
+    const spoofedMime = await app.request('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain; foo=application/json' },
+      body: JSON.stringify({ age: 40 }),
+    });
+    expect(spoofedMime.status).toBe(415);
+
+    // Non-empty body with missing Content-Type is rejected with 415
+    const missingMime = await app.request('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Length': '10' },
+      body: JSON.stringify({ age: 40 }),
+    });
+    expect(missingMime.status).toBe(415);
+
+    // Valid JSON null body returns 400 (never 500)
+    const nullBody = await app.request('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'null',
+    });
+    expect(nullBody.status).toBe(400);
+
+    // GET /api/settings reflects env SYNC_INTERVAL_MINUTES (30) and saving unrelated fields preserves it
+    const get1 = await app.request('/api/settings');
+    expect(get1.status).toBe(200);
+    expect(((await get1.json()) as { profile: { syncIntervalMinutes: number } }).profile.syncIntervalMinutes).toBe(30);
+
+    const putAge = await app.request('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ age: 35, syncIntervalMinutes: 30 }),
+    });
+    expect(putAge.status).toBe(200);
+    expect(db.hasCustomSyncInterval('default')).toBe(false);
+
+    // Explicitly changing syncIntervalMinutes persists a custom override
+    const putInterval = await app.request('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ syncIntervalMinutes: 15 }),
+    });
+    expect(putInterval.status).toBe(200);
+    expect(db.hasCustomSyncInterval('default')).toBe(true);
+    expect(db.getUserProfile('default', 30).syncIntervalMinutes).toBe(15);
+
+    db.close();
+  });
 });
