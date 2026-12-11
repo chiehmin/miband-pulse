@@ -9,7 +9,11 @@ import {
   UserProfileSettings,
 } from '../storage/types.js';
 import { calculateBmrKcal, calculateHrEnergy } from './energy.js';
-import { calculateCardioFitness, CardioFitnessResult } from './fitness.js';
+import {
+  calculateCardioFitness,
+  CardioFitnessResult,
+  estimateWorkoutVo2Max,
+} from './fitness.js';
 import { calculateRecovery, RecoveryResult } from './recovery.js';
 import {
   calculateSleepAnalysis,
@@ -30,6 +34,7 @@ export interface WorkoutSummary extends StoredWorkoutRow {
   spo2Avg: number | null;
   spo2Min: number | null;
   spo2Max: number | null;
+  vo2MaxEstimate: number | null;
 }
 
 export interface DailyOverview {
@@ -348,12 +353,31 @@ function resolveActiveCalories(
 
 function summarizeWorkoutSpO2(w: StoredWorkoutRow, windowVals: number[]): WorkoutSummary {
   if (windowVals.length === 0) {
-    return { ...w, spo2Avg: null, spo2Min: null, spo2Max: null };
+    return { ...w, spo2Avg: null, spo2Min: null, spo2Max: null, vo2MaxEstimate: null };
   }
   const spo2Avg = Math.round((windowVals.reduce((a, b) => a + b, 0) / windowVals.length) * 10) / 10;
   const spo2Min = Math.min(...windowVals);
   const spo2Max = Math.max(...windowVals);
-  return { ...w, spo2Avg, spo2Min, spo2Max };
+  return { ...w, spo2Avg, spo2Min, spo2Max, vo2MaxEstimate: null };
+}
+
+function attachWorkoutVo2Estimates(
+  workouts: WorkoutSummary[],
+  cardioFitness: CardioFitnessResult,
+  profile: UserProfileSettings,
+): WorkoutSummary[] {
+  if (cardioFitness.restingHrUsed == null) return workouts;
+  const ctx = {
+    actualAge: cardioFitness.actualAge,
+    sex: profile.sex,
+    maxHrUsed: cardioFitness.maxHrUsed,
+    restingHrUsed: cardioFitness.restingHrUsed,
+    weightKg: profile.weightKg,
+  };
+  return workouts.map((w) => {
+    const est = estimateWorkoutVo2Max(w, ctx);
+    return est ? { ...w, vo2MaxEstimate: est.vo2Max } : { ...w, vo2MaxEstimate: null };
+  });
 }
 
 interface DailySnapshot {
@@ -526,11 +550,16 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     age: profile.age,
     sex: profile.sex,
     customMaxHr: profile.customMaxHr,
+    weightKg: profile.weightKg,
     restingHrBaseline: todayRecovery.rhrBaseline?.mean ?? todayRhr,
     workouts: allRecentWorkouts,
   });
 
-  const calibratedVo2 = cardioFitness.method === 'running_calibrated' ? cardioFitness.vo2Max : null;
+  const enrichedTodayWorkouts = attachWorkoutVo2Estimates(todayWorkouts, cardioFitness, profile);
+  const calibratedVo2 =
+    cardioFitness.method === 'running_calibrated' || cardioFitness.method === 'walking_calibrated'
+      ? cardioFitness.vo2Max
+      : null;
   const workoutKcalFallback = todayWorkouts.reduce((sum, w) => sum + (w.calories ?? 0), 0);
   const { kcal: activeCalories, source: caloriesSource } = resolveActiveCalories(
     todayHr,
@@ -556,7 +585,7 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     targetStrain,
     trainingLoad,
     cardioFitness,
-    workouts: todayWorkouts,
+    workouts: enrichedTodayWorkouts,
     hasRecentWorkouts: allRecentWorkouts.length > 0,
     recentWorkouts7d,
     hasRecentHrv,
@@ -652,10 +681,15 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     age: profile.age,
     sex: profile.sex,
     customMaxHr: profile.customMaxHr,
+    weightKg: profile.weightKg,
     restingHrBaseline: fitnessRhrBaseline,
     workouts: allWorkouts.filter((w) => w.date >= fitnessWindowStart),
   });
-  const calibratedVo2 = cardioFitness.method === 'running_calibrated' ? cardioFitness.vo2Max : null;
+  const enrichedRangeWorkouts = attachWorkoutVo2Estimates(rangeWorkouts, cardioFitness, profile);
+  const calibratedVo2 =
+    cardioFitness.method === 'running_calibrated' || cardioFitness.method === 'walking_calibrated'
+      ? cardioFitness.vo2Max
+      : null;
 
   // Match Today's 1-day lookback sleep debt + 60-day rolling baselines + overnight SpO2
   // so every date has identical Recovery, Sleep, Strain & Active Calories across Today and Trends.
@@ -806,7 +840,7 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     cardioFitness,
     avgActiveCalories,
     bmrCalories,
-    workouts: rangeWorkouts,
+    workouts: enrichedRangeWorkouts,
     points,
   };
 }

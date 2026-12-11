@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Flame, HeartPulse } from 'lucide-react';
+import { Flame, Footprints, HeartPulse } from 'lucide-react';
 import { copy, Lang } from '../lib/i18n';
 import { CardioFitnessRating, TrainingLoadStatus, TrendsResponse } from '../lib/types';
 import { BaselineLineChart, CaloriesTrendChart, RecoveryStrainChart } from './Charts';
@@ -210,11 +210,12 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                 <InfoTip text={t.tipCardioFitness} align="left" />
               </h3>
               <div className="flex items-center gap-1.5">
-                {(fitness.method === 'running_calibrated' || fitness.method === 'hr_ratio') && (
+                {(fitness.method === 'running_calibrated' ||
+                  fitness.method === 'walking_calibrated') && (
                   <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                     {fitness.method === 'running_calibrated'
                       ? `${t.methodRunningCalibrated} · ${t.estimatedBadge}`
-                      : `${t.methodHrRatio} · ${t.estimatedBadge}`}
+                      : `${t.methodWalkingCalibrated} · ${t.estimatedBadge}`}
                   </span>
                 )}
                 {fitness.rating && (
@@ -228,9 +229,24 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
             </div>
 
             {fitness.vo2Max == null || fitness.fitnessAge == null ? (
-              <p className="mt-2.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                {t.cardioFitnessCalibrating}
-              </p>
+              <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-zinc-100/90 p-3.5 dark:bg-zinc-950/75">
+                <Footprints className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    {t.cardioFitnessUncalibratedTitle}
+                  </p>
+                  <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    {t.cardioFitnessCalibrating}
+                  </p>
+                  {fitness.normRange && (
+                    <p className="pt-0.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                      {t.vo2NormRangeLabel} ({fitness.actualAge} {t.yearsUnit}):{' '}
+                      {fitness.normRange.goodMin.toFixed(1)}–{fitness.normRange.excellentMin.toFixed(1)}{' '}
+                      mL/kg/min
+                    </p>
+                  )}
+                </div>
+              </div>
             ) : (
               <>
                 <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:gap-3">

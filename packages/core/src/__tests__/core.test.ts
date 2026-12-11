@@ -958,8 +958,8 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       ],
     });
     expect(fit.actualAge).toBe(30);
-    expect(fit.vo2Max).not.toBeNull();
-    expect(Number.isFinite(fit.vo2Max!)).toBe(true);
+    expect(fit.method).toBe('insufficient');
+    expect(fit.vo2Max).toBeNull();
     expect(fit.calibratedRunsCount).toBe(0);
 
     // Today vs 60D Trends parity when a baseline day 40 days back only has HR-p10 RHR
@@ -1020,7 +1020,30 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
       getSpO2SamplesByTimestampRange: () => [97, 98],
       getStepsByDateRange: () => new Map(),
       getCaloriesByDateRange: () => new Map(),
-      getWorkoutsByDateRange: () => [],
+      getWorkoutsByDateRange: (start, end) =>
+        end >= endDate && start <= endDate
+          ? [
+              {
+                date: endDate,
+                startTime: 1765350000,
+                endTime: 1765351800,
+                sportKey: 'outdoor_running',
+                category: 'running',
+                sportType: 1,
+                durationSec: 1800,
+                distanceM: 3600,
+                calories: 320,
+                avgHr: 150,
+                maxHr: 165,
+                minHr: 115,
+                avgPaceSecPerKm: 500,
+                maxSpeedKmh: 9.0,
+                steps: 4100,
+                avgCadence: 142,
+                zonesSec: { warmup: 60, fatBurn: 400, aerobic: 900, anaerobic: 400, extreme: 0 },
+              },
+            ]
+          : [],
     };
     const today = buildDailyOverview(reader, endDate, 'UTC');
     const trends60 = buildTrends(reader, 60, endDate, undefined, 'UTC');
@@ -1033,7 +1056,10 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     expect(today.sleepStages).toHaveLength(3); // segment1 + awake gap + segment2
     expect(today.recovery.score).toBe(endPoint60.recoveryScore);
     expect(today.recovery.score).toBe(endPoint7.recoveryScore);
+    expect(today.cardioFitness.vo2Max).not.toBeNull();
     expect(today.cardioFitness.vo2Max).toBe(trends60.cardioFitness.vo2Max);
     expect(today.cardioFitness.vo2Max).toBe(trends7.cardioFitness.vo2Max);
+    expect(today.workouts[0]?.vo2MaxEstimate).toBe(today.cardioFitness.vo2Max);
+    expect(trends60.workouts[0]?.vo2MaxEstimate).toBe(today.cardioFitness.vo2Max);
   });
 });

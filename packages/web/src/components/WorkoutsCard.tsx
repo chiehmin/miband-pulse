@@ -6,6 +6,7 @@ import {
   Flame,
   Footprints,
   Heart,
+  HeartPulse,
   Timer,
   Wind,
 } from 'lucide-react';
@@ -255,6 +256,14 @@ export function WorkoutsCard({ lang, workouts, days, compact = false }: Workouts
                             ? `${w.spo2Min}–${w.spo2Max}%`
                             : `${w.spo2Avg}%`}
                         </strong>
+                      </span>
+                    </span>
+                  )}
+                  {w.vo2MaxEstimate != null && (
+                    <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                      <HeartPulse className="h-3 w-3 shrink-0" />
+                      <span>
+                        VO₂ max <strong>{w.vo2MaxEstimate.toFixed(1)}</strong>
                       </span>
                     </span>
                   )}

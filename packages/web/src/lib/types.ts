@@ -150,10 +150,11 @@ export interface WorkoutSummary {
   spo2Avg: number | null;
   spo2Min: number | null;
   spo2Max: number | null;
+  vo2MaxEstimate?: number | null;
 }
 
 export type CardioFitnessRating = 'superior' | 'excellent' | 'good' | 'fair' | 'poor';
-export type CardioFitnessMethod = 'running_calibrated' | 'hr_ratio' | 'insufficient';
+export type CardioFitnessMethod = 'running_calibrated' | 'walking_calibrated' | 'insufficient';
 
 export interface Vo2NormRange {
   normMid: number;
