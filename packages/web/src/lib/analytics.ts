@@ -238,7 +238,8 @@ class UmamiSender {
     };
     if (this.cacheToken) headers['x-umami-cache'] = this.cacheToken;
     const payload = name ? { ...this.base, name, data } : this.base;
-    const res = await this.fetchFn(UMAMI_ENDPOINT, {
+    const fetchFn = this.fetchFn;
+    const res = await fetchFn(UMAMI_ENDPOINT, {
       method: 'POST',
       keepalive: true,
       credentials: 'omit',

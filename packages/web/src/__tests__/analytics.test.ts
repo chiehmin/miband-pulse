@@ -36,7 +36,10 @@ function createMockFetch(
   serverClaim?: (n: number) => { instanceId: string; instanceCreatedAt: number; claims: object } | null,
 ): typeof fetch {
   let claimCount = 0;
-  return async (input, init) => {
+  return async function (this: unknown, input, init) {
+    if (this !== undefined && this !== globalThis) {
+      throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    }
     const url = String(input);
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     calls.push({ url, headers: (init?.headers as Record<string, string>) ?? {}, body });
