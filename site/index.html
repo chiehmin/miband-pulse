@@ -995,6 +995,57 @@
         margin: 0;
       }
 
+      /* Support banner */
+      .support-card {
+        margin-top: 24px;
+        border-radius: 22px;
+        padding: 24px 28px;
+        border: 1px solid rgba(245, 158, 11, 0.28);
+        background: radial-gradient(360px 140px at 0% 50%, rgba(245, 158, 11, 0.12), transparent 70%),
+          var(--card);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px 24px;
+        flex-wrap: wrap;
+        scroll-margin-top: 90px;
+      }
+      .support-copy {
+        flex: 1 1 320px;
+        min-width: 0;
+      }
+      .support-copy h3 {
+        margin: 0;
+        font-size: 17px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .support-copy p {
+        margin: 6px 0 0;
+        font-size: 14px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+      .btn-coffee {
+        background: linear-gradient(135deg, #f59e0b, #d97706);
+        color: #18181b;
+        font-weight: 700;
+        box-shadow: 0 8px 24px rgba(245, 158, 11, 0.24);
+        white-space: nowrap;
+      }
+      .btn-coffee:hover {
+        filter: brightness(1.06);
+        transform: translateY(-1px);
+      }
+      .nav-support {
+        color: #f59e0b !important;
+        font-weight: 600;
+      }
+      :root[data-theme='light'] .nav-support {
+        color: #b45309 !important;
+      }
+
       footer {
         margin-top: 80px;
         padding: 30px 0 46px;
@@ -1053,6 +1104,7 @@
           <a href="#features"><span lang="zh">功能</span><span lang="en">Features</span></a>
           <a href="#science"><span lang="zh">計算原理</span><span lang="en">The Science</span></a>
           <a href="#start"><span lang="zh">下載與部署</span><span lang="en">Download &amp; Setup</span></a>
+          <a href="#support" class="nav-support">☕ <span lang="zh">贊助</span><span lang="en">Support</span></a>
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a>
         </div>
         <div class="nav-actions">
@@ -1576,6 +1628,29 @@
             <a class="btn btn-ghost" href="./demo/" data-umami-event="open-demo-footer"><span lang="zh">開啟 Demo</span><span lang="en">Open the demo</span></a>
             <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse#readme" target="_blank" rel="noopener"><span lang="zh">閱讀完整文件</span><span lang="en">Read the docs</span></a>
           </div>
+        </div>
+
+        <div class="support-card reveal" id="support">
+          <div class="support-copy">
+            <h3>
+              <span>☕</span>
+              <span lang="zh">喜歡 MiBand Pulse 嗎？請我喝杯咖啡</span>
+              <span lang="en">Enjoying MiBand Pulse? Buy Me a Coffee</span>
+            </h3>
+            <p>
+              <span lang="zh">本專案 100% 免費開源、無廣告、免訂閱。如果它對你的訓練、恢復或睡眠追蹤有幫助，歡迎小額贊助支持後續維護與新裝置相容。</span>
+              <span lang="en">MiBand Pulse is 100% free, open-source, and ad-free. If it helps your training, recovery, or sleep tracking, a small tip helps keep maintenance and new band support going.</span>
+            </p>
+          </div>
+          <a
+            class="btn btn-coffee"
+            href="https://www.paypal.com/ncp/payment/9DTDTDPS7HE38"
+            target="_blank"
+            rel="noopener"
+            data-umami-event="donate-paypal-card"
+          >
+            ☕ <span lang="zh">透過 PayPal 贊助</span><span lang="en">Support via PayPal</span>
+          </a>
         </div>
 
         <p class="disclaimer">
