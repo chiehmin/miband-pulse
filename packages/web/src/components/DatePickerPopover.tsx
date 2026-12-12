@@ -188,7 +188,7 @@ export function DatePickerPopover({
         aria-label={t.selectDate}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 text-sm font-semibold text-zinc-900 shadow-xs transition-colors hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-none dark:hover:bg-zinc-800"
+        className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 shadow-xs transition-colors hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:shadow-none dark:hover:bg-zinc-800"
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
         <span className="tabular-nums">{label}</span>
@@ -212,8 +212,9 @@ export function DatePickerPopover({
             <div className="mb-2.5 flex items-center justify-between">
               <button
                 type="button"
+                aria-label={lang === 'zh-TW' ? '上個月' : 'Previous month'}
                 onClick={() => shiftMonth(-1)}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -222,9 +223,10 @@ export function DatePickerPopover({
               </span>
               <button
                 type="button"
+                aria-label={lang === 'zh-TW' ? '下個月' : 'Next month'}
                 disabled={!canGoNextMonth}
                 onClick={() => shiftMonth(1)}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -235,7 +237,7 @@ export function DatePickerPopover({
               {weekdays.map((wd) => (
                 <div
                   key={wd}
-                  className="py-1 text-[11px] font-medium text-zinc-400 dark:text-zinc-500"
+                  className="py-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400"
                 >
                   {wd}
                 </div>

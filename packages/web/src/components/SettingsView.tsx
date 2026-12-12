@@ -34,6 +34,7 @@ import {
   formatApkSize,
   getCachedUpdateResult,
   getCurrentAppVersion,
+  isNightlyVersion,
   resolveUpdateAssetSizeBytes,
   resolveUpdateDownloadUrl,
   UpdateCheckResult,
@@ -66,13 +67,13 @@ interface SettingsViewProps {
   onUsersChanged: () => void;
 }
 
-const MI_REGIONS = [
-  { code: 'sg', label: 'Singapore / Taiwan / Asia (sg.hlth.io.mi.com)' },
-  { code: 'cn', label: 'China (hlth.io.mi.com)' },
-  { code: 'us', label: 'United States (us.hlth.io.mi.com)' },
-  { code: 'de', label: 'Europe (de.hlth.io.mi.com)' },
-  { code: 'ru', label: 'Russia (ru.hlth.io.mi.com)' },
-  { code: 'i2', label: 'India (i2.hlth.io.mi.com)' },
+const MI_REGIONS: ReadonlyArray<{ code: string; labelZh: string; labelEn: string }> = [
+  { code: 'sg', labelZh: '台灣／新加坡／亞洲 (sg)', labelEn: 'Singapore / Taiwan / Asia (sg)' },
+  { code: 'cn', labelZh: '中國大陸 (cn)', labelEn: 'China (cn)' },
+  { code: 'us', labelZh: '美國 (us)', labelEn: 'United States (us)' },
+  { code: 'de', labelZh: '歐洲 (de)', labelEn: 'Europe (de)' },
+  { code: 'ru', labelZh: '俄羅斯 (ru)', labelEn: 'Russia (ru)' },
+  { code: 'i2', labelZh: '印度 (i2)', labelEn: 'India (i2)' },
 ];
 
 export function SettingsView({
@@ -86,7 +87,7 @@ export function SettingsView({
   onUnauthorized,
   onDataChanged,
   onMiConnected,
-  onChangeLang,
+  onChangeLang: _onChangeLang,
   onUserUpdated,
   onSessionTokenChanged,
   onUsersChanged,
@@ -94,13 +95,18 @@ export function SettingsView({
   const t = copy[lang];
   const localAdapter = getLocalApiAdapter();
   const isStandalone = localAdapter !== null;
+  const [initialLoading, setInitialLoading] = useState(true);
   const [miStatus, setMiStatus] = useState<MiStatusResponse | null>(null);
   const [profile, setProfile] = useState<UserProfileSettings | null>(null);
   const [ageDraft, setAgeDraft] = useState('');
   const [syncIntervalDraft, setSyncIntervalDraft] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showMiPassword, setShowMiPassword] = useState(false);
+  const [confirmDisconnectMi, setConfirmDisconnectMi] = useState(false);
   const [confirmClearCache, setConfirmClearCache] = useState(false);
+  const [confirmRotateToken, setConfirmRotateToken] = useState(false);
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
   const [captchaCode, setCaptchaCode] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [challenge, setChallenge] = useState<{
@@ -119,7 +125,14 @@ export function SettingsView({
   );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [shortcutsError, setShortcutsError] = useState<string | null>(null);
+  const [cacheMessage, setCacheMessage] = useState<string | null>(null);
+  const [cacheError, setCacheError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [showAccCurrentPass, setShowAccCurrentPass] = useState(false);
+  const [showAccNewPass, setShowAccNewPass] = useState(false);
   const [appVersion, setAppVersion] = useState<string>('');
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(
     externalUpdateCheck ?? null,
@@ -213,6 +226,8 @@ export function SettingsView({
     } catch (err) {
       if (!isActive()) return;
       handleApiError(err, setError);
+    } finally {
+      if (isActive()) setInitialLoading(false);
     }
   }
 
@@ -281,7 +296,7 @@ export function SettingsView({
     void getCurrentAppVersion().then((ver) => {
       if (!active) return;
       setAppVersion(ver);
-      if (!externalUpdateCheck) {
+      if (!IS_DEMO_MODE && !externalUpdateCheck) {
         const cached = getCachedUpdateResult(ver);
         if (cached) setUpdateResult(cached);
       }
@@ -410,6 +425,7 @@ export function SettingsView({
   }
 
   async function handleDisconnectMi() {
+    setConfirmDisconnectMi(false);
     setError(null);
     setBusy(true);
     try {
@@ -453,8 +469,9 @@ export function SettingsView({
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!profile) return;
-    setError(null);
+    if (!profile || profileSaving) return;
+    setProfileError(null);
+    setProfileSaving(true);
     const parsedAge = Math.min(110, Math.max(10, Math.round(Number(ageDraft) || profile.age || 30)));
     const parsedInterval = Math.min(
       1440,
@@ -479,7 +496,9 @@ export function SettingsView({
       }, 2000);
       onDataChanged();
     } catch (err) {
-      handleApiError(err, setError);
+      handleApiError(err, setProfileError);
+    } finally {
+      if (mountedRef.current) setProfileSaving(false);
     }
   }
 
@@ -528,12 +547,14 @@ export function SettingsView({
   }
 
   async function handleRotatePersonalToken() {
+    setConfirmRotateToken(false);
+    setShortcutsError(null);
     try {
       const res = await api.rotatePersonalToken();
       setPersonalToken(res.personalApiToken);
       setShowPersonalToken(true);
     } catch (err) {
-      handleApiError(err, setError);
+      handleApiError(err, setShortcutsError);
     }
   }
 
@@ -627,7 +648,7 @@ export function SettingsView({
   }
 
   async function handleDeleteMember(member: FamilyMemberSummary) {
-    if (!window.confirm(t.deleteMemberConfirm)) return;
+    setConfirmDeleteMemberId(null);
     setFamilyError(null);
     setFamilyMessage(null);
     setFamilyBusy(true);
@@ -646,18 +667,18 @@ export function SettingsView({
   async function handleClearLocalCache() {
     if (!localAdapter?.clearLocalData) return;
     setConfirmClearCache(false);
-    setError(null);
-    setMessage(null);
+    setCacheError(null);
+    setCacheMessage(null);
     setBusy(true);
     try {
       await localAdapter.clearLocalData();
-      setMessage(t.clearLocalCacheDone);
+      setCacheMessage(t.clearLocalCacheDone);
       await refresh();
       if (!isStandalone) {
         onDataChanged();
       }
     } catch (err) {
-      handleApiError(err, setError);
+      handleApiError(err, setCacheError);
     } finally {
       setBusy(false);
     }
@@ -669,10 +690,9 @@ export function SettingsView({
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
-      <div className="space-y-4">
-        {/* Account Card (Server mode only) */}
-        {!isStandalone && activeUser && (
-          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+      {/* Account Card (Server mode only, hidden in Demo) */}
+      {!isStandalone && !IS_DEMO_MODE && activeUser && (
+        <div className="order-3 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <User className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -783,27 +803,54 @@ export function SettingsView({
                         <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
                           {t.currentPasswordLabel}
                         </label>
-                        <input
-                          type="password"
-                          required
-                          value={accCurrentPass}
-                          onChange={(e) => setAccCurrentPass(e.target.value)}
-                          className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showAccCurrentPass ? 'text' : 'password'}
+                            required={Boolean(accNewPass)}
+                            value={accCurrentPass}
+                            onChange={(e) => setAccCurrentPass(e.target.value)}
+                            className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-9 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAccCurrentPass((v) => !v)}
+                            aria-label={showAccCurrentPass ? t.hideToken : t.showToken}
+                            className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
+                          >
+                            {showAccCurrentPass ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
                       </div>
                     )}
                     <div>
                       <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
                         {t.newPasswordLabel}
                       </label>
-                      <input
-                        type="password"
-                        required
-                        minLength={4}
-                        value={accNewPass}
-                        onChange={(e) => setAccNewPass(e.target.value)}
-                        className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showAccNewPass ? 'text' : 'password'}
+                          minLength={accNewPass ? 4 : undefined}
+                          value={accNewPass}
+                          onChange={(e) => setAccNewPass(e.target.value)}
+                          className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-9 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAccNewPass((v) => !v)}
+                          aria-label={showAccNewPass ? t.hideToken : t.showToken}
+                          className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
+                        >
+                          {showAccNewPass ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -820,20 +867,22 @@ export function SettingsView({
         )}
 
         {/* Mi Fitness Account Card */}
-        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
-          <div className="flex items-center justify-between">
+        <div className="order-1 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               {t.miAccountSection}
             </h3>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                miStatus?.connected
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                  : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-              }`}
-            >
-              {miStatus?.connected ? t.miConnected : t.miDisconnected}
-            </span>
+            {!initialLoading && (
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  miStatus?.connected
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                }`}
+              >
+                {miStatus?.connected ? t.miConnected : t.miDisconnected}
+              </span>
+            )}
           </div>
 
           {error && (
@@ -847,11 +896,16 @@ export function SettingsView({
             </div>
           )}
 
-          {miStatus?.connected ? (
+          {initialLoading ? (
+            <div className="mt-3 space-y-2.5">
+              <div className="h-24 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800/50" />
+              <div className="h-10 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800/50" />
+            </div>
+          ) : miStatus?.connected ? (
             <div className="mt-3 space-y-3">
               <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 text-xs text-zinc-700 dark:border-transparent dark:bg-zinc-950/80 dark:text-zinc-300">
                 <div>
-                  User ID:{' '}
+                  {t.userIdLabel}:{' '}
                   <span className="font-mono text-zinc-900 dark:text-zinc-100">
                     {miStatus.userId}
                   </span>
@@ -873,11 +927,11 @@ export function SettingsView({
                       value={miStatus.region ?? 'sg'}
                       disabled={busy || syncBusy || bgSyncing}
                       onChange={(e) => void handleRegionChange(e.target.value)}
-                      className="h-9 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2.5 pr-10 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-emerald-400/60"
+                      className="h-9 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2.5 pr-10 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-emerald-400/60"
                     >
                       {MI_REGIONS.map((r) => (
                         <option key={r.code} value={r.code}>
-                          {r.label}
+                          {lang === 'zh-TW' ? r.labelZh : r.labelEn}
                         </option>
                       ))}
                     </select>
@@ -926,45 +980,73 @@ export function SettingsView({
                 </p>
               </div>
 
-              {/* Secondary historical backfill section */}
-              <div className="space-y-2 rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 dark:border-white/8 dark:bg-zinc-950/60">
-                <div className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+              {/* Secondary historical backfill section (collapsed by default to keep UI clean) */}
+              <details className="rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-3 py-2.5 dark:border-white/8 dark:bg-zinc-950/60">
+                <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100">
                   {t.backfillSectionTitle}
+                </summary>
+                <div className="mt-2.5 space-y-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {[
+                      { days: 30, label: t.backfill30Btn },
+                      { days: 60, label: t.backfill60Btn },
+                    ].map((opt) => (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        disabled={syncBusy || bgSyncing}
+                        onClick={() => handleSync(opt.days)}
+                        className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 transition active:scale-[0.98] hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 shrink-0 ${
+                            syncBusy && activeSyncDays === opt.days ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    {t.backfillHint}
+                  </p>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { days: 30, label: t.backfill30Btn },
-                    { days: 60, label: t.backfill60Btn },
-                  ].map((opt) => (
-                    <button
-                      key={opt.days}
-                      type="button"
-                      disabled={syncBusy || bgSyncing}
-                      onClick={() => handleSync(opt.days)}
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 transition active:scale-[0.98] hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                      <RefreshCw
-                        className={`h-3 w-3 shrink-0 ${
-                          syncBusy && activeSyncDays === opt.days ? 'animate-spin' : ''
-                        }`}
-                      />
-                      <span className="truncate">{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  {t.backfillHint}
-                </p>
-              </div>
+              </details>
 
-              <button
-                type="button"
-                disabled={busy || syncBusy || bgSyncing}
-                onClick={handleDisconnectMi}
-                className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
-              >
-                {t.disconnectMi}
-              </button>
+              {confirmDisconnectMi ? (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
+                  <p className="text-xs leading-relaxed text-rose-800 dark:text-rose-200">
+                    {t.disconnectMiConfirm}
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || syncBusy || bgSyncing}
+                      onClick={() => void handleDisconnectMi()}
+                      className="flex-1 rounded-lg bg-rose-600 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {t.disconnectMi}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmDisconnectMi(false)}
+                      className="flex-1 rounded-lg border border-zinc-200 bg-white py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+                    >
+                      {t.cancel}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || syncBusy || bgSyncing}
+                  onClick={() => setConfirmDisconnectMi(true)}
+                  className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
+                >
+                  {t.disconnectMi}
+                </button>
+              )}
             </div>
           ) : (
             <form onSubmit={handlePasswordLogin} className="mt-3 space-y-3">
@@ -987,13 +1069,23 @@ export function SettingsView({
                 <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
                   {t.miPasswordLabel}
                 </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-                />
+                <div className="relative">
+                  <input
+                    type={showMiPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowMiPassword((v) => !v)}
+                    aria-label={showMiPassword ? t.hideToken : t.showToken}
+                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
+                  >
+                    {showMiPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
 
               {challenge?.type === 'captcha' && challenge.captchaImageBase64 && (
@@ -1097,9 +1189,9 @@ export function SettingsView({
           )}
         </div>
 
-        {/* Standalone On-Device Info Card (Mobile app) OR iOS Shortcuts Export (Server mode) */}
+        {/* Standalone On-Device Storage & Maintenance (Mobile app — placed lower as rare maintenance) */}
         {isStandalone ? (
-          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+          <div className="order-6 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -1114,11 +1206,26 @@ export function SettingsView({
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-              {t.standaloneStorageHint}
+              {t.standaloneStorageSummary}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-500">
-              {t.standaloneSyncHint}
-            </p>
+            <details className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <summary className="inline-flex cursor-pointer select-none items-center gap-1 font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100">
+                {t.standaloneDetailsSummary}
+              </summary>
+              <p className="mt-1 rounded-lg bg-zinc-50 px-2.5 py-2 leading-relaxed text-zinc-600 dark:bg-zinc-950/70 dark:text-zinc-400">
+                {t.standaloneStorageHint}
+              </p>
+            </details>
+            {cacheError && (
+              <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {cacheError}
+              </div>
+            )}
+            {cacheMessage && (
+              <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                {cacheMessage}
+              </div>
+            )}
             {localAdapter.clearLocalData && (
               confirmClearCache ? (
                 <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
@@ -1157,82 +1264,111 @@ export function SettingsView({
               )
             )}
           </div>
-        ) : (
-        <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
-          <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-            <Smartphone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            {t.shortcutsSection}
-          </h3>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            {t.shortcutsHint}
-          </p>
-          <div className="mt-2 overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-emerald-700 dark:border-transparent dark:bg-zinc-950 dark:text-emerald-300">
-            GET {exportUrl}
-          </div>
+        ) : !IS_DEMO_MODE ? (
+          <div className="order-5 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <Smartphone className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              {t.shortcutsSection}
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {t.shortcutsHint}
+            </p>
+            <div className="mt-2 overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-emerald-700 dark:border-transparent dark:bg-zinc-950 dark:text-emerald-300">
+              GET {exportUrl}
+            </div>
 
-          {personalToken && (
-            <div className="mt-3 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                <span>{t.personalTokenLabel}</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPersonalToken((v) => !v)}
-                    className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200"
-                  >
-                    {showPersonalToken ? (
-                      <>
-                        <EyeOff className="h-3 w-3" /> {t.hideTokenBtn}
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="h-3 w-3" /> {t.showTokenBtn}
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyPersonalToken()}
-                    className="inline-flex items-center gap-1 hover:text-zinc-800 dark:hover:text-zinc-200"
-                  >
-                    <Copy className="h-3 w-3" />
-                    {copiedToken ? t.copiedBtn : t.copyTokenBtn}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleRotatePersonalToken()}
-                    className="inline-flex items-center gap-1 text-amber-600 hover:text-amber-500 dark:text-amber-400"
-                  >
-                    <RefreshCw className="h-3 w-3" /> {t.rotateTokenBtn}
-                  </button>
+            {shortcutsError && (
+              <div className="mt-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {shortcutsError}
+              </div>
+            )}
+
+            {personalToken && (
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {t.personalTokenLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowPersonalToken((v) => !v)}
+                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      {showPersonalToken ? (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" /> {t.hideTokenBtn}
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="h-3.5 w-3.5" /> {t.showTokenBtn}
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyPersonalToken()}
+                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      {copiedToken ? t.copiedBtn : t.copyTokenBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRotateToken((v) => !v)}
+                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/30 dark:text-amber-300"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> {t.rotateTokenBtn}
+                    </button>
+                  </div>
+                </div>
+                {confirmRotateToken && (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
+                    <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                      {t.rotateTokenConfirm}
+                    </p>
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleRotatePersonalToken()}
+                        className="flex-1 rounded-lg bg-amber-500 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                      >
+                        {t.rotateTokenBtn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRotateToken(false)}
+                        className="flex-1 rounded-lg border border-zinc-200 bg-white py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+                      >
+                        {t.cancel}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-zinc-700 dark:border-transparent dark:bg-zinc-950 dark:text-zinc-300">
+                  {showPersonalToken
+                    ? personalToken
+                    : `${personalToken.slice(0, 8)}••••••••••••••••${personalToken.slice(-4)}`}
                 </div>
               </div>
-              <div className="overflow-x-auto whitespace-nowrap rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 font-mono text-[11px] text-zinc-700 dark:border-transparent dark:bg-zinc-950 dark:text-zinc-300">
-                {showPersonalToken
-                  ? personalToken
-                  : `${personalToken.slice(0, 8)}••••••••••••••••${personalToken.slice(-4)}`}
-              </div>
-            </div>
-          )}
-        </div>
-        )}
+            )}
+          </div>
+        ) : null}
 
         {!isStandalone && authRequired && (
           <button
             type="button"
             onClick={onLock}
-            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-zinc-200/90 bg-white py-3 text-xs font-medium text-zinc-700 shadow-xs hover:border-rose-500/40 hover:text-rose-600 dark:border-white/10 dark:bg-zinc-900/70 dark:text-zinc-300 dark:shadow-none dark:hover:text-rose-300"
+            className="order-8 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-zinc-200/90 bg-white py-3 text-xs font-medium text-zinc-700 shadow-xs hover:border-rose-500/40 hover:text-rose-600 dark:border-white/10 dark:bg-zinc-900/70 dark:text-zinc-300 dark:shadow-none dark:hover:text-rose-300 md:col-span-2"
           >
             <LogOut className="h-3.5 w-3.5" />
             {t.lockSession}
           </button>
         )}
-      </div>
 
-      {/* Right Column: Family Members (Admin) + Physiology Profile */}
-      <div className="space-y-4">
-        {isAdmin && (
-          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
+        {/* Family Members (Server Admin only, hidden in Demo) */}
+        {isAdmin && !IS_DEMO_MODE && (
+          <div className="order-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 <Users className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
@@ -1334,29 +1470,29 @@ export function SettingsView({
                     key={member.id}
                     className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3 dark:border-white/6 dark:bg-zinc-950/70"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-200 text-xs font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
                           {member.displayName.slice(0, 1).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                               {member.displayName}
                             </span>
-                            <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                            <span className="shrink-0 rounded-full bg-zinc-200/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                               {member.role === 'admin' ? t.roleAdmin : t.roleMember}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
                             <span className="font-mono">@{member.username}</span>
                             <span>·</span>
                             <span
-                              className={
+                              className={`whitespace-nowrap ${
                                 member.miConnected
                                   ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-zinc-400 dark:text-zinc-500'
-                              }
+                                  : 'text-zinc-500 dark:text-zinc-400'
+                              }`}
                             >
                               {member.miConnected ? t.miConnected : t.miDisconnected}
                             </span>
@@ -1364,7 +1500,7 @@ export function SettingsView({
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5 pl-[42px] sm:pl-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -1378,7 +1514,7 @@ export function SettingsView({
                               setEditPassword('');
                             }
                           }}
-                          className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          className="h-8 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         >
                           {isEditingThis ? t.cancel : t.resetPasswordBtn}
                         </button>
@@ -1386,15 +1522,45 @@ export function SettingsView({
                           <button
                             type="button"
                             disabled={familyBusy}
-                            onClick={() => void handleDeleteMember(member)}
+                            onClick={() =>
+                              setConfirmDeleteMemberId((cur) =>
+                                cur === member.id ? null : member.id,
+                              )
+                            }
                             aria-label={t.deleteMemberBtn}
-                            className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-600 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
                     </div>
+
+                    {confirmDeleteMemberId === member.id && (
+                      <div className="mt-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
+                        <p className="text-xs leading-relaxed text-rose-800 dark:text-rose-200">
+                          {t.deleteMemberConfirm}
+                        </p>
+                        <div className="mt-2 flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={familyBusy}
+                            onClick={() => void handleDeleteMember(member)}
+                            className="flex-1 rounded-lg bg-rose-600 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                          >
+                            {t.deleteMemberBtn}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={familyBusy}
+                            onClick={() => setConfirmDeleteMemberId(null)}
+                            className="flex-1 rounded-lg border border-zinc-200 bg-white py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+                          >
+                            {t.cancel}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {isEditingThis && (
                       <form
@@ -1416,7 +1582,7 @@ export function SettingsView({
                             autoCapitalize="none"
                             value={editUsername}
                             onChange={(e) => setEditUsername(e.target.value)}
-                            placeholder="username"
+                            placeholder={t.accountUsernameLabel}
                             className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 font-mono text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                           />
                         </div>
@@ -1451,7 +1617,7 @@ export function SettingsView({
                           disabled={familyBusy}
                           className="w-full rounded-lg bg-zinc-900 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950"
                         >
-                          {t.saveProfile}
+                          {t.saveAccountBtn}
                         </button>
                       </form>
                     )}
@@ -1462,16 +1628,22 @@ export function SettingsView({
           </div>
         )}
 
-        {/* Physiology Profile */}
-        {profile && (
+        {/* Physiology Profile & Daily Goals (prioritized right at top alongside Mi Account) */}
+        {profile ? (
           <form
             onSubmit={handleSaveProfile}
-            className="space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5"
+            className="order-2 space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5"
           >
             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               <Sliders className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
               {t.profileSection}
             </h3>
+
+            {profileError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {profileError}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 items-end gap-3">
               <div>
@@ -1585,7 +1757,7 @@ export function SettingsView({
               />
             </div>
 
-            <div className="grid grid-cols-2 items-end gap-3">
+            <div className={`grid items-end gap-3 ${IS_DEMO_MODE ? 'grid-cols-1' : 'grid-cols-2'}`}>
               <div>
                 <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
                   {t.baseSleepNeed}
@@ -1607,39 +1779,41 @@ export function SettingsView({
                   <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
                 </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
-                  {t.syncInterval}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={1440}
-                  value={syncIntervalDraft}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSyncIntervalDraft(val);
-                    const n = Number(val);
-                    if (val.trim() !== '' && Number.isFinite(n)) {
-                      setProfile({ ...profile, syncIntervalMinutes: n });
-                    }
-                  }}
-                  onBlur={() => {
-                    const clamped = Math.min(
-                      1440,
-                      Math.max(
-                        0,
-                        Math.round(
-                          syncIntervalDraft.trim() === '' ? 0 : Number(syncIntervalDraft) || 0,
+              {!IS_DEMO_MODE && (
+                <div>
+                  <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+                    {t.syncInterval}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1440}
+                    value={syncIntervalDraft}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSyncIntervalDraft(val);
+                      const n = Number(val);
+                      if (val.trim() !== '' && Number.isFinite(n)) {
+                        setProfile({ ...profile, syncIntervalMinutes: n });
+                      }
+                    }}
+                    onBlur={() => {
+                      const clamped = Math.min(
+                        1440,
+                        Math.max(
+                          0,
+                          Math.round(
+                            syncIntervalDraft.trim() === '' ? 0 : Number(syncIntervalDraft) || 0,
+                          ),
                         ),
-                      ),
-                    );
-                    setSyncIntervalDraft(String(clamped));
-                    setProfile({ ...profile, syncIntervalMinutes: clamped });
-                  }}
-                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-                />
-              </div>
+                      );
+                      setSyncIntervalDraft(String(clamped));
+                      setProfile({ ...profile, syncIntervalMinutes: clamped });
+                    }}
+                    className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+                  />
+                </div>
+              )}
             </div>
 
             <div>
@@ -1664,32 +1838,17 @@ export function SettingsView({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
-                {t.language}
-              </label>
-              <div className="relative">
-                <select
-                  value={lang}
-                  onChange={(e) => {
-                    const next = e.target.value as Lang;
-                    onChangeLang(next);
-                    setProfile((prev) => (prev ? { ...prev, language: next } : prev));
-                  }}
-                  className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-                >
-                  <option value="zh-TW">繁體中文</option>
-                  <option value="en">English</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-              </div>
-            </div>
-
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+              disabled={profileSaving}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
             >
-              {savedNotice ? (
+              {profileSaving ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  {t.saving}
+                </>
+              ) : savedNotice ? (
                 <>
                   <Check className="h-4 w-4 text-emerald-400 dark:text-emerald-600" />
                   {t.saved}
@@ -1699,13 +1858,14 @@ export function SettingsView({
               )}
             </button>
           </form>
-        )}
-      </div>
+        ) : initialLoading ? (
+          <div className="order-2 h-80 animate-pulse rounded-2xl border border-zinc-200/90 bg-white p-5 dark:border-white/8 dark:bg-zinc-900/70" />
+        ) : null}
 
       {/* Version & Update Check Card */}
-      <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
+      <div className="order-7 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               <Download className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
               {t.updateSectionTitle}
@@ -1715,21 +1875,30 @@ export function SettingsView({
                 v{appVersion}
               </span>
             )}
+            {appVersion && isNightlyVersion(appVersion) && (
+              <span className="rounded-full border border-violet-500/30 bg-violet-500/12 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/15 dark:text-violet-300">
+                {t.nightlyChannelBadge}
+              </span>
+            )}
           </div>
-          <button
-            type="button"
-            disabled={updateBusy}
-            onClick={() => void handleCheckUpdate()}
-            className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${updateBusy ? 'animate-spin text-cyan-600 dark:text-cyan-400' : ''}`} />
-            <span>{updateBusy ? t.checkingUpdate : t.checkUpdateBtn}</span>
-          </button>
+          {!IS_DEMO_MODE && (
+            <button
+              type="button"
+              disabled={updateBusy}
+              onClick={() => void handleCheckUpdate()}
+              className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${updateBusy ? 'animate-spin text-cyan-600 dark:text-cyan-400' : ''}`} />
+              <span>{updateBusy ? t.checkingUpdate : t.checkUpdateBtn}</span>
+            </button>
+          )}
         </div>
 
-        <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-          {localAdapter ? t.updateCheckHintMobile : t.updateCheckHintServer}
-        </p>
+        {!IS_DEMO_MODE && (
+          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            {localAdapter ? t.updateCheckHintMobile : t.updateCheckHintServer}
+          </p>
+        )}
 
         {updateError && (
           <div className="mt-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
@@ -1810,7 +1979,9 @@ export function SettingsView({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-medium">
                   <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  {t.upToDateMsg.replace('{version}', updateResult.currentVersion)}
+                  {isNightlyVersion(updateResult.currentVersion)
+                    ? t.upToDateNightlyMsg.replace('{version}', updateResult.latest.version)
+                    : t.upToDateMsg.replace('{version}', updateResult.currentVersion)}
                 </span>
                 <a
                   href={updateResult.latest.releaseUrl}
@@ -1871,7 +2042,7 @@ export function SettingsView({
       </div>
 
       {SHOW_DONATE && (
-        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/[0.06] via-white to-white p-4 shadow-xs dark:border-amber-400/20 dark:from-amber-400/[0.07] dark:via-zinc-900/75 dark:to-zinc-900/70 dark:shadow-none md:col-span-2 md:flex md:items-center md:justify-between md:gap-5 md:p-5">
+        <div className="order-9 rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/[0.06] via-white to-white p-4 shadow-xs dark:border-amber-400/20 dark:from-amber-400/[0.07] dark:via-zinc-900/75 dark:to-zinc-900/70 dark:shadow-none md:col-span-2 md:flex md:items-center md:justify-between md:gap-5 md:p-5">
           <div className="min-w-0">
             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-100">
               <Coffee className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -1897,7 +2068,7 @@ export function SettingsView({
         </div>
       )}
 
-      <AppFooter className="pt-2 md:col-span-2" />
+      <AppFooter className="order-10 pt-2 md:col-span-2" lang={lang} hideDonate={SHOW_DONATE} />
     </div>
   );
 }

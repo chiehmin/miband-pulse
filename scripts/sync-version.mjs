@@ -24,7 +24,7 @@ const LOCKFILE = 'package-lock.json';
 const IOS_PBXPROJ = 'packages/mobile/ios/App/App.xcodeproj/project.pbxproj';
 const ANDROID_GRADLE = 'packages/mobile/android/app/build.gradle';
 
-const SEMVER_RE = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+const SEMVER_RE = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/;
 
 function parseArgs(argv) {
   let check = false;
@@ -65,7 +65,7 @@ function writeJson(relPath, obj) {
 
 function toIosMarketingVersion(semver) {
   // CFBundleShortVersionString / MARKETING_VERSION must be strictly numeric X.Y.Z on iOS.
-  return semver.split('-')[0];
+  return semver.split(/[-+]/)[0];
 }
 
 const { check, iosOnly, buildNumber, explicitVersion } = parseArgs(process.argv.slice(2));

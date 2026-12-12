@@ -10,10 +10,11 @@ interface TrendsViewProps {
   lang: Lang;
   trends: TrendsResponse | null;
   days: number;
+  loading?: boolean;
   onChangeDays: (days: number) => void;
 }
 
-export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps) {
+export function TrendsView({ lang, trends, days, loading = false, onChangeDays }: TrendsViewProps) {
   const t = copy[lang];
   const load = trends?.trainingLoad;
   const fitness = trends?.cardioFitness;
@@ -105,7 +106,7 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className={`grid grid-cols-1 gap-4 transition-opacity duration-200 lg:grid-cols-2 ${loading && trends ? 'opacity-65' : ''}`}>
         {/* 7d vs 28d Training Load Balance (ACWR + Weekly Fat-Burn Aerobic Goal) */}
         {load && (
           <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
@@ -126,43 +127,47 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
             </p>
 
             <div className="mt-3.5 grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="flex min-w-0 flex-col rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
-                <div className="flex items-center gap-1 text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
+              <div className="flex min-w-0 flex-col justify-between rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="flex items-center gap-1 text-[10px] font-medium leading-4 text-zinc-500 dark:text-zinc-400 sm:text-[11px]">
                   <span className="truncate">{t.acute7dLabel}</span>
                   <InfoTip text={t.tipAcuteLoad} align="left" />
                 </div>
                 <div className="mt-2 flex flex-wrap items-baseline gap-1 tabular-nums">
-                  <span className="text-lg font-bold leading-none text-cyan-600 dark:text-cyan-400 sm:text-2xl">
+                  <span className="text-base font-bold leading-none text-cyan-600 dark:text-cyan-400 sm:text-2xl">
                     {load.acuteTrimp7d}
                   </span>
-                  <span className="text-[10px] font-medium text-zinc-500">{t.loadUnit}</span>
+                  <span className="whitespace-nowrap text-[10px] font-medium text-zinc-500">
+                    {t.loadUnit}
+                  </span>
                 </div>
                 <div className="mt-1.5 text-[10px] leading-tight text-zinc-500">
                   {t.acute7dSub}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
-                <div className="flex items-center gap-1 text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
+              <div className="flex min-w-0 flex-col justify-between rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="flex items-center gap-1 text-[10px] font-medium leading-4 text-zinc-500 dark:text-zinc-400 sm:text-[11px]">
                   <span className="truncate">{t.chronic28dLabel}</span>
                   <InfoTip text={t.tipChronicLoad} align="center" />
                 </div>
                 <div className="mt-2 flex flex-wrap items-baseline gap-1 tabular-nums">
-                  <span className="text-lg font-bold leading-none text-zinc-900 dark:text-zinc-100 sm:text-2xl">
+                  <span className="text-base font-bold leading-none text-zinc-900 dark:text-zinc-100 sm:text-2xl">
                     {load.chronicTrimp28d}
                   </span>
-                  <span className="text-[10px] font-medium text-zinc-500">{t.loadUnit}</span>
+                  <span className="whitespace-nowrap text-[10px] font-medium text-zinc-500">
+                    {t.loadUnit}
+                  </span>
                 </div>
                 <div className="mt-1.5 text-[10px] leading-tight text-zinc-500">
                   {t.chronic28dSub}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
-                <div className="flex items-center gap-1 text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
+              <div className="flex min-w-0 flex-col justify-between rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="flex items-center gap-1 text-[10px] font-medium leading-4 text-zinc-500 dark:text-zinc-400 sm:text-[11px]">
                   <span className="truncate">{t.acwrLabel}</span>
                   <InfoTip text={t.tipAcwr} align="right" />
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-                  <span className="text-lg font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-2xl">
+                  <span className="text-base font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-2xl">
                     {load.acwr != null ? `${load.acwr.toFixed(2)}×` : '—'}
                   </span>
                 </div>
@@ -178,7 +183,7 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                   <span>{t.weeklyAerobicLabel}</span>
                   <InfoTip text={t.tipWeeklyAerobic} align="left" />
                 </span>
-                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                   {load.weeklyAerobicMin} / {load.weeklyAerobicGoalMin} {t.weeklyAerobicUnit}
                   <span className="ml-1.5 hidden text-[11px] font-normal text-zinc-500 sm:inline">
                     ({t.weeklyAerobicGoal})
@@ -262,8 +267,11 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                     </div>
                     {fitness.normRange && (
                       <div className="mt-1.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                        {t.vo2NormRangeLabel}: {fitness.normRange.goodMin.toFixed(1)}–
-                        {fitness.normRange.excellentMin.toFixed(1)}
+                        {t.vo2NormRangeLabel}:{' '}
+                        <span className="whitespace-nowrap">
+                          {fitness.normRange.goodMin.toFixed(1)}–
+                          {fitness.normRange.excellentMin.toFixed(1)}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -315,18 +323,18 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                       { from: scaleMin, to: nr.fairMin, cls: 'bg-rose-500/75' },
                       { from: nr.fairMin, to: nr.goodMin, cls: 'bg-amber-400/80' },
                       { from: nr.goodMin, to: nr.excellentMin, cls: 'bg-cyan-500/80' },
-                      { from: nr.excellentMin, to: nr.superiorMin, cls: 'bg-emerald-500/85' },
+                      { from: nr.excellentMin, to: nr.superiorMin, cls: 'bg-teal-500/85' },
                       { from: nr.superiorMin, to: scaleMax, cls: 'bg-emerald-400' },
                     ];
                     const ticks = [nr.fairMin, nr.goodMin, nr.excellentMin, nr.superiorMin];
 
                     return (
                       <div className="mt-3.5">
-                        <div className="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-zinc-500 dark:text-zinc-400">
                           <span>
                             {t.vo2ScaleCaption.replace('{age}', String(fitness.actualAge))}
                           </span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="flex items-center gap-1">
                               <span className="h-1.5 w-1.5 rounded-full bg-rose-500/75" />
                               {t.ratingPoor}
@@ -358,7 +366,7 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
                           />
                         </div>
 
-                        <div className="relative mt-1.5 h-3.5 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                        <div className="relative mt-1.5 h-3.5 text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
                           {ticks.map((v) => (
                             <span
                               key={v}
@@ -400,7 +408,11 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
             </div>
           </div>
           <div className="mt-3">
-            <RecoveryStrainChart points={trends?.points ?? []} />
+            <RecoveryStrainChart
+              points={trends?.points ?? []}
+              recoveryLabel={t.recovery}
+              strainLabel={t.strain}
+            />
           </div>
         </div>
 
@@ -412,8 +424,8 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
               <InfoTip text={t.tipHrvTrend} align="left" />
             </h3>
             {trends?.hrvBaselineMean != null && (
-              <span className="shrink-0 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                μ {trends.hrvBaselineMean} ms
+              <span className="shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
+                {t.baseline} {trends.hrvBaselineMean} ms
                 {trends.hrvBaselineStd != null ? ` ± ${trends.hrvBaselineStd}` : ''}
               </span>
             )}
@@ -433,12 +445,13 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
         {/* RHR Trend */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-              {t.rhrTrendTitle}
+            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <span>{t.rhrTrendTitle}</span>
+              <InfoTip text={t.tipRhrTrend} align="left" />
             </h3>
             {trends?.rhrBaselineMean != null && (
-              <span className="shrink-0 text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                μ {trends.rhrBaselineMean} bpm
+              <span className="shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-rose-600 dark:text-rose-400">
+                {t.baseline} {trends.rhrBaselineMean} bpm
                 {trends.rhrBaselineStd != null ? ` ± ${trends.rhrBaselineStd}` : ''}
               </span>
             )}
@@ -487,7 +500,12 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
         </div>
 
         {/* Workout Log */}
-        <WorkoutsCard lang={lang} workouts={trends?.workouts ?? []} days={days} />
+        <WorkoutsCard
+          lang={lang}
+          workouts={trends?.workouts ?? []}
+          days={days}
+          loading={loading || trends === null}
+        />
       </div>
     </div>
   );

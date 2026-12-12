@@ -89,7 +89,7 @@ function useDismissOutside(
 }
 
 const TOOLTIP_PILL_CLS =
-  'pointer-events-none absolute top-0 z-20 max-w-full truncate whitespace-nowrap rounded-lg border border-zinc-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-zinc-800 shadow-md backdrop-blur dark:border-white/15 dark:bg-zinc-900/95 dark:text-zinc-100';
+  'pointer-events-none absolute -top-1 z-20 max-w-full truncate whitespace-nowrap tabular-nums rounded-lg border border-zinc-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-zinc-800 shadow-md backdrop-blur dark:border-white/15 dark:bg-zinc-900/95 dark:text-zinc-100';
 
 interface HrChartProps {
   series: Array<{ ts: number; bpm: number }>;
@@ -104,9 +104,9 @@ export const HeartRateLineChart = memo(function HeartRateLineChart({ series }: H
   }, [series]);
   useDismissOutside(containerRef, activeIdx !== null, () => setActiveIdx(null));
 
-  const W = 720;
-  const H = 165;
-  const padX = 32;
+  const W = 460;
+  const H = 148;
+  const padX = 36;
   const padY = 16;
 
   const geometry = useMemo(() => {
@@ -155,13 +155,18 @@ export const HeartRateLineChart = memo(function HeartRateLineChart({ series }: H
   const ax = activePoint ? toX(activePoint.ts) : 0;
   const ay = activePoint ? toY(activePoint.bpm) : 0;
 
-  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>, isTap = false) {
     const x = pointerToSvgX(e, W);
-    setActiveIdx(findNearestSortedIndex(x, series.length, (i) => toX(series[i].ts)));
+    const nextIdx = findNearestSortedIndex(x, series.length, (i) => toX(series[i].ts));
+    if (isTap && e.pointerType !== 'mouse' && activeIdx === nextIdx) {
+      setActiveIdx(null);
+      return;
+    }
+    setActiveIdx(nextIdx);
   }
 
   return (
-    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative pt-1">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{formatHrTime(activePoint.ts)}</span>
@@ -170,15 +175,13 @@ export const HeartRateLineChart = memo(function HeartRateLineChart({ series }: H
         </div>
       )}
       <svg
-        viewBox={`0 0 ${W} ${H + 14}`}
-        onPointerMove={handlePointer}
-        onPointerDown={handlePointer}
+        viewBox={`0 0 ${W} ${H + 18}`}
+        onPointerMove={(e) => handlePointer(e, false)}
+        onPointerDown={(e) => handlePointer(e, true)}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={(e) => {
-          if (e.pointerType === 'mouse') setActiveIdx(null);
-        }}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         <defs>
@@ -197,7 +200,7 @@ export const HeartRateLineChart = memo(function HeartRateLineChart({ series }: H
               stroke="var(--chart-grid)"
               strokeDasharray="3 4"
             />
-            <text x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+            <text x={2} y={toY(tick) + 4} fill="var(--chart-axis)" fontSize="12">
               {tick}
             </text>
           </g>
@@ -216,13 +219,13 @@ export const HeartRateLineChart = memo(function HeartRateLineChart({ series }: H
               strokeDasharray="3 3"
             />
             <circle cx={ax} cy={ay} r="8" fill="#06b6d4" fillOpacity="0.22" />
-            <circle cx={ax} cy={ay} r="4" fill="#06b6d4" stroke="#ffffff" strokeWidth="1.5" />
+            <circle cx={ax} cy={ay} r="4" fill="#06b6d4" stroke="var(--app-bar-bg)" strokeWidth="2" />
           </g>
         )}
-        <text x={padX} y={H + 10} fill="var(--chart-axis)" fontSize="10">
+        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="12">
           {startLabel}
         </text>
-        <text x={W - padX} y={H + 10} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="12" textAnchor="end">
           {endLabel}
         </text>
       </svg>
@@ -266,9 +269,9 @@ export function BaselineLineChart({
     );
   }
 
-  const W = 560;
-  const H = 155;
-  const padX = 32;
+  const W = 440;
+  const H = 148;
+  const padX = 36;
   const padY = 16;
 
   const vals = validIndices.map((i) => points[i].value as number);
@@ -294,13 +297,18 @@ export function BaselineLineChart({
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activePoint?.value != null ? toY(activePoint.value) : 0;
 
-  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>, isTap = false) {
     const x = pointerToSvgX(e, W);
-    setActiveIdx(findNearestIndex(x, validIndices, toX));
+    const nextIdx = findNearestIndex(x, validIndices, toX);
+    if (isTap && e.pointerType !== 'mouse' && activeIdx === nextIdx) {
+      setActiveIdx(null);
+      return;
+    }
+    setActiveIdx(nextIdx);
   }
 
   return (
-    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative pt-1">
       {activePoint && activePoint.value != null && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -317,17 +325,30 @@ export function BaselineLineChart({
         </div>
       )}
       <svg
-        viewBox={`0 0 ${W} ${H + 16}`}
-        onPointerMove={handlePointer}
-        onPointerDown={handlePointer}
+        viewBox={`0 0 ${W} ${H + 18}`}
+        onPointerMove={(e) => handlePointer(e, false)}
+        onPointerDown={(e) => handlePointer(e, true)}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={(e) => {
-          if (e.pointerType === 'mouse') setActiveIdx(null);
-        }}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
+        {[minV, Math.round((minV + maxV) / 2), maxV].map((tick) => (
+          <g key={`grid-${tick}`}>
+            <line
+              x1={padX}
+              y1={toY(tick)}
+              x2={W - padX}
+              y2={toY(tick)}
+              stroke="var(--chart-grid)"
+              strokeDasharray="3 4"
+            />
+            <text x={2} y={toY(tick) + 4} fill="var(--chart-axis)" fontSize="12">
+              {tick}
+            </text>
+          </g>
+        ))}
         {mean != null && std != null && (
           <rect
             x={padX}
@@ -350,11 +371,6 @@ export function BaselineLineChart({
             strokeDasharray="4 4"
           />
         )}
-        {[minV, Math.round((minV + maxV) / 2), maxV].map((tick) => (
-          <text key={tick} x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
-            {tick}
-          </text>
-        ))}
         <path d={d} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
         {points.map((p, idx) =>
           p.value != null ? (
@@ -373,13 +389,13 @@ export function BaselineLineChart({
               strokeDasharray="3 3"
             />
             <circle cx={ax} cy={ay} r="8" fill={color} fillOpacity="0.22" />
-            <circle cx={ax} cy={ay} r="4.5" fill={color} stroke="#ffffff" strokeWidth="1.5" />
+            <circle cx={ax} cy={ay} r="4.5" fill={color} stroke="var(--app-bar-bg)" strokeWidth="2" />
           </g>
         )}
-        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="10">
+        <text x={padX} y={H + 14} fill="var(--chart-axis)" fontSize="12">
           {points[0]?.date.slice(5)}
         </text>
-        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+        <text x={W - padX} y={H + 14} fill="var(--chart-axis)" fontSize="12" textAnchor="end">
           {points[points.length - 1]?.date.slice(5)}
         </text>
       </svg>
@@ -387,7 +403,15 @@ export function BaselineLineChart({
   );
 }
 
-export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
+export function RecoveryStrainChart({
+  points,
+  recoveryLabel = 'Recovery',
+  strainLabel = 'Strain',
+}: {
+  points: TrendPoint[];
+  recoveryLabel?: string;
+  strainLabel?: string;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
@@ -401,11 +425,11 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
       <div className="flex h-36 items-center justify-center text-xs text-zinc-500">—</div>
     );
   }
-  const W = 720;
-  const H = 165;
+  const W = 460;
+  const H = 148;
   const padX = 36;
   const padY = 14;
-  const barW = Math.max(4, Math.min(18, (W - padX * 2) / points.length - 3));
+  const barW = Math.max(3, Math.min(14, (W - padX * 2) / points.length - 2));
   const plotLeft = padX + barW / 2;
   const plotRight = W - padX - barW / 2;
   const toX = (idx: number) =>
@@ -426,39 +450,53 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
           ? '#f43f5e'
           : '#52525b';
 
+  const zoneTextCls = (zone: TrendPoint['recoveryZone']) =>
+    zone === 'green'
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : zone === 'yellow'
+        ? 'text-amber-600 dark:text-amber-400'
+        : zone === 'red'
+          ? 'text-rose-600 dark:text-rose-400'
+          : 'text-zinc-500 dark:text-zinc-400';
+
   const allIndices = points.map((_, i) => i);
   const activePoint = activeIdx != null ? points[activeIdx] : null;
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activePoint ? toY(activePoint.strainPct) : 0;
 
-  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>, isTap = false) {
     const x = pointerToSvgX(e, W);
-    setActiveIdx(findNearestIndex(x, allIndices, toX));
+    const nextIdx = findNearestIndex(x, allIndices, toX);
+    if (isTap && e.pointerType !== 'mouse' && activeIdx === nextIdx) {
+      setActiveIdx(null);
+      return;
+    }
+    setActiveIdx(nextIdx);
   }
 
   return (
-    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative pt-1">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
           <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
-          <span className="text-emerald-600 dark:text-emerald-400">
-            {activePoint.recoveryScore != null ? `${activePoint.recoveryScore}%` : '—'}
+          <span className={zoneTextCls(activePoint.recoveryZone)}>
+            {recoveryLabel} {activePoint.recoveryScore != null ? `${activePoint.recoveryScore}%` : '—'}
           </span>
-          <span className="mx-1 text-zinc-400">/</span>
-          <span className="text-cyan-600 dark:text-cyan-400">{activePoint.strainPct}%</span>
+          <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+          <span className="text-cyan-600 dark:text-cyan-400">
+            {strainLabel} {activePoint.strainPct}%
+          </span>
         </div>
       )}
       <svg
-        viewBox={`0 0 ${W} ${H + 16}`}
-        onPointerMove={handlePointer}
-        onPointerDown={handlePointer}
+        viewBox={`0 0 ${W} ${H + 18}`}
+        onPointerMove={(e) => handlePointer(e, false)}
+        onPointerDown={(e) => handlePointer(e, true)}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={(e) => {
-          if (e.pointerType === 'mouse') setActiveIdx(null);
-        }}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {[0, 50, 100].map((tick) => (
@@ -471,7 +509,7 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
               stroke="var(--chart-grid)"
               strokeDasharray="3 4"
             />
-            <text x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+            <text x={2} y={toY(tick) + 4} fill="var(--chart-axis)" fontSize="12">
               {tick}
             </text>
           </g>
@@ -487,7 +525,7 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
               y={y}
               width={barW}
               height={Math.max(2, H - padY - y)}
-              rx="3"
+              rx="2.5"
               fill={zoneFill(p.recoveryZone)}
               opacity={isActive ? 0.9 : 0.6}
             />
@@ -506,13 +544,13 @@ export function RecoveryStrainChart({ points }: { points: TrendPoint[] }) {
               strokeDasharray="3 3"
             />
             <circle cx={ax} cy={ay} r="8" fill="#06b6d4" fillOpacity="0.22" />
-            <circle cx={ax} cy={ay} r="4" fill="#06b6d4" stroke="#ffffff" strokeWidth="1.5" />
+            <circle cx={ax} cy={ay} r="4" fill="#06b6d4" stroke="var(--app-bar-bg)" strokeWidth="2" />
           </g>
         )}
-        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="10">
+        <text x={padX} y={H + 14} fill="var(--chart-axis)" fontSize="12">
           {points[0]?.date.slice(5)}
         </text>
-        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+        <text x={W - padX} y={H + 14} fill="var(--chart-axis)" fontSize="12" textAnchor="end">
           {points[points.length - 1]?.date.slice(5)}
         </text>
       </svg>
@@ -551,11 +589,11 @@ export function CaloriesTrendChart({
     );
   }
 
-  const W = 720;
-  const H = 165;
-  const padX = 40;
+  const W = 460;
+  const H = 148;
+  const padX = 42;
   const padY = 14;
-  const barW = Math.max(4, Math.min(18, (W - padX * 2) / points.length - 3));
+  const barW = Math.max(3, Math.min(14, (W - padX * 2) / points.length - 2));
   const plotLeft = padX + barW / 2;
   const plotRight = W - padX - barW / 2;
   const maxVal = Math.max(300, Math.ceil((maxActive * 1.15) / 100) * 100);
@@ -569,15 +607,20 @@ export function CaloriesTrendChart({
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activePoint ? toY(activeCal) : 0;
 
-  function handlePointer(e: ReactPointerEvent<SVGSVGElement>) {
+  function handlePointer(e: ReactPointerEvent<SVGSVGElement>, isTap = false) {
     const x = pointerToSvgX(e, W);
-    setActiveIdx(findNearestIndex(x, allIndices, toX));
+    const nextIdx = findNearestIndex(x, allIndices, toX);
+    if (isTap && e.pointerType !== 'mouse' && activeIdx === nextIdx) {
+      setActiveIdx(null);
+      return;
+    }
+    setActiveIdx(nextIdx);
   }
 
   const ticks = [0, Math.round(maxVal / 2), maxVal];
 
   return (
-    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative">
+    <div ref={containerRef} data-no-swipe="true" data-no-ptr="true" className="relative pt-1">
       {activePoint && (
         <div className={TOOLTIP_PILL_CLS} style={tooltipStyleForRatio(ax / W)}>
           <span className="text-zinc-500 dark:text-zinc-400">{activePoint.date.slice(5)}</span>
@@ -596,15 +639,13 @@ export function CaloriesTrendChart({
         </div>
       )}
       <svg
-        viewBox={`0 0 ${W} ${H + 16}`}
-        onPointerMove={handlePointer}
-        onPointerDown={handlePointer}
+        viewBox={`0 0 ${W} ${H + 18}`}
+        onPointerMove={(e) => handlePointer(e, false)}
+        onPointerDown={(e) => handlePointer(e, true)}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={(e) => {
-          if (e.pointerType === 'mouse') setActiveIdx(null);
-        }}
+        onPointerCancel={() => setActiveIdx(null)}
         className="max-h-56 w-full cursor-crosshair touch-pan-y overflow-visible select-none md:max-h-64"
       >
         {ticks.map((tick) => (
@@ -617,7 +658,7 @@ export function CaloriesTrendChart({
               stroke="var(--chart-grid)"
               strokeDasharray="3 4"
             />
-            <text x={2} y={toY(tick) + 3} fill="var(--chart-axis)" fontSize="10">
+            <text x={2} y={toY(tick) + 4} fill="var(--chart-axis)" fontSize="12">
               {tick}
             </text>
           </g>
@@ -647,7 +688,7 @@ export function CaloriesTrendChart({
               y={y}
               width={barW}
               height={Math.max(2, H - padY - y)}
-              rx="3"
+              rx="2.5"
               fill="#f59e0b"
               opacity={isActive ? 0.95 : 0.65}
             />
@@ -666,14 +707,14 @@ export function CaloriesTrendChart({
               strokeDasharray="3 3"
             />
             <circle cx={ax} cy={ay} r="6" fill="#f59e0b" fillOpacity="0.22" />
-            <circle cx={ax} cy={ay} r="3.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
+            <circle cx={ax} cy={ay} r="3.5" fill="#f59e0b" stroke="var(--app-bar-bg)" strokeWidth="2" />
           </g>
         )}
 
-        <text x={padX} y={H + 12} fill="var(--chart-axis)" fontSize="10">
+        <text x={padX} y={H + 14} fill="var(--chart-axis)" fontSize="12">
           {points[0]?.date.slice(5)}
         </text>
-        <text x={W - padX} y={H + 12} fill="var(--chart-axis)" fontSize="10" textAnchor="end">
+        <text x={W - padX} y={H + 14} fill="var(--chart-axis)" fontSize="12" textAnchor="end">
           {points[points.length - 1]?.date.slice(5)}
         </text>
       </svg>

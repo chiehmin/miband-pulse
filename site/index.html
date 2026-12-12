@@ -59,6 +59,7 @@
     </script>
     <style>
       :root {
+        color-scheme: dark;
         --bg: #09090b;
         --bg-soft: #111114;
         --card: rgba(24, 24, 27, 0.72);
@@ -75,6 +76,7 @@
         --shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
       }
       [data-theme='light'] {
+        color-scheme: light;
         --bg: #f6f6f7;
         --bg-soft: #ffffff;
         --card: rgba(255, 255, 255, 0.85);
@@ -844,6 +846,7 @@
       section[id],
       #android-download,
       #altstore-source,
+      #nightly-channel,
       #docker-deploy {
         scroll-margin-top: 100px;
       }
@@ -981,6 +984,7 @@
         align-items: center;
       }
       .source-url-row {
+        margin-top: 14px;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -995,18 +999,23 @@
         flex: 1;
         min-width: 0;
         overflow-x: auto;
+        scrollbar-width: none;
         white-space: nowrap;
         font-family: ui-monospace, 'SF Mono', Menlo, monospace;
         font-size: 12px;
         color: #86efac;
+      }
+      .source-url-row code::-webkit-scrollbar {
+        display: none;
       }
       .platform-foot {
         font-size: 12.5px;
         color: var(--faint);
         display: flex;
         flex-wrap: wrap;
-        gap: 6px 12px;
+        gap: 6px 10px;
         align-items: center;
+        min-height: 22px;
       }
       .platform-foot a {
         color: var(--muted);
@@ -1015,6 +1024,145 @@
       }
       .platform-foot a:hover {
         color: var(--text);
+      }
+
+      /* Nightly Preview Channel (default collapsed) */
+      details.nightly-box {
+        margin-top: 18px;
+        border-radius: 18px;
+        border: 1px solid rgba(139, 92, 246, 0.24);
+        background: radial-gradient(360px 140px at 0% 0%, rgba(139, 92, 246, 0.08), transparent 72%),
+          var(--card);
+        padding: 16px 22px;
+      }
+      details.nightly-box > summary {
+        list-style: none;
+        cursor: pointer;
+        user-select: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 16px;
+      }
+      details.nightly-box > summary::-webkit-details-marker {
+        display: none;
+      }
+      .nightly-summary-copy {
+        min-width: 0;
+      }
+      .nightly-summary-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text);
+      }
+      .nightly-pill {
+        font-size: 11px;
+        font-weight: 700;
+        color: #c4b5fd;
+        background: rgba(139, 92, 246, 0.16);
+        border: 1px solid rgba(139, 92, 246, 0.34);
+        border-radius: 999px;
+        padding: 2px 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      [data-theme='light'] .nightly-pill {
+        color: #6d28d9;
+        background: rgba(139, 92, 246, 0.1);
+        border-color: rgba(139, 92, 246, 0.28);
+      }
+      .nightly-summary-copy p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .nightly-chevron {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        transition: transform 0.2s ease, color 0.15s ease;
+      }
+      .nightly-chevron svg {
+        width: 16px;
+        height: 16px;
+      }
+      details.nightly-box[open] .nightly-chevron {
+        transform: rotate(180deg);
+        color: var(--text);
+      }
+      .nightly-grid {
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (max-width: 900px) {
+        .nightly-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .nightly-col {
+        border: 1px solid var(--border);
+        background: color-mix(in srgb, var(--bg-soft) 70%, transparent);
+        border-radius: 14px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+      }
+      .nightly-col h4 {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .nightly-col p {
+        margin: 6px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .nightly-col .source-url-row {
+        margin-top: 8px;
+        padding: 4px 8px;
+      }
+      .nightly-col .source-url-row code {
+        font-size: 11px;
+      }
+      .nightly-col .copy {
+        min-height: 28px;
+        padding: 4px 10px;
+        font-size: 11px;
+      }
+      .btn-xs {
+        min-height: 36px;
+        height: auto;
+        padding: 6px 12px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.25;
+      }
+      .btn-violet {
+        background: linear-gradient(135deg, #8b5cf6, #6366f1);
+        color: #ffffff;
+        box-shadow: 0 8px 22px -10px rgba(139, 92, 246, 0.55);
       }
       .btn-sm {
         min-height: 40px;
@@ -1678,12 +1826,25 @@
                   <span lang="zh">直接下載最新 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
                   <span lang="en">Download Latest APK (<span data-latest-apk-version>__LATEST_APK_VERSION__</span>)</span>
                 </a>
+                <a
+                  class="btn btn-ghost btn-sm"
+                  href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-.*-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D"
+                  target="_blank"
+                  rel="noopener"
+                  data-umami-event="add-obtainium-stable"
+                >
+                  <span lang="zh">一鍵加入 Obtainium</span><span lang="en">Add to Obtainium</span>
+                </a>
               </div>
               <div class="platform-foot">
                 <span>Android 7.0+</span>
                 <span>·</span>
                 <a href="https://github.com/chiehmin/miband-pulse/releases" target="_blank" rel="noopener">
                   <span lang="zh">查看歷史版本</span><span lang="en">All releases</span>
+                </a>
+                <span>·</span>
+                <a href="https://github.com/ImranR98/Obtainium" target="_blank" rel="noopener">
+                  <span lang="zh">下載 Obtainium</span><span lang="en">Get Obtainium</span>
                 </a>
               </div>
             </div>
@@ -1722,6 +1883,10 @@
                   <span lang="en">Tap Install inside AltStore — or use <strong>Docker + Safari PWA</strong> below to skip 7-day refreshes</span>
                 </li>
               </ul>
+              <div class="source-url-row">
+                <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
+                <button class="copy" data-copy="altstore-url" data-umami-event="copy-altstore-source">Copy</button>
+              </div>
             </div>
 
             <div class="platform-actions">
@@ -1742,10 +1907,6 @@
                 >
                   <span lang="zh">下載 AltStore</span><span lang="en">Get AltStore</span>
                 </a>
-              </div>
-              <div class="source-url-row">
-                <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
-                <button class="copy" data-copy="altstore-url" data-umami-event="copy-altstore-source">Copy</button>
               </div>
               <div class="platform-foot">
                 <a
@@ -1769,6 +1930,122 @@
             </div>
           </div>
         </div>
+
+        <!-- Nightly Preview Channel (collapsed by default so regular users stay on Stable) -->
+        <details class="nightly-box reveal" id="nightly-channel">
+          <summary>
+            <div class="nightly-summary-copy">
+              <div class="nightly-summary-title">
+                <span class="nightly-pill">Nightly</span>
+                <span lang="zh">搶先體驗測試通道（Nightly APK · iOS AltStore · 網頁 Demo）</span>
+                <span lang="en">Nightly Preview Channel (Pre-release APK · iOS AltStore · Web Demo)</span>
+              </div>
+              <p>
+                <span lang="zh">一般使用者建議直接安裝上方正式版；想提前體驗開發中功能或協助測試，點此展開加入自動更新來源。</span>
+                <span lang="en">Most users should stay on the stable release above. Expand to follow rolling pre-release builds from <code>main</code>.</span>
+              </p>
+            </div>
+            <span class="nightly-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+            </span>
+          </summary>
+
+          <div class="nightly-grid">
+            <!-- Android Nightly -->
+            <div class="nightly-col">
+              <div>
+                <h4>Android Nightly</h4>
+                <p>
+                  <span lang="zh">與正式版同簽章，可直接覆蓋升級；加入 Obtainium 即可自動追蹤每日最新測試 APK。</span>
+                  <span lang="en">Signed with the release keystore for in-place upgrades. Track rolling Nightly APKs automatically in Obtainium.</span>
+                </p>
+              </div>
+              <div class="platform-actions">
+                <div class="platform-btns">
+                  <a
+                    class="btn btn-violet btn-xs"
+                    href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2520(Nightly)%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255ENightly%2520Preview%255C%2522%252C%255C%2522releaseTitleAsVersion%255C%2522%253Atrue%252C%255C%2522versionDetection%255C%2522%253Afalse%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-nightly-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D"
+                    target="_blank"
+                    rel="noopener"
+                    data-umami-event="add-obtainium-nightly"
+                  >
+                    <span lang="zh">一鍵加入 Obtainium</span><span lang="en">Add to Obtainium</span>
+                  </a>
+                  <a
+                    class="btn btn-ghost btn-xs"
+                    href="https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk"
+                    data-umami-event="download-android-nightly-apk"
+                  >
+                    <span lang="zh">下載 Nightly APK</span><span lang="en">Direct APK</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- iOS Nightly -->
+            <div class="nightly-col">
+              <div>
+                <h4>iOS Nightly (AltStore)</h4>
+                <p>
+                  <span lang="zh">訂閱 Nightly 軟體源後，在 AltStore 下拉即可更新最新測試版，設定頁會顯示 <code>-nightly+sha</code>。</span>
+                  <span lang="en">Add the Nightly source once in AltStore and pull to refresh; Settings shows the exact <code>-nightly+sha</code> build.</span>
+                </p>
+                <div class="source-url-row">
+                  <code id="altstore-nightly-url">https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json</code>
+                  <button class="copy" data-copy="altstore-nightly-url" data-umami-event="copy-altstore-nightly-source">Copy</button>
+                </div>
+              </div>
+              <div class="platform-actions">
+                <div class="platform-btns">
+                  <a
+                    class="btn btn-violet btn-xs"
+                    href="altstore://source?url=https%3A%2F%2Fgithub.com%2Fchiehmin%2Fmiband-pulse%2Freleases%2Fdownload%2Fnightly%2Faltstore-nightly-source.json"
+                    data-umami-event="add-altstore-nightly-source"
+                  >
+                    <span lang="zh">一鍵加入 AltStore</span><span lang="en">Add to AltStore</span>
+                  </a>
+                  <a
+                    class="btn btn-ghost btn-xs"
+                    href="https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa"
+                    data-umami-event="download-ios-nightly-ipa"
+                  >
+                    <span lang="zh">下載 Nightly IPA</span><span lang="en">Direct IPA</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- Web Demo Nightly -->
+            <div class="nightly-col">
+              <div>
+                <h4><span lang="zh">網頁版 Nightly Demo</span><span lang="en">Web Demo Nightly</span></h4>
+                <p>
+                  <span lang="zh">直接從最新 <code>main</code> 分支自動建置，免安裝即可檢查最新 UI 排版與指標互動（正式版 Demo 維持在 <code>/demo/</code>）。</span>
+                  <span lang="en">Built straight from <code>main</code> so you can inspect upcoming UI polish in your browser while <code>/demo/</code> stays on Stable.</span>
+                </p>
+              </div>
+              <div class="platform-actions">
+                <div class="platform-btns">
+                  <a
+                    class="btn btn-violet btn-xs"
+                    href="./demo/nightly/"
+                    data-umami-event="open-demo-nightly"
+                  >
+                    <span lang="zh">開啟 Nightly Demo</span><span lang="en">Open Nightly Demo</span>
+                  </a>
+                  <a
+                    class="btn btn-ghost btn-xs"
+                    href="https://github.com/chiehmin/miband-pulse/releases/tag/nightly"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <span lang="zh">查看建置紀錄</span><span lang="en">Build notes</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
 
         <!-- Optional Self-Hosted Server (compact & collapsible) -->
         <div class="selfhost-box reveal" id="docker-deploy">
@@ -2022,7 +2299,7 @@
                 var scope = new URL(r.scope).pathname;
                 if (
                   scope === '/miband-pulse/' ||
-                  (scope.startsWith('/miband-pulse/') && !/\/demo\/$/.test(scope))
+                  (scope.startsWith('/miband-pulse/') && !/\/demo\/(?:nightly\/)?$/.test(scope))
                 ) {
                   r.unregister();
                 }

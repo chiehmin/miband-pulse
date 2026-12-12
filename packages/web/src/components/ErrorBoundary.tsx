@@ -35,12 +35,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
 
-    const isZh =
-      typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh');
+    let savedLang: string | null = null;
+    try {
+      savedLang = typeof localStorage !== 'undefined' ? localStorage.getItem('miband_pulse_lang_v1') : null;
+    } catch {
+      savedLang = null;
+    }
+    const isZh = savedLang
+      ? savedLang.toLowerCase().startsWith('zh')
+      : typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh');
 
     return (
-      <div className="min-h-screen bg-zinc-100 text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100 flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111214] p-6 shadow-sm space-y-4 text-center">
+      <div className="flex min-h-screen items-center justify-center bg-zinc-100 p-6 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           <h1 className="text-lg font-semibold">
             {isZh ? '畫面發生未預期的錯誤' : 'Something went wrong'}
           </h1>

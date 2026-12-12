@@ -42,11 +42,11 @@ export function GaugeRing({ value, max = 100, label, sublabel, color }: GaugeRin
           )}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl md:text-[26px]">
+          <span className="tabular-nums text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl md:text-[26px]">
             {value == null ? '—' : `${Math.round(value)}%`}
           </span>
           {sublabel && (
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            <span className="tabular-nums text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               {sublabel}
             </span>
           )}

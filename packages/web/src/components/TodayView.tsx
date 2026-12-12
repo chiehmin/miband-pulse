@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   Activity,
   ChevronLeft,
@@ -119,6 +120,31 @@ export function TodayView({
     awaiting_sleep: t.adviceAwaitingSleep,
   };
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        onShiftDate(-1);
+      } else if (e.key === 'ArrowRight' && !isToday) {
+        e.preventDefault();
+        onShiftDate(1);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isToday, onShiftDate]);
+
   return (
     <div className="space-y-4">
       {/* Date header & sync button */}
@@ -126,8 +152,9 @@ export function TodayView({
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
+            aria-label={lang === 'zh-TW' ? '前一天' : 'Previous day'}
             onClick={() => onShiftDate(-1)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -147,9 +174,10 @@ export function TodayView({
           />
           <button
             type="button"
+            aria-label={lang === 'zh-TW' ? '後一天' : 'Next day'}
             disabled={isToday}
             onClick={() => onShiftDate(1)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-30 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-30 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -157,7 +185,7 @@ export function TodayView({
             <button
               type="button"
               onClick={onGoToday}
-              className="flex h-8 shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+              className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
             >
               {t.backToToday}
             </button>
@@ -168,7 +196,7 @@ export function TodayView({
           onClick={onSyncNow}
           disabled={syncing}
           aria-label={syncing ? t.syncing : t.syncNow}
-          className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
+          className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-emerald-600 dark:text-emerald-400' : ''}`}
@@ -180,20 +208,26 @@ export function TodayView({
       </div>
 
       {data && data.miConnected === false && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200">
-            {t.notConnectedBanner}
-          </p>
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-5 text-center sm:flex sm:items-center sm:justify-between sm:gap-4 sm:text-left">
+          <div className="space-y-1">
+            <div className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+              {t.miDisconnected}
+            </div>
+            <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200/90">
+              {t.notConnectedBanner}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onGoSettings}
-            className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 dark:bg-amber-400"
+            className="mt-3 shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400 dark:bg-amber-400 sm:mt-0"
           >
             {t.goToSettings}
           </button>
         </div>
       )}
 
+      {!(data && data.miConnected === false && data.steps === 0 && data.sleep.durationMin === 0 && data.heartRateSeries.length === 0) && (
       <DateSwipeContainer
         dateKey={activeDate}
         canGoNext={!isToday}
@@ -203,7 +237,7 @@ export function TodayView({
         onPrevDay={() => onShiftDate(-1)}
         onNextDay={() => onShiftDate(1)}
       >
-        <div className="space-y-4">
+        <div className={`space-y-4 transition-opacity duration-200 ${loading && data ? 'opacity-65' : ''}`}>
       {/* Hero Row: Signature Gauges + 2x2 / 4-across Vitals */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/90 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-zinc-900/75 dark:shadow-lg md:p-6 lg:col-span-7">
@@ -211,7 +245,7 @@ export function TodayView({
             <GaugeRing
               value={data?.recovery.score ?? null}
               label={t.recovery}
-              sublabel={data?.recovery.score != null && data.recovery.calibrating ? 'CAL' : undefined}
+              sublabel={data?.recovery.score != null && data.recovery.calibrating ? t.calibratingShort : undefined}
               color={recoveryColor}
             />
             <GaugeRing
@@ -254,10 +288,12 @@ export function TodayView({
                 <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                   {data?.hrvMs != null ? data.hrvMs : '—'}
                 </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">ms</span>
+                {data?.hrvMs != null && (
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">ms</span>
+                )}
               </div>
             </div>
-            <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <div className="mt-2 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
               {data?.recovery.hrvDeltaPct != null ? (
                 <span
                   className={
@@ -267,8 +303,8 @@ export function TodayView({
                   }
                 >
                   {data.recovery.hrvDeltaPct >= 0 ? '+' : ''}
-                  {data.recovery.hrvDeltaPct}% vs {t.baseline}{' '}
-                  {data.recovery.hrvBaseline?.mean} ms
+                  {data.recovery.hrvDeltaPct}% · {t.baseline}{' '}
+                  <span className="whitespace-nowrap">{data.recovery.hrvBaseline?.mean} ms</span>
                 </span>
               ) : (
                 <span>—</span>
@@ -289,10 +325,12 @@ export function TodayView({
                 <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                   {data?.restingHrBpm != null ? data.restingHrBpm : '—'}
                 </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">bpm</span>
+                {data?.restingHrBpm != null && (
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">bpm</span>
+                )}
               </div>
             </div>
-            <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <div className="mt-2 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
               {data?.recovery.rhrDeltaBpm != null ? (
                 <span
                   className={
@@ -302,8 +340,8 @@ export function TodayView({
                   }
                 >
                   {data.recovery.rhrDeltaBpm > 0 ? '+' : ''}
-                  {data.recovery.rhrDeltaBpm} bpm vs {t.baseline}{' '}
-                  {data.recovery.rhrBaseline?.mean}
+                  {data.recovery.rhrDeltaBpm} bpm · {t.baseline}{' '}
+                  <span className="whitespace-nowrap">{data.recovery.rhrBaseline?.mean} bpm</span>
                 </span>
               ) : (
                 <span>—</span>
@@ -321,7 +359,9 @@ export function TodayView({
                 <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                   {data?.spo2Avg != null ? data.spo2Avg : '—'}
                 </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">%</span>
+                {data?.spo2Avg != null && (
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">%</span>
+                )}
               </div>
             </div>
             <div className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -341,12 +381,12 @@ export function TodayView({
                 <span>{t.steps}</span>
                 <Footprints className="h-4 w-4 text-amber-500 dark:text-amber-400" />
               </div>
-              <div className="mt-2.5 flex items-baseline gap-1.5 tabular-nums">
+              <div className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
                 <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-50">
                   {data ? data.steps.toLocaleString() : '—'}
                 </span>
                 {data && (
-                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="whitespace-nowrap text-xs font-medium text-zinc-500 dark:text-zinc-400">
                     / {stepGoal.toLocaleString()}
                   </span>
                 )}
@@ -512,19 +552,20 @@ export function TodayView({
                 <Moon className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
                 {t.sleepStages}
               </h3>
-              <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                 <span>
                   {t.sleepNeed}: {formatMinutes(data.sleep.sleepNeedMin)}
                 </span>
-                {data.sleep.baseSleepNeedMin != null && (
-                  <button
-                    type="button"
-                    onClick={onGoSettings}
-                    className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
-                  >
-                    {t.sleepGoalTag} {formatMinutes(data.sleep.baseSleepNeedMin)}
-                  </button>
-                )}
+                {data.sleep.baseSleepNeedMin != null &&
+                  data.sleep.baseSleepNeedMin !== data.sleep.sleepNeedMin && (
+                    <button
+                      type="button"
+                      onClick={onGoSettings}
+                      className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                    >
+                      {t.sleepGoalTag} {formatMinutes(data.sleep.baseSleepNeedMin)}
+                    </button>
+                  )}
               </div>
             </div>
 
@@ -560,17 +601,19 @@ export function TodayView({
                         <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} />
                         {item.label}
                       </div>
-                      <div className="mt-0.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      <div className="mt-0.5 text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                         {formatMinutes(item.min)}
                       </div>
                     </div>
                   ))}
                 </div>
-                <div className="mt-2.5 flex justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                <div className="mt-2.5 flex justify-between text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
                   <span>
                     {t.efficiency}: {data.sleep.efficiency}%
                   </span>
-                  <span>Deep + REM: {data.sleep.restorativePct}%</span>
+                  <span>
+                    {t.deepRemLabel}: {data.sleep.restorativePct}%
+                  </span>
                 </div>
               </>
             ) : (
@@ -588,20 +631,18 @@ export function TodayView({
               <span>{t.hrCurve}</span>
               <InfoTip text={t.tipHrCurve} align="left" />
             </h3>
-            <div className="flex items-center gap-4 text-[11px] text-zinc-500 dark:text-zinc-400">
+            <div className="flex items-center gap-4 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
               <span className="hidden md:inline">
                 {t.peakHr}:{' '}
                 <strong className="text-zinc-800 dark:text-zinc-200">
-                  {data.strain.peakBpm ?? '—'}
-                </strong>{' '}
-                bpm
+                  {data.strain.peakBpm != null ? `${data.strain.peakBpm} bpm` : '—'}
+                </strong>
               </span>
               <span className="hidden md:inline">
                 {t.avgHr}:{' '}
                 <strong className="text-zinc-800 dark:text-zinc-200">
-                  {data.strain.avgBpm ?? '—'}
-                </strong>{' '}
-                bpm
+                  {data.strain.avgBpm != null ? `${data.strain.avgBpm} bpm` : '—'}
+                </strong>
               </span>
               <span>
                 {t.rawTrimp}:{' '}
@@ -612,20 +653,18 @@ export function TodayView({
           <div className="mt-2">
             <HeartRateLineChart series={data.heartRateSeries} />
           </div>
-          <div className="mt-2 flex gap-4 text-[11px] text-zinc-500 dark:text-zinc-400 md:hidden">
+          <div className="mt-2 flex gap-4 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400 md:hidden">
             <span>
               {t.peakHr}:{' '}
               <strong className="text-zinc-800 dark:text-zinc-200">
-                {data.strain.peakBpm ?? '—'}
-              </strong>{' '}
-              bpm
+                {data.strain.peakBpm != null ? `${data.strain.peakBpm} bpm` : '—'}
+              </strong>
             </span>
             <span>
               {t.avgHr}:{' '}
               <strong className="text-zinc-800 dark:text-zinc-200">
-                {data.strain.avgBpm ?? '—'}
-              </strong>{' '}
-              bpm
+                {data.strain.avgBpm != null ? `${data.strain.avgBpm} bpm` : '—'}
+              </strong>
             </span>
           </div>
           {totalZoneMin > 0 && (
@@ -728,6 +767,7 @@ export function TodayView({
       )}
         </div>
       </DateSwipeContainer>
+      )}
     </div>
   );
 }

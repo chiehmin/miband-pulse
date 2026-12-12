@@ -21,6 +21,7 @@ interface WorkoutsCardProps {
   workouts: WorkoutSummary[];
   days?: number;
   compact?: boolean;
+  loading?: boolean;
 }
 
 const SPORT_NAME_KEY_MAP: Record<string, keyof (typeof copy)['en']> = {
@@ -103,6 +104,7 @@ export const WorkoutsCard = memo(function WorkoutsCard({
   workouts,
   days,
   compact = false,
+  loading = false,
 }: WorkoutsCardProps) {
   const t = copy[lang];
   const [page, setPage] = useState(1);
@@ -144,40 +146,49 @@ export const WorkoutsCard = memo(function WorkoutsCard({
 
       {!compact && workouts.length > 0 && (
         <div className="mt-3.5 grid grid-cols-3 gap-2 sm:gap-3">
-          <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3">
+            <div className="truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               {t.totalDurationLabel}
             </div>
-            <div className="mt-1.5 text-lg font-bold leading-none tabular-nums text-zinc-900 dark:text-zinc-100 sm:text-xl">
+            <div className="mt-1.5 whitespace-nowrap text-base font-bold leading-none tabular-nums text-zinc-900 dark:text-zinc-100 sm:text-xl">
               {formatDurationSec(totalSec)}
             </div>
           </div>
-          <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3">
+            <div className="truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               {t.totalDistanceLabel}
             </div>
-            <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
-              <span className="text-lg font-bold leading-none text-cyan-600 dark:text-cyan-400 sm:text-xl">
+            <div className="mt-1.5 flex items-baseline gap-1 whitespace-nowrap tabular-nums">
+              <span className="text-base font-bold leading-none text-cyan-600 dark:text-cyan-400 sm:text-xl">
                 {totalDistKm.toFixed(1)}
               </span>
               <span className="text-[10px] font-medium text-zinc-500">km</span>
             </div>
           </div>
-          <div className="rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75">
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          <div className="min-w-0 rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3">
+            <div className="truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               {t.totalCaloriesLabel}
             </div>
-            <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
-              <span className="text-lg font-bold leading-none text-amber-600 dark:text-amber-400 sm:text-xl">
+            <div className="mt-1.5 flex items-baseline gap-1 whitespace-nowrap tabular-nums">
+              <span className="text-base font-bold leading-none text-amber-600 dark:text-amber-400 sm:text-xl">
                 {Math.round(totalKcal).toLocaleString()}
               </span>
-              <span className="text-[10px] font-medium text-zinc-500">{t.activeKcalUnit}</span>
+              <span className="text-[10px] font-medium text-zinc-500">kcal</span>
             </div>
           </div>
         </div>
       )}
 
-      {workouts.length === 0 ? (
+      {loading && workouts.length === 0 ? (
+        <div className="mt-3.5 space-y-2.5">
+          {[0, 1].map((idx) => (
+            <div
+              key={idx}
+              className="h-20 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800/50"
+            />
+          ))}
+        </div>
+      ) : workouts.length === 0 ? (
         <p className="mt-3 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
           {t.workoutsEmpty}
         </p>
@@ -202,7 +213,7 @@ export const WorkoutsCard = memo(function WorkoutsCard({
                 key={`${w.startTime}-${w.sportKey}`}
                 className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/6 dark:bg-zinc-950/65"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${badgeCls}`}
@@ -218,7 +229,7 @@ export const WorkoutsCard = memo(function WorkoutsCard({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-[42px] text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 sm:pl-0">
                     <span>{formatDurationSec(w.durationSec)}</span>
                     {w.distanceM != null && w.distanceM > 0 && (
                       <>
@@ -320,7 +331,7 @@ export const WorkoutsCard = memo(function WorkoutsCard({
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="flex h-7 items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-35 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
+                  className="flex h-8 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-35 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                   <span>{t.prevPage}</span>
@@ -329,7 +340,7 @@ export const WorkoutsCard = memo(function WorkoutsCard({
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="flex h-7 items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-35 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
+                  className="flex h-8 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 disabled:opacity-35 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
                 >
                   <span>{t.nextPage}</span>
                   <ChevronRight className="h-3.5 w-3.5" />

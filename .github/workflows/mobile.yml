@@ -63,11 +63,13 @@ jobs:
         id: meta
         run: |
           BASE_VERSION="$(node -p "require('./package.json').version")"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
           else
-            VERSION_NAME="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
+            VERSION_NAME="${BASE_VERSION}-nightly+${SHORT_SHA}"
           fi
+          ARTIFACT_VERSION="${VERSION_NAME/+/.}"
           # Compute monotonic SemVer-based versionCode (major*10000000 + minor*100000 + patch*1000 + run)
           # so workflow renames or repo transfers never drop versionCode below previously installed APKs.
           CORE_VER="${VERSION_NAME%%-*}"
@@ -77,6 +79,7 @@ jobs:
           V_PAT="${V_PAT:-0}"
           VERSION_CODE=$(( V_MAJ * 10000000 + V_MIN * 100000 + V_PAT * 1000 + GITHUB_RUN_NUMBER ))
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "artifact_version=${ARTIFACT_VERSION}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Build standalone mobile bundle & sync Android
@@ -147,11 +150,11 @@ jobs:
 
       - name: Stage APK artifact
         env:
-          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          ARTIFACT_VERSION: ${{ steps.meta.outputs.artifact_version }}
         run: |
           mkdir -p artifacts
           cp packages/mobile/android/app/build/outputs/apk/release/app-release.apk \
-            "artifacts/miband-pulse-${APP_VERSION_NAME}-android.apk"
+            "artifacts/miband-pulse-${ARTIFACT_VERSION}-android.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -224,23 +227,26 @@ jobs:
         id: meta
         run: |
           BASE_VERSION="$(node -p "require('./package.json').version")"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
           else
-            VERSION_NAME="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
+            VERSION_NAME="${BASE_VERSION}-nightly+${SHORT_SHA}"
           fi
+          ARTIFACT_VERSION="${VERSION_NAME/+/.}"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "artifact_version=${ARTIFACT_VERSION}" >> "$GITHUB_OUTPUT"
           echo "ios_marketing_version=${VERSION_NAME%%-*}" >> "$GITHUB_OUTPUT"
           echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
       - name: Build standalone mobile bundle & sync iOS (CocoaPods)
         env:
           VITE_APP_VERSION: ${{ steps.meta.outputs.version_name }}
-          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          IOS_MARKETING_VERSION: ${{ steps.meta.outputs.ios_marketing_version }}
           APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           npm run build:mobile
-          node scripts/sync-version.mjs --ios-only "${APP_VERSION_NAME}" --build-number "${APP_VERSION_CODE}"
+          node scripts/sync-version.mjs --ios-only "${IOS_MARKETING_VERSION}" --build-number "${APP_VERSION_CODE}"
           npm run cap:sync:ios -w @miband-pulse/mobile
 
       - name: Compile iOS App (unsigned ARM64 device build)
@@ -266,7 +272,7 @@ jobs:
 
       - name: Package unsigned IPA for sideloading
         env:
-          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          ARTIFACT_VERSION: ${{ steps.meta.outputs.artifact_version }}
         run: |
           APP_PATH="packages/mobile/ios/build/Build/Products/Release-iphoneos/App.app"
           if [ ! -d "$APP_PATH" ]; then
@@ -293,7 +299,7 @@ jobs:
             ls -la "$STAGE_DIR/Payload/App.app/Frameworks"
           fi
 
-          IPA_PATH="${GITHUB_WORKSPACE}/artifacts/miband-pulse-${APP_VERSION_NAME}-ios-unsigned.ipa"
+          IPA_PATH="${GITHUB_WORKSPACE}/artifacts/miband-pulse-${ARTIFACT_VERSION}-ios-unsigned.ipa"
           (cd "$STAGE_DIR" && zip -r -y -9 "$IPA_PATH" Payload >/dev/null)
           ls -lh "$IPA_PATH"
 
@@ -393,14 +399,16 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           RUN_ID: ${{ github.run_id }}
           RUN_NUMBER: ${{ github.run_number }}
+          NIGHTLY_VERSION: ${{ needs.ios.outputs.version_name }}
         run: |
           SHORT_SHA="${SHA:0:7}"
           NOTES=$(cat <<EOF
-          Rolling **Nightly Preview** built from \`${REF_NAME}\` (\`${SHORT_SHA}\`, run #${RUN_NUMBER}) after passing Android Emulator Smoke Test.
+          Rolling **Nightly Preview** (\`v${NIGHTLY_VERSION}\`, built from \`${REF_NAME}\` @ \`${SHORT_SHA}\`, run #${RUN_NUMBER}) after passing Android Emulator Smoke Test.
 
-          - **Android APK:** \`miband-pulse-nightly-android.apk\` (signed with the release keystore — installs directly over existing releases)
+          - **Android APK:** \`miband-pulse-nightly-android.apk\` (signed with the release keystore — installs directly over existing releases, or track via Obtainium)
           - **iOS IPA (Unsigned):** \`miband-pulse-nightly-ios-unsigned.ipa\` (sideload via AltStore)
           - **iOS Nightly AltStore Source:** \`https://github.com/${REPO}/releases/download/nightly/altstore-nightly-source.json\` (add once in AltStore → Sources → \`+\` to pull-to-refresh Nightly updates)
+          - **Web Demo Nightly:** https://cmwang.dev/miband-pulse/demo/nightly/
           - **Workflow Run:** https://github.com/${REPO}/actions/runs/${RUN_ID}
 
           > Pre-release for on-device verification before tagging a stable \`vX.Y.Z\` release. Stable downloads and \`altstore-source.json\` are unaffected.

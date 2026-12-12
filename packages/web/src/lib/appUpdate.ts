@@ -232,7 +232,33 @@ function readCache(): CachedReleaseEntry | null {
   }
 }
 
+export function isNightlyVersion(version: string): boolean {
+  return /-nightly(?:\+|$)/i.test(version.trim());
+}
+
+/**
+ * Returns true when `latestStable` is newer than `currentVersion`.
+ * Nightly builds (`X.Y.Z-nightly+<sha>`) are ahead of stable `X.Y.Z`, so they
+ * only report an update when a strictly newer stable release (`> X.Y.Z`) ships.
+ */
+export function hasStableUpdate(latestStable: string, currentVersion: string): boolean {
+  if (isNightlyVersion(currentVersion)) {
+    const baseCurrent = currentVersion.trim().replace(/^[vV]/, '').split(/[-+]/)[0];
+    return compareSemver(latestStable, baseCurrent) > 0;
+  }
+  return compareSemver(latestStable, currentVersion) > 0;
+}
+
 export async function getCurrentAppVersion(): Promise<string> {
+  const envVer =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
+      ? String(import.meta.env.VITE_APP_VERSION).trim()
+      : '';
+  // Nightly builds embed `X.Y.Z-nightly+<sha>` in VITE_APP_VERSION while native
+  // manifests stay SemVer-clean (`X.Y.Z`) for iOS CFBundleShortVersionString / AltStore.
+  if (envVer && isNightlyVersion(envVer)) {
+    return envVer;
+  }
   const adapter = getLocalApiAdapter();
   if (adapter?.getAppVersion) {
     try {
@@ -242,10 +268,6 @@ export async function getCurrentAppVersion(): Promise<string> {
       // fall through to build version
     }
   }
-  const envVer =
-    typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
-      ? String(import.meta.env.VITE_APP_VERSION).trim()
-      : '';
   return envVer || '0.2.1';
 }
 
@@ -255,7 +277,7 @@ export function getCachedUpdateResult(currentVersion: string): UpdateCheckResult
   return {
     currentVersion,
     latest: cached.latest,
-    hasUpdate: compareSemver(cached.latest.version, currentVersion) > 0,
+    hasUpdate: hasStableUpdate(cached.latest.version, currentVersion),
     checkedAt: cached.checkedAt,
     fromCache: true,
   };
@@ -276,7 +298,7 @@ export async function checkForAppUpdate(options?: {
       return {
         currentVersion,
         latest: cached.latest,
-        hasUpdate: compareSemver(cached.latest.version, currentVersion) > 0,
+        hasUpdate: hasStableUpdate(cached.latest.version, currentVersion),
         checkedAt: cached.checkedAt,
         fromCache: true,
       };
@@ -309,7 +331,7 @@ export async function checkForAppUpdate(options?: {
     return {
       currentVersion,
       latest,
-      hasUpdate: compareSemver(latest.version, currentVersion) > 0,
+      hasUpdate: hasStableUpdate(latest.version, currentVersion),
       checkedAt: nowMs,
       fromCache: false,
     };

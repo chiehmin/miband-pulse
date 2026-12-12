@@ -22,6 +22,7 @@ import {
 import {
   checkForAppUpdate,
   dismissUpdateVersion,
+  isNightlyVersion,
   isUpdateDismissed,
   resolveUpdateDownloadUrl,
   UpdateCheckResult,
@@ -99,7 +100,9 @@ export function App() {
   const [trends, setTrends] = useState<TrendsResponse | null>(null);
   const [trendDays, setTrendDays] = useState(30);
   const [loading, setLoading] = useState(false);
+  const [trendsLoading, setTrendsLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [mobileSyncState, setMobileSyncState] = useState<MobileSyncState>(() =>
     getLocalApiAdapter()?.getSyncState?.() ?? { syncing: false, phase: null, days: null },
   );
@@ -477,6 +480,9 @@ export function App() {
       if (cached) {
         trendsRef.current = cached;
         setTrends(cached);
+        setTrendsLoading(false);
+      } else {
+        setTrendsLoading(true);
       }
 
       try {
@@ -489,6 +495,10 @@ export function App() {
         if (reqId !== trendsReqIdRef.current || isAbortError(err)) return;
         if (err instanceof ApiAuthError) {
           handleSessionExpired();
+        }
+      } finally {
+        if (reqId === trendsReqIdRef.current) {
+          setTrendsLoading(false);
         }
       }
     },
@@ -689,6 +699,7 @@ export function App() {
   async function handleSyncNow() {
     const activeApi = apiRef.current;
     if (!activeApi) return;
+    setActionError(null);
     setSyncing(true);
     try {
       await activeApi.syncNow(7);
@@ -711,12 +722,14 @@ export function App() {
         handleSessionExpired();
         return;
       }
-      // Errors surfaced in Settings sync status; also report coarse failure category once/day.
+      const errMsg = err instanceof Error ? err.message : String(err ?? 'Sync failed');
+      setActionError(`${copy[lang].syncFailedPrefix}${errMsg}`);
+      // Errors surfaced in banner + Settings sync status; also report coarse failure category once/day.
       if (!IS_DEMO_MODE && isAnalyticsEnabled()) {
         const failedStatus = {
           lastSyncAt: dayData?.syncStatus?.lastSyncAt ?? null,
           lastSyncStatus: 'error' as const,
-          lastSyncError: err instanceof Error ? err.message : String(err ?? 'Sync failed'),
+          lastSyncError: errMsg,
           lastCounts: null,
         };
         void activeApi
@@ -822,8 +835,8 @@ export function App() {
       setTodayDate('');
       setCurrentUser(switched.user);
       setSession(nextSession);
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : copy[lang].serverUnreachableError);
     } finally {
       switchingUserRef.current = false;
     }
@@ -842,10 +855,19 @@ export function App() {
     setSession(nextSession);
   }
 
+  const buildEnvVersion =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
+      ? String(import.meta.env.VITE_APP_VERSION).trim()
+      : '';
+  const isNightlyDemo = IS_DEMO_MODE && isNightlyVersion(buildEnvVersion);
+
   if (booting) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-100 text-sm text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
-        MiBand Pulse...
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-100 text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
+        <div className="flex h-11 w-11 animate-pulse items-center justify-center rounded-2xl bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30">
+          <Activity className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+        </div>
+        <span className="text-xs font-medium tracking-wide">MiBand Pulse</span>
       </div>
     );
   }
@@ -904,21 +926,25 @@ export function App() {
         ref={headerRef}
         className="safe-header-top fixed inset-x-0 top-0 z-30 border-b border-transparent bg-zinc-100 transition-[border-color,box-shadow] duration-200 dark:bg-zinc-950"
       >
-        <div className="safe-x relative z-10 mx-auto flex h-[52px] max-w-6xl items-center justify-between gap-2 md:grid md:h-[56px] md:grid-cols-[1fr_auto_1fr] md:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-2 justify-self-start">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30">
-              <Activity className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="safe-x relative z-10 mx-auto flex h-[52px] max-w-6xl items-center justify-between gap-1 sm:gap-2 md:grid md:h-[56px] md:grid-cols-[1fr_auto_1fr] md:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2 justify-self-start">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30 sm:h-8 sm:w-8 sm:rounded-xl">
+              <Activity className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 sm:h-4 sm:w-4" />
             </div>
-            <span className="whitespace-nowrap text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 md:text-lg">
+            <span className="truncate whitespace-nowrap text-[14px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-base md:text-lg">
               {t.appName}
             </span>
             {IS_DEMO_MODE && (
               <a
-                href="../"
-                title="MiBand Pulse"
-                className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300"
+                href={isNightlyDemo ? '../../' : '../'}
+                title={isNightlyDemo ? `MiBand Pulse v${buildEnvVersion}` : 'MiBand Pulse'}
+                className={`shrink-0 rounded-md border px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide sm:px-1.5 sm:text-[10px] sm:tracking-wider ${
+                  isNightlyDemo
+                    ? 'border-violet-500/35 bg-violet-500/12 text-violet-700 hover:bg-violet-500/20 dark:border-violet-400/35 dark:bg-violet-400/12 dark:text-violet-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300'
+                }`}
               >
-                Demo
+                {isNightlyDemo ? 'Nightly' : 'Demo'}
               </a>
             )}
           </div>
@@ -949,7 +975,7 @@ export function App() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2 justify-self-end">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2 justify-self-end">
             {showUserBadge && (
               <div ref={switcherRef} className="relative">
                 <button
@@ -962,17 +988,17 @@ export function App() {
                     }
                   }}
                   aria-label={t.switchMemberLabel}
-                  className="flex h-7 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800"
+                  className="flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-1.5 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800 sm:px-2"
                 >
-                  <User className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                  <span className="max-w-[84px] truncate">{currentUser.displayName}</span>
+                  <User className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="max-w-[40px] truncate sm:max-w-[84px]">{currentUser.displayName}</span>
                   {!session.authRequired && familyUsers.length > 1 && (
-                    <ChevronDown className="h-3 w-3 text-zinc-400" />
+                    <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" />
                   )}
                 </button>
 
                 {switcherOpen && !session.authRequired && familyUsers.length > 1 && (
-                  <div className="absolute right-0 top-9 z-40 w-44 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-zinc-900">
+                  <div className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-zinc-900">
                     {familyUsers.map((member) => {
                       const active = member.id === currentUser.id;
                       return (
@@ -1001,7 +1027,7 @@ export function App() {
               onClick={handleToggleTheme}
               aria-label={t.toggleTheme}
               title={t.toggleTheme}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-xs transition active:scale-95 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-xs transition active:scale-95 hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5 text-amber-400" />
@@ -1012,7 +1038,7 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSetLang(lang === 'zh-TW' ? 'en' : 'zh-TW')}
-              className="h-7 rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 shadow-xs transition active:scale-95 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+              className="flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] font-medium text-zinc-700 shadow-xs transition active:scale-95 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
             >
               {lang === 'zh-TW' ? 'EN' : '繁中'}
             </button>
@@ -1039,6 +1065,24 @@ export function App() {
               deferredPrompt={deferredInstallPrompt}
               onClearPrompt={clearInstallPrompt}
             />
+          )}
+
+          {/* Dismissible action error banner (Sync Now / Switch User) */}
+          {actionError && (
+            <div
+              role="alert"
+              className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-400/25 dark:text-rose-300"
+            >
+              <span className="min-w-0 break-words leading-snug">{actionError}</span>
+              <button
+                type="button"
+                aria-label={t.dismiss}
+                onClick={() => setActionError(null)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg hover:bg-rose-500/15"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           )}
 
           {/* Non-blocking live sync banner for initial quick sync & 60d background backfill */}
@@ -1097,7 +1141,7 @@ export function App() {
                     dismissUpdateVersion(updateCheck.latest.version);
                     setUpdateBannerDismissed(true);
                   }}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-cyan-700/70 transition hover:bg-cyan-500/15 hover:text-cyan-900 dark:text-cyan-300/70 dark:hover:bg-cyan-400/15 dark:hover:text-cyan-100"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-cyan-700/70 transition hover:bg-cyan-500/15 hover:text-cyan-900 dark:text-cyan-300/70 dark:hover:bg-cyan-400/15 dark:hover:text-cyan-100"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1144,6 +1188,7 @@ export function App() {
                     lang={lang}
                     trends={trends}
                     days={trendDays}
+                    loading={trendsLoading}
                     onChangeDays={(d) => setTrendDays(d)}
                   />
                 </Suspense>

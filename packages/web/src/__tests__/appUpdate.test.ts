@@ -3,6 +3,8 @@ import {
   checkForAppUpdate,
   compareSemver,
   formatApkSize,
+  hasStableUpdate,
+  isNightlyVersion,
   parseGitHubRelease,
   resolveUpdateAssetSizeBytes,
   resolveUpdateDownloadUrl,
@@ -134,5 +136,36 @@ describe('appUpdate semver & GitHub Release parsing', () => {
       fetchImpl: mockFetch,
     });
     expect(upToDate.hasUpdate).toBe(false);
+  });
+
+  it('recognizes nightly builds and only prompts for strictly newer stable releases', async () => {
+    expect(isNightlyVersion('0.2.1-nightly+abc1234')).toBe(true);
+    expect(isNightlyVersion('v0.2.1-nightly')).toBe(true);
+    expect(isNightlyVersion('0.2.1')).toBe(false);
+    expect(isNightlyVersion('0.2.1-dev.42')).toBe(false);
+
+    // Nightly built on top of 0.2.1 should NOT prompt to downgrade to 0.2.1
+    expect(hasStableUpdate('0.2.1', '0.2.1-nightly+abc1234')).toBe(false);
+    expect(hasStableUpdate('0.2.0', '0.2.1-nightly+abc1234')).toBe(false);
+    // Once a strictly newer stable release (0.2.2) ships, nightly SHOULD report an update
+    expect(hasStableUpdate('0.2.2', '0.2.1-nightly+abc1234')).toBe(true);
+
+    const mockFetchSameStable: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: 'v0.2.1',
+          html_url: 'https://github.com/chiehmin/miband-pulse/releases/tag/v0.2.1',
+          assets: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const res = await checkForAppUpdate({
+      force: true,
+      currentVersionOverride: '0.2.1-nightly+974d716',
+      fetchImpl: mockFetchSameStable,
+    });
+    expect(res.hasUpdate).toBe(false);
+    expect(res.currentVersion).toBe('0.2.1-nightly+974d716');
   });
 });

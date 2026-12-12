@@ -75,7 +75,12 @@ export function InstallBanner({
     };
   }, [onClearPrompt]);
 
+  const isTouchMobile =
+    typeof navigator !== 'undefined' &&
+    (/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || isIos);
+
   if (!visible) return null;
+  if (!deferredPrompt && !isTouchMobile) return null;
 
   function handleDismiss() {
     try {

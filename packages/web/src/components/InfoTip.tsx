@@ -14,6 +14,8 @@ interface TipPosition {
 }
 
 const EDGE_MARGIN = 12;
+const TOP_SAFE = 60;
+const BOTTOM_SAFE = 72;
 
 export function InfoTip({ text, align = 'center' }: InfoTipProps) {
   const [open, setOpen] = useState(false);
@@ -27,7 +29,7 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
     const rect = btn.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const tipWidth = Math.min(256, vw - EDGE_MARGIN * 2);
+    const tipWidth = Math.min(264, vw - EDGE_MARGIN * 2);
 
     let left: number;
     if (align === 'left') {
@@ -39,12 +41,16 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
     }
     left = Math.max(EDGE_MARGIN, Math.min(vw - tipWidth - EDGE_MARGIN, left));
 
-    const estimatedHeight = tipRef.current?.offsetHeight ?? 96;
-    const spaceBelow = vh - rect.bottom;
-    const top =
-      spaceBelow >= estimatedHeight + 16 || rect.top < estimatedHeight + 16
-        ? rect.bottom + 8
-        : Math.max(EDGE_MARGIN, rect.top - estimatedHeight - 8);
+    const estimatedHeight = Math.min(tipRef.current?.offsetHeight ?? 96, vh * 0.55);
+    const spaceBelow = vh - BOTTOM_SAFE - rect.bottom;
+    const spaceAbove = rect.top - TOP_SAFE;
+    let top: number;
+    if (spaceBelow >= estimatedHeight + 10 || spaceBelow >= spaceAbove) {
+      top = Math.min(rect.bottom + 8, vh - BOTTOM_SAFE - estimatedHeight);
+    } else {
+      top = rect.top - estimatedHeight - 8;
+    }
+    top = Math.max(TOP_SAFE, top);
 
     setPos({ top, left, width: tipWidth });
   }, [align]);
@@ -124,7 +130,7 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
                 ? { top: pos.top, left: pos.left, width: pos.width }
                 : { top: -9999, left: -9999, width: 256 }
             }
-            className="fixed z-50 whitespace-normal break-words rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-left text-xs font-normal normal-case tracking-normal leading-relaxed text-zinc-700 shadow-xl dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-200"
+            className="fixed z-50 max-h-[55vh] overflow-y-auto whitespace-normal break-words rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-left text-xs font-normal normal-case tracking-normal leading-relaxed text-zinc-700 shadow-xl dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-200"
           >
             {text}
           </div>,
