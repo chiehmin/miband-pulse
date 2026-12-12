@@ -1870,17 +1870,15 @@ export function SettingsView({
             <Download className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
             <span className="truncate">{t.updateSectionTitle}</span>
           </h3>
-          {!IS_DEMO_MODE && (
-            <button
-              type="button"
-              disabled={updateBusy}
-              onClick={() => void handleCheckUpdate()}
-              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${updateBusy ? 'animate-spin text-cyan-600 dark:text-cyan-400' : ''}`} />
-              <span>{updateBusy ? t.checkingUpdate : t.checkUpdateBtn}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={updateBusy}
+            onClick={() => void handleCheckUpdate()}
+            className="flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${updateBusy ? 'animate-spin text-cyan-600 dark:text-cyan-400' : ''}`} />
+            <span>{updateBusy ? t.checkingUpdate : t.checkUpdateBtn}</span>
+          </button>
         </div>
 
         {appVersion && (
@@ -1896,11 +1894,9 @@ export function SettingsView({
           </div>
         )}
 
-        {!IS_DEMO_MODE && (
-          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {localAdapter ? t.updateCheckHintMobile : t.updateCheckHintServer}
-          </p>
-        )}
+        <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+          {localAdapter ? t.updateCheckHintMobile : t.updateCheckHintServer}
+        </p>
 
         {updateError && (
           <div className="mt-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
