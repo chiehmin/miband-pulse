@@ -50,6 +50,11 @@
         if (!l) l = /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
         document.documentElement.dataset.lang = l;
         document.documentElement.lang = l === 'zh' ? 'zh-Hant' : 'en';
+        document.documentElement.classList.add('js-ready');
+        document.title =
+          l === 'zh'
+            ? 'MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析'
+            : 'MiBand Pulse — Recovery, Strain & Sleep for Mi Band';
       })();
     </script>
     <style>
@@ -178,9 +183,9 @@
         align-items: center;
       }
       .icon-btn {
-        height: 34px;
-        min-width: 34px;
-        padding: 0 10px;
+        height: 40px;
+        min-width: 40px;
+        padding: 0 12px;
         border-radius: 10px;
         border: 1px solid var(--border);
         background: var(--card);
@@ -306,7 +311,7 @@
         margin: 54px auto 0;
         display: flex;
         justify-content: center;
-        gap: clamp(18px, 5vw, 56px);
+        gap: clamp(14px, 5vw, 56px);
         flex-wrap: wrap;
       }
       .ring {
@@ -318,8 +323,8 @@
         color: var(--muted);
       }
       .ring svg {
-        width: 112px;
-        height: 112px;
+        width: clamp(80px, 22vw, 112px);
+        height: clamp(80px, 22vw, 112px);
         transform: rotate(-90deg);
       }
       .ring .track {
@@ -339,7 +344,7 @@
         inset: 0;
         display: grid;
         place-items: center;
-        font-size: 24px;
+        font-size: clamp(18px, 5vw, 24px);
         font-weight: 750;
         color: var(--text);
         font-variant-numeric: tabular-nums;
@@ -414,15 +419,57 @@
         object-position: top;
       }
       @media (max-width: 760px) {
+        header.hero {
+          padding: 52px 0 28px;
+        }
+        .pill {
+          font-size: 12px;
+          padding: 5px 12px;
+        }
+        .showcase {
+          margin-top: 40px;
+        }
+        section {
+          padding: 68px 0 0;
+        }
         .phone {
-          width: 128px;
-          right: -6px;
-          bottom: -28px;
-          border-radius: 24px;
-          padding: 5px;
+          width: 96px;
+          right: 4px;
+          bottom: -16px;
+          border-radius: 18px;
+          padding: 4px;
         }
         .phone .screen {
-          border-radius: 19px;
+          border-radius: 14px;
+        }
+      }
+      @media (max-width: 600px) {
+        .wrap {
+          width: calc(100% - 32px);
+        }
+        .hero .cta {
+          margin-top: 26px;
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        .hero .cta .btn {
+          width: 100%;
+          justify-content: center;
+        }
+        .rings {
+          margin-top: 38px;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .ring {
+          gap: 6px;
+          font-size: 13px;
+        }
+        .card,
+        .platform-card {
+          padding: 20px;
         }
       }
 
@@ -629,7 +676,8 @@
       .sci .card h3 {
         display: flex;
         align-items: center;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 8px 10px;
       }
       .tag {
         font-size: 11px;
@@ -729,6 +777,7 @@
       }
       details.selfhost-details summary {
         cursor: pointer;
+        padding: 8px 0;
         font-size: 13px;
         font-weight: 600;
         color: var(--muted);
@@ -968,10 +1017,13 @@
         color: var(--text);
       }
       .btn-sm {
-        height: 40px;
-        padding: 0 16px;
+        min-height: 40px;
+        height: auto;
+        padding: 8px 16px;
         border-radius: 12px;
         font-size: 14px;
+        line-height: 1.3;
+        text-align: center;
       }
       .code {
         position: relative;
@@ -986,6 +1038,8 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
         padding: 10px 14px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.07);
         color: #a1a1aa;
@@ -997,7 +1051,8 @@
         background: rgba(255, 255, 255, 0.05);
         color: #e4e4e7;
         border-radius: 8px;
-        padding: 4px 10px;
+        min-height: 36px;
+        padding: 6px 12px;
         font: inherit;
         font-size: 12px;
         cursor: pointer;
@@ -1140,6 +1195,8 @@
       }
       footer a {
         color: var(--muted);
+        display: inline-block;
+        padding: 4px 2px;
       }
       footer a:hover {
         color: var(--text);
@@ -1151,17 +1208,17 @@
         text-align: center;
       }
 
-      .reveal {
+      html.js-ready .reveal {
         opacity: 0;
         transform: translateY(18px);
         transition: opacity 0.7s ease, transform 0.7s ease;
       }
-      .reveal.in {
+      html.js-ready .reveal.in {
         opacity: 1;
         transform: none;
       }
       @media (prefers-reduced-motion: reduce) {
-        .reveal {
+        html.js-ready .reveal {
           opacity: 1;
           transform: none;
           transition: none;
@@ -1268,16 +1325,39 @@
         </div>
       </div>
 
-      <div class="showcase wrap reveal">
+      <div class="showcase wrap">
         <div class="stage">
           <div class="browser">
             <div class="bar"><i></i><i></i><i></i></div>
             <div class="shot">
-              <img src="./screenshots/desktop-today.png" alt="MiBand Pulse desktop dashboard" loading="eager" />
+              <picture>
+                <source srcset="./screenshots/desktop-today.webp" type="image/webp" />
+                <img
+                  src="./screenshots/desktop-today.png"
+                  alt="MiBand Pulse desktop dashboard"
+                  width="1920"
+                  height="1101"
+                  loading="eager"
+                  fetchpriority="high"
+                  decoding="async"
+                />
+              </picture>
             </div>
           </div>
           <div class="phone">
-            <div class="screen"><img src="./screenshots/today.png" alt="MiBand Pulse mobile app" /></div>
+            <div class="screen">
+              <picture>
+                <source srcset="./screenshots/today.webp" type="image/webp" />
+                <img
+                  src="./screenshots/today.png"
+                  alt="MiBand Pulse mobile app"
+                  width="828"
+                  height="1720"
+                  loading="eager"
+                  decoding="async"
+                />
+              </picture>
+            </div>
           </div>
         </div>
       </div>
@@ -1383,15 +1463,36 @@
         </div>
         <div class="gallery">
           <figure class="reveal">
-            <div class="frame"><div><img src="./screenshots/today.png" alt="Today overview" /></div></div>
+            <div class="frame">
+              <div>
+                <picture>
+                  <source srcset="./screenshots/today.webp" type="image/webp" />
+                  <img src="./screenshots/today.png" alt="Today overview" width="828" height="1720" loading="lazy" decoding="async" />
+                </picture>
+              </div>
+            </div>
             <figcaption><span lang="zh">今日總覽</span><span lang="en">Today</span></figcaption>
           </figure>
           <figure class="reveal">
-            <div class="frame"><div><img src="./screenshots/trends.png" alt="Long-term trends" /></div></div>
+            <div class="frame">
+              <div>
+                <picture>
+                  <source srcset="./screenshots/trends.webp" type="image/webp" />
+                  <img src="./screenshots/trends.png" alt="Long-term trends" width="828" height="1720" loading="lazy" decoding="async" />
+                </picture>
+              </div>
+            </div>
             <figcaption><span lang="zh">長期趨勢</span><span lang="en">Trends</span></figcaption>
           </figure>
           <figure class="reveal">
-            <div class="frame"><div><img src="./screenshots/settings.png" alt="Settings and sync" /></div></div>
+            <div class="frame">
+              <div>
+                <picture>
+                  <source srcset="./screenshots/settings.webp" type="image/webp" />
+                  <img src="./screenshots/settings.png" alt="Settings and sync" width="828" height="1720" loading="lazy" decoding="async" />
+                </picture>
+              </div>
+            </div>
             <figcaption><span lang="zh">同步與設定</span><span lang="en">Sync &amp; settings</span></figcaption>
           </figure>
         </div>
@@ -1802,6 +1903,10 @@
           var next = root.dataset.lang === 'zh' ? 'en' : 'zh';
           root.dataset.lang = next;
           root.lang = next === 'zh' ? 'zh-Hant' : 'en';
+          document.title =
+            next === 'zh'
+              ? 'MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析'
+              : 'MiBand Pulse — Recovery, Strain & Sleep for Mi Band';
           try {
             localStorage.setItem('mp-site-lang', next);
           } catch (_) {}
@@ -1856,30 +1961,56 @@
             });
           }
         }
-        fetch('https://api.github.com/repos/chiehmin/miband-pulse/releases/latest', {
-          headers: { Accept: 'application/vnd.github+json' },
-        })
-          .then(function (r) {
-            return r.ok ? r.json() : null;
+        var REL_CACHE_KEY = 'mp-site-latest-release-v1';
+        var REL_CACHE_TTL_MS = 15 * 60 * 1000;
+        function refreshReleaseLinks() {
+          try {
+            var cachedRaw = sessionStorage.getItem(REL_CACHE_KEY);
+            if (cachedRaw) {
+              var cached = JSON.parse(cachedRaw);
+              if (cached && Date.now() - cached.ts < REL_CACHE_TTL_MS) {
+                applyReleaseLinks(cached.apkUrl, cached.apkVer, cached.ipaUrl, cached.ipaVer);
+                return;
+              }
+            }
+          } catch (_) {}
+          fetch('https://api.github.com/repos/chiehmin/miband-pulse/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json' },
           })
-          .then(function (rel) {
-            if (!rel || !Array.isArray(rel.assets)) return;
-            var tag = String(rel.tag_name || '').trim();
-            var ver = tag ? (tag.charAt(0).toLowerCase() === 'v' ? tag : 'v' + tag) : '';
-            var apk = rel.assets.find(function (a) {
-              return a && typeof a.name === 'string' && /\.apk$/i.test(a.name);
-            });
-            var ipa = rel.assets.find(function (a) {
-              return a && typeof a.name === 'string' && /\.ipa$/i.test(a.name);
-            });
-            applyReleaseLinks(
-              apk && apk.browser_download_url,
-              apk ? ver : '',
-              ipa && ipa.browser_download_url,
-              ipa ? ver : '',
-            );
-          })
-          .catch(function () {});
+            .then(function (r) {
+              return r.ok ? r.json() : null;
+            })
+            .then(function (rel) {
+              if (!rel || !Array.isArray(rel.assets)) return;
+              var tag = String(rel.tag_name || '').trim();
+              var ver = tag ? (tag.charAt(0).toLowerCase() === 'v' ? tag : 'v' + tag) : '';
+              var apk = rel.assets.find(function (a) {
+                return a && typeof a.name === 'string' && /\.apk$/i.test(a.name);
+              });
+              var ipa = rel.assets.find(function (a) {
+                return a && typeof a.name === 'string' && /\.ipa$/i.test(a.name);
+              });
+              var apkUrl = apk && apk.browser_download_url;
+              var apkVer = apk ? ver : '';
+              var ipaUrl = ipa && ipa.browser_download_url;
+              var ipaVer = ipa ? ver : '';
+              applyReleaseLinks(apkUrl, apkVer, ipaUrl, ipaVer);
+              try {
+                sessionStorage.setItem(
+                  REL_CACHE_KEY,
+                  JSON.stringify({ ts: Date.now(), apkUrl: apkUrl, apkVer: apkVer, ipaUrl: ipaUrl, ipaVer: ipaVer }),
+                );
+              } catch (_) {}
+            })
+            .catch(function () {});
+        }
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(refreshReleaseLinks, { timeout: 2500 });
+        } else {
+          window.addEventListener('load', function () {
+            setTimeout(refreshReleaseLinks, 300);
+          });
+        }
 
         // The demo used to live at /miband-pulse/; unregister ONLY old SWs scoped under /miband-pulse/
         // (leaving /miband-pulse/demo/ and any sibling apps on the same origin untouched).

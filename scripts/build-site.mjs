@@ -24,7 +24,10 @@ cpSync(join(root, 'site'), out, { recursive: true });
 for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
   cpSync(join(root, 'packages/web/public', f), join(out, f));
 }
-cpSync(join(root, 'docs/screenshots'), join(out, 'screenshots'), { recursive: true });
+mkdirSync(join(out, 'screenshots'), { recursive: true });
+for (const shot of ['desktop-today.png', 'today.png', 'trends.png', 'settings.png']) {
+  cpSync(join(root, 'docs/screenshots', shot), join(out, 'screenshots', shot));
+}
 cpSync(demoDist, join(out, 'demo'), { recursive: true });
 
 const { latestRelease } = await generateAltStoreSourceFile(join(out, 'altstore-source.json'), {
