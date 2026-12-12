@@ -1702,7 +1702,7 @@ export function SettingsView({
         )}
       </div>
 
-      {/* App Version & Auto-Update Card */}
+      {/* Version & Update Check Card */}
       <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1728,7 +1728,7 @@ export function SettingsView({
         </div>
 
         <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-          {t.autoUpdateHint}
+          {localAdapter ? t.updateCheckHintMobile : t.updateCheckHintServer}
         </p>
 
         {updateError && (
@@ -1827,7 +1827,7 @@ export function SettingsView({
         )}
 
         {!IS_DEMO_MODE && isAnalyticsBuildEnabled() && (
-          <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-zinc-200/80 pt-3 dark:border-white/8">
+          <div className="mt-3.5 flex items-start justify-between gap-3 border-t border-zinc-200/80 pt-3 dark:border-white/8">
             <div className="min-w-0">
               <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
                 {t.analyticsToggleTitle}
@@ -1835,6 +1835,14 @@ export function SettingsView({
               <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                 {t.analyticsToggleHint}
               </p>
+              <details className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <summary className="inline-flex cursor-pointer select-none items-center gap-1 font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100">
+                  {t.analyticsDetailsSummary}
+                </summary>
+                <p className="mt-1 rounded-lg bg-zinc-50 px-2.5 py-2 leading-relaxed text-zinc-600 dark:bg-zinc-950/70 dark:text-zinc-400">
+                  {t.analyticsDetailsBody}
+                </p>
+              </details>
             </div>
             <button
               type="button"
