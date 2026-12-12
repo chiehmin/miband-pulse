@@ -1208,11 +1208,12 @@ export function SettingsView({
             <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
               {t.standaloneStorageSummary}
             </p>
-            <details className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-              <summary className="inline-flex cursor-pointer select-none items-center gap-1 font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100">
-                {t.standaloneDetailsSummary}
+            <details className="group mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <summary className="inline-flex cursor-pointer list-none select-none items-center gap-1 font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 [&::-webkit-details-marker]:hidden">
+                <span>{t.standaloneDetailsSummary}</span>
+                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
               </summary>
-              <p className="mt-1 rounded-lg bg-zinc-50 px-2.5 py-2 leading-relaxed text-zinc-600 dark:bg-zinc-950/70 dark:text-zinc-400">
+              <p className="mt-1.5 rounded-lg bg-zinc-50 px-2.5 py-2 leading-relaxed text-zinc-600 dark:bg-zinc-950/70 dark:text-zinc-400">
                 {t.standaloneStorageHint}
               </p>
             </details>
@@ -1864,35 +1865,36 @@ export function SettingsView({
 
       {/* Version & Update Check Card */}
       <div className="order-7 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:col-span-2 md:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-              <Download className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
-              {t.updateSectionTitle}
-            </h3>
-            {appVersion && (
-              <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                v{appVersion}
-              </span>
-            )}
-            {appVersion && isNightlyVersion(appVersion) && (
-              <span className="rounded-full border border-violet-500/30 bg-violet-500/12 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/15 dark:text-violet-300">
-                {t.nightlyChannelBadge}
-              </span>
-            )}
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+            <Download className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+            <span className="truncate">{t.updateSectionTitle}</span>
+          </h3>
           {!IS_DEMO_MODE && (
             <button
               type="button"
               disabled={updateBusy}
               onClick={() => void handleCheckUpdate()}
-              className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-800 transition active:scale-95 hover:bg-zinc-100 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${updateBusy ? 'animate-spin text-cyan-600 dark:text-cyan-400' : ''}`} />
               <span>{updateBusy ? t.checkingUpdate : t.checkUpdateBtn}</span>
             </button>
           )}
         </div>
+
+        {appVersion && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+              v{appVersion}
+            </span>
+            {isNightlyVersion(appVersion) && (
+              <span className="rounded-full border border-violet-500/30 bg-violet-500/12 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/15 dark:text-violet-300">
+                {t.nightlyChannelBadge}
+              </span>
+            )}
+          </div>
+        )}
 
         {!IS_DEMO_MODE && (
           <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
@@ -1976,12 +1978,14 @@ export function SettingsView({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span className="flex items-center gap-1.5 font-medium">
                   <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  {isNightlyVersion(updateResult.currentVersion)
-                    ? t.upToDateNightlyMsg.replace('{version}', updateResult.latest.version)
-                    : t.upToDateMsg.replace('{version}', updateResult.currentVersion)}
+                  <span>
+                    {isNightlyVersion(updateResult.currentVersion)
+                      ? t.upToDateNightlyMsg.replace('{version}', updateResult.latest.version)
+                      : t.upToDateMsg.replace('{version}', updateResult.currentVersion)}
+                  </span>
                 </span>
                 <a
                   href={updateResult.latest.releaseUrl}
@@ -2006,11 +2010,12 @@ export function SettingsView({
               <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                 {t.analyticsToggleHint}
               </p>
-              <details className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <summary className="inline-flex cursor-pointer select-none items-center gap-1 font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100">
-                  {t.analyticsDetailsSummary}
+              <details className="group mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <summary className="inline-flex cursor-pointer list-none select-none items-center gap-1 font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 [&::-webkit-details-marker]:hidden">
+                  <span>{t.analyticsDetailsSummary}</span>
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
                 </summary>
-                <p className="mt-1 rounded-lg bg-zinc-50 px-2.5 py-2 leading-relaxed text-zinc-600 dark:bg-zinc-950/70 dark:text-zinc-400">
+                <p className="mt-1.5 rounded-lg bg-zinc-50 px-2.5 py-2 leading-relaxed text-zinc-600 dark:bg-zinc-950/70 dark:text-zinc-400">
                   {t.analyticsDetailsBody}
                 </p>
               </details>
