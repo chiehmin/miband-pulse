@@ -57,6 +57,12 @@ export function keytelKcalPerMin(
 }
 
 const OFF_WRIST_GAP_SEC = 15 * 60;
+const MAX_PERIODIC_INTERVAL_SEC = 10 * 60;
+
+export interface SleepInterval {
+  startTime: number;
+  endTime: number;
+}
 
 /**
  * Flex-HR method (Spurr et al. 1988; Ceesay et al. 1989):
@@ -64,15 +70,17 @@ const OFF_WRIST_GAP_SEC = 15 * 60;
  * - Above it, total EE per minute follows the Keytel HR regression and the
  *   portion exceeding resting metabolism is counted as active energy.
  * Flex HR = RHR + 25% of heart-rate reserve (same threshold the strain model uses).
- * Off-wrist gaps (> 15 min) count as 1 min at current HR; periodic intervals (1–15 min)
- * integrate over the actual gap using midpoint HR so 10-min monitoring isn't halved and
- * single spikes don't inflate an entire window.
+ * Off-wrist gaps (> 15 min) count as 1 min at current HR (or inferred interval for 1s bursts);
+ * periodic intervals (<= 15 min) integrate up to 10 min (matching strain.ts) using midpoint HR.
+ * Confirmed sleep intervals are excluded from active burn so nocturnal elevated HR never
+ * credits exercise calories while asleep.
  */
 export function calculateHrEnergy(
   samples: HeartRateSample[],
   profile: EnergyProfile,
   restingHr: number | null,
   calibratedVo2Max?: number | null,
+  sleepIntervals?: SleepInterval[],
 ): HrEnergyResult | null {
   if (profile.weightKg == null || samples.length === 0) return null;
   const weight = profile.weightKg;
@@ -85,12 +93,32 @@ export function calculateHrEnergy(
     calculateBmrKcal({ ...profile, heightCm: profile.heightCm ?? fallbackHeight }) ?? 1500;
   const bmrPerMin = bmrDay / 1440;
 
-  const deduped = new Map<number, HeartRateSample>();
-  for (const s of samples) {
-    const prev = deduped.get(s.timestamp);
-    if (!prev || s.bpm > prev.bpm) deduped.set(s.timestamp, s);
+  let isStrictlyIncreasing = true;
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i].timestamp <= samples[i - 1].timestamp) {
+      isStrictlyIncreasing = false;
+      break;
+    }
   }
-  const sorted = [...deduped.values()].sort((a, b) => a.timestamp - b.timestamp);
+  let sorted: HeartRateSample[];
+  if (isStrictlyIncreasing) {
+    sorted = samples;
+  } else {
+    const deduped = new Map<number, HeartRateSample>();
+    for (const s of samples) {
+      const prev = deduped.get(s.timestamp);
+      if (!prev || s.bpm > prev.bpm) deduped.set(s.timestamp, s);
+    }
+    sorted = [...deduped.values()].sort((a, b) => a.timestamp - b.timestamp);
+  }
+
+  const normalizedSleep =
+    sleepIntervals && sleepIntervals.length > 0
+      ? [...sleepIntervals]
+          .filter((w) => Number.isFinite(w.startTime) && Number.isFinite(w.endTime) && w.endTime > w.startTime)
+          .sort((a, b) => a.startTime - b.startTime)
+      : null;
+  let sleepIdx = 0;
 
   let activeKcal = 0;
   let activeMinutes = 0;
@@ -100,11 +128,32 @@ export function calculateHrEnergy(
     const next = sorted[i + 1];
     const rawGap = next ? Math.max(0, next.timestamp - cur.timestamp) : 60;
     const isOffWrist = !next || rawGap > OFF_WRIST_GAP_SEC;
-    const dtSec = isOffWrist ? 60 : rawGap;
+    let dtSec: number;
+    if (isOffWrist) {
+      const prev = i > 0 ? sorted[i - 1] : null;
+      const prevGap = prev ? cur.timestamp - prev.timestamp : 60;
+      dtSec = prevGap > 0 && prevGap < 60 ? prevGap : 60;
+    } else {
+      dtSec = Math.min(MAX_PERIODIC_INTERVAL_SEC, rawGap);
+    }
     const effectiveBpm = !isOffWrist && rawGap > 60 ? (cur.bpm + next.bpm) / 2 : cur.bpm;
 
     const dtMin = dtSec / 60;
     coverageMinutes += dtMin;
+
+    if (normalizedSleep) {
+      while (sleepIdx < normalizedSleep.length && normalizedSleep[sleepIdx].endTime < cur.timestamp) {
+        sleepIdx++;
+      }
+      if (
+        sleepIdx < normalizedSleep.length &&
+        cur.timestamp >= normalizedSleep[sleepIdx].startTime &&
+        cur.timestamp <= normalizedSleep[sleepIdx].endTime
+      ) {
+        continue;
+      }
+    }
+
     if (effectiveBpm < flexHr) continue;
     const ee = keytelKcalPerMin(
       Math.min(effectiveBpm, maxHr + 5),

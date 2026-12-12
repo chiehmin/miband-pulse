@@ -88,9 +88,17 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
     input.hrvMs <= 300
   ) {
     if (lnHrvStats && rawHrvStats) {
-      const z = (Math.log(input.hrvMs) - lnHrvStats.mean) / lnHrvStats.std;
-      hrvComponent = zScoreToSubScore(z);
-      hrvDeltaPct = Math.round(((input.hrvMs - rawHrvStats.mean) / rawHrvStats.mean) * 100);
+      // Compare delta against geometric baseline mean exp(mean(ln HRV)) so its sign always
+      // matches the ln(HRV) Z-score (avoids Jensen's inequality sign contradiction).
+      const geoMean = Math.exp(lnHrvStats.mean);
+      hrvDeltaPct = Math.round(((input.hrvMs - geoMean) / geoMean) * 100);
+      if (validHrv.length >= 3) {
+        const z = (Math.log(input.hrvMs) - lnHrvStats.mean) / lnHrvStats.std;
+        hrvComponent = zScoreToSubScore(z);
+      } else {
+        // Require >= 3 prior nights before applying full Z-score swings (prevents Day-2 cliff)
+        hrvComponent = 70;
+      }
     } else {
       // First-day fallback before baseline exists
       hrvComponent = 70;
@@ -108,10 +116,14 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
     input.restingHrBpm <= 130
   ) {
     if (rhrStats) {
-      // Lower RHR than baseline = better recovery (inverted Z-score)
-      const z = (rhrStats.mean - input.restingHrBpm) / rhrStats.std;
-      rhrComponent = zScoreToSubScore(z);
       rhrDeltaBpm = Math.round((input.restingHrBpm - rhrStats.mean) * 10) / 10;
+      if (validRhr.length >= 3) {
+        // Lower RHR than baseline = better recovery (inverted Z-score)
+        const z = (rhrStats.mean - input.restingHrBpm) / rhrStats.std;
+        rhrComponent = zScoreToSubScore(z);
+      } else {
+        rhrComponent = 70;
+      }
     } else {
       rhrComponent = 70;
     }
@@ -140,9 +152,9 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
       hrvComponent,
       rhrComponent,
       sleepComponent,
-      hrvBaseline: rawHrvStats
+      hrvBaseline: rawHrvStats && lnHrvStats
         ? {
-            mean: Math.round(rawHrvStats.mean * 10) / 10,
+            mean: Math.round(Math.exp(lnHrvStats.mean) * 10) / 10,
             std: Math.round(rawHrvStats.std * 10) / 10,
             count: rawHrvStats.count,
           }
@@ -183,9 +195,9 @@ export function calculateRecovery(input: RecoveryInput): RecoveryResult {
     hrvComponent,
     rhrComponent,
     sleepComponent,
-    hrvBaseline: rawHrvStats
+    hrvBaseline: rawHrvStats && lnHrvStats
       ? {
-          mean: Math.round(rawHrvStats.mean * 10) / 10,
+          mean: Math.round(Math.exp(lnHrvStats.mean) * 10) / 10,
           std: Math.round(rawHrvStats.std * 10) / 10,
           count: rawHrvStats.count,
         }

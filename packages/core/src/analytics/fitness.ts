@@ -57,10 +57,11 @@ function median(values: number[]): number {
 
 /**
  * Safeguard against forgotten stop-watch timers / long idle tails:
- * When the wearable reports HR zone durations, require at least 65% of recorded workout
- * time to be within active HR zones (warm-up through extreme).
+ * When the wearable reports HR zone durations, require active HR zones to cover at least
+ * `minRatio` of recorded workout time (65% for running, 35% for brisk walking since
+ * 30–45% HRR brisk walks naturally hover near the 50% HRmax warm-up boundary).
  */
-function hasSufficientActiveZoneCoverage(w: WorkoutRecord): boolean {
+function hasSufficientActiveZoneCoverage(w: WorkoutRecord, minRatio: number): boolean {
   const z = w.zonesSec;
   if (!z) return true;
   const totalZoneSec =
@@ -69,8 +70,9 @@ function hasSufficientActiveZoneCoverage(w: WorkoutRecord): boolean {
     (Number.isFinite(z.aerobic) ? z.aerobic : 0) +
     (Number.isFinite(z.anaerobic) ? z.anaerobic : 0) +
     (Number.isFinite(z.extreme) ? z.extreme : 0);
+  // Zero across all buckets means the wearable/stream did not export zone durations.
   if (totalZoneSec <= 0) return true;
-  return totalZoneSec / w.durationSec >= 0.65;
+  return totalZoneSec / w.durationSec >= minRatio;
 }
 
 /**
@@ -106,10 +108,6 @@ export function estimateWorkoutVo2Max(
     return null;
   }
 
-  if (!hasSufficientActiveZoneCoverage(w)) {
-    return null;
-  }
-
   const speedMPerMin = w.distanceM / (w.durationSec / 60);
   if (!Number.isFinite(speedMPerMin)) return null;
 
@@ -123,6 +121,7 @@ export function estimateWorkoutVo2Max(
     sportText.includes('running') &&
     !/(trail|indoor|treadmill|mountain|cross_country|hike|walk)/.test(sportText);
   if (isFlatOutdoorRun) {
+    if (!hasSufficientActiveZoneCoverage(w, 0.65)) return null;
     if (w.durationSec < 900 || w.distanceM < 1500) return null;
     if (!(speedMPerMin >= 90 && speedMPerMin <= 350)) return null;
     if (
@@ -146,22 +145,22 @@ export function estimateWorkoutVo2Max(
     sportText.includes('walk') &&
     !/(indoor|treadmill|trail|mountain|hike)/.test(sportText);
   if (isFlatOutdoorWalk) {
+    if (!hasSufficientActiveZoneCoverage(w, 0.35)) return null;
     if (w.durationSec < 900 || w.distanceM < 1600) return null;
     if (!(speedMPerMin >= 83 && speedMPerMin <= 125)) return null;
     if (!(pctHrr >= 0.3 && pctHrr <= 0.85)) return null;
+    // Kline et al. (1987) is an adult equation requiring actual body weight (avoid fabricating weight).
+    if (
+      ctx.actualAge < 18 ||
+      ctx.weightKg == null ||
+      !Number.isFinite(ctx.weightKg) ||
+      ctx.weightKg < 30 ||
+      ctx.weightKg > 250
+    ) {
+      return null;
+    }
 
-    const weightKgUsed =
-      ctx.weightKg != null &&
-      Number.isFinite(ctx.weightKg) &&
-      ctx.weightKg >= 30 &&
-      ctx.weightKg <= 250
-        ? ctx.weightKg
-        : ctx.sex === 'male'
-          ? 72
-          : ctx.sex === 'female'
-            ? 58
-            : 65;
-    const weightLb = weightKgUsed * 2.20462262;
+    const weightLb = ctx.weightKg * 2.20462262;
     const sexCoef = ctx.sex === 'male' ? 1 : ctx.sex === 'female' ? 0 : 0.5;
     const mileTimeMin = 1609.344 / speedMPerMin;
     const vo2Walk =
