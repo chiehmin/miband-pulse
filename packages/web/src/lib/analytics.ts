@@ -754,13 +754,22 @@ async function sendAdHocEvent(
 
 export type MiLoginStep = 'password' | 'captcha' | 'otp';
 
+export interface AdHocTrackOptions {
+  force?: boolean;
+  fetchImpl?: typeof fetch;
+  versionOverride?: string;
+  endpointOverride?: string;
+  websiteIdOverride?: string;
+  hostnameOverride?: string;
+}
+
 /** Reports the outcome of a Mi Fitness login step. Raw error text is reduced to a coarse code. */
 export function trackMiLoginResult(
   result:
     | { status: 'success'; step: MiLoginStep; region?: string | null }
     | { status: 'challenge'; step: MiLoginStep; challenge: 'otp' | 'captcha' }
     | { status: 'error'; step: MiLoginStep; error: unknown },
-  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string } = {},
+  options: AdHocTrackOptions = {},
 ): Promise<boolean> {
   const data: UmamiData = { status: result.status, step: result.step };
   if (result.status === 'success') data.region = result.region ?? 'unknown';
@@ -779,7 +788,7 @@ export function trackMiLoginResult(
 export function trackMiRegionChanged(
   fromRegion: string | null | undefined,
   toRegion: string,
-  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string } = {},
+  options: AdHocTrackOptions = {},
 ): Promise<boolean> {
   const from = fromRegion?.trim() || 'unknown';
   const to = toRegion.trim();
@@ -794,7 +803,7 @@ export function trackMiRegionChanged(
 export function trackSyncFailure(
   syncStatus: SyncStatusInfo | null | undefined,
   region: string | null | undefined,
-  options: { force?: boolean; fetchImpl?: typeof fetch; versionOverride?: string; nowMs?: number } = {},
+  options: AdHocTrackOptions & { nowMs?: number } = {},
 ): Promise<boolean> {
   if (!syncStatus || syncStatus.lastSyncStatus !== 'error') return Promise.resolve(false);
   const code = classifyErrorMessage(syncStatus.lastSyncError);

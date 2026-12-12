@@ -10,6 +10,13 @@ fi
 echo "Installing APK: ${APK_FILE}"
 adb logcat -c
 adb install -r "${APK_FILE}"
+
+# Put the CI emulator offline before launching the release APK so automated smoke tests
+# verify startup + SQLite init without sending synthetic traffic to production Umami Cloud.
+adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1 || true
+adb shell svc wifi disable >/dev/null 2>&1 || true
+adb shell svc data disable >/dev/null 2>&1 || true
+
 adb shell am start -W -n dev.cmwang.mibandpulse/.MainActivity
 
 # Wait for WebView, CapacitorSQLite, and React app bootstrap to settle

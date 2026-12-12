@@ -43,8 +43,69 @@ jobs:
         run: node scripts/verify-umami.mjs ${{ secrets.UMAMI_TEST_WEBSITE_ID == '' && '--skip-cors' || '' }}
       - run: npm run build
 
+  umami-e2e:
+    name: Umami E2E (Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build -w @miband-pulse/core
+      - name: Start ephemeral PostgreSQL + official Umami server
+        run: |
+          cat <<'EOF' > /tmp/umami-e2e-compose.yml
+          services:
+            db:
+              image: postgres:16-alpine
+              environment:
+                POSTGRES_DB: umami
+                POSTGRES_USER: umami
+                POSTGRES_PASSWORD: umami-ci-password
+              healthcheck:
+                test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+                interval: 2s
+                timeout: 3s
+                retries: 20
+            umami:
+              image: ghcr.io/umami-software/umami:postgresql-latest
+              depends_on:
+                db:
+                  condition: service_healthy
+              ports:
+                - "127.0.0.1:3001:3000"
+              environment:
+                DATABASE_URL: postgresql://umami:umami-ci-password@db:5432/umami
+                DATABASE_TYPE: postgresql
+                APP_SECRET: miband-pulse-ci-ephemeral-secret
+          EOF
+          docker compose -f /tmp/umami-e2e-compose.yml up -d
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3001/api/heartbeat >/dev/null 2>&1; then
+              echo "Umami server ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Umami container did not become ready within 90s"
+          docker compose -f /tmp/umami-e2e-compose.yml logs --tail=80
+          exit 1
+      - name: Run real Umami end-to-end telemetry verification
+        env:
+          UMAMI_E2E_BASE_URL: http://127.0.0.1:3001
+        run: npx vitest run packages/web/src/__tests__/umami-e2e.test.ts
+      - name: Dump Umami logs on failure
+        if: failure()
+        run: docker compose -f /tmp/umami-e2e-compose.yml logs --tail=120
+      - name: Tear down ephemeral Umami stack
+        if: always()
+        run: docker compose -f /tmp/umami-e2e-compose.yml down -v
+
   docker:
-    needs: test-and-build
+    needs: [test-and-build, umami-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read
