@@ -556,6 +556,22 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     expect(resolveWearableModelName('lchz.watch.n65bgl')).toBe('Redmi Watch 5 Lite');
     expect(resolveWearableModelName('mijia.watch.o62')).toBe('Xiaomi Watch S4');
     expect(resolveWearableModelName('hmpace.watch.v7')).toBe('Xiaomi Smart Band 7');
+    expect(resolveWearableModelName('hmpace.watch.v6nfc')).toBe('Mi Smart Band 6 NFC');
+    // Generalized series prefix + variant suffix rules across miwear / mijia / lchz
+    expect(resolveWearableModelName('miwear.watch.p65gln')).toBe('Redmi Watch 6 NFC');
+    expect(resolveWearableModelName('miwear.watch.p65in')).toBe('Redmi Watch 6');
+    expect(resolveWearableModelName('mijia.watch.p65gln')).toBe('Redmi Watch 6 NFC');
+    expect(resolveWearableModelName('miwear.watch.o61gl')).toBe('Xiaomi Watch 5');
+    expect(resolveWearableModelName('miwear.watch.o61gllte')).toBe('Xiaomi Watch 5 eSIM');
+    expect(resolveWearableModelName('miwear.watch.p62gl')).toBe('Xiaomi Watch S5');
+    expect(resolveWearableModelName('mijia.watch.ltep62')).toBe('Xiaomi Watch S5 eSIM');
+    expect(resolveWearableModelName('miwear.watch.o63gl')).toBe('Xiaomi Watch S4 41mm');
+    expect(resolveWearableModelName('miwear.watch.n67gln')).toBe('Xiaomi Smart Band 9 Pro NFC');
+    expect(resolveWearableModelName('miwear.watch.q66glt')).toBe('Xiaomi Smart Band 11 Ceramic');
+    expect(resolveWearableModelName('lchz.watch.n65cn')).toBe('Redmi Watch 4');
+    expect(resolveWearableModelName('lchz.watch.n65ain')).toBe('Redmi Watch 5 Active');
+    expect(resolveWearableModelName('mijia.watch.n62sgl')).toBe('Xiaomi Watch S4 Sport');
+    expect(resolveWearableModelName('lchz.watch.m65sm')).toBe('Redmi Watch 3');
     // Uncatalogued future wearable falls back cleanly to its sanitized code
     expect(resolveWearableModelName('miwear.watch.r66gl')).toBe('miwear.watch.r66gl');
     // Virtual / PII inputs return null
