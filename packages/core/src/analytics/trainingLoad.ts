@@ -22,6 +22,7 @@ export interface TrainingLoadSummary {
   acwr: number | null;
   status: TrainingLoadStatus;
   activeSpanDays: number;
+  wornDays: number;
   calibrating: boolean;
   weeklyTrimpTotal: number;
   weeklyAerobicMin: number;
@@ -74,6 +75,7 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
       acwr: null,
       status: 'calibrating',
       activeSpanDays: 0,
+      wornDays: 0,
       calibrating: true,
       weeklyTrimpTotal: 0,
       weeklyAerobicMin: 0,
@@ -102,7 +104,6 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
   let chronicTrimp28d = round1(currentChronicAvg);
   let weeklyTrimpTotal = round1(acuteSum);
   let weeklyAerobicMin = Math.round(acuteSlice.reduce((sum, e) => sum + e.aerobicMin, 0));
-  let effectiveChronicWornDays = chronicWornDays;
   let effectiveAcuteWornDays = acuteWornDays;
 
   if (lastIsPartial) {
@@ -132,15 +133,18 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
         completedAcute.reduce((sum, e) => sum + e.aerobicMin, 0),
       );
       weeklyAerobicMin = Math.max(completedAerobic, weeklyAerobicMin);
-      effectiveChronicWornDays = completedChronicWorn;
       effectiveAcuteWornDays = completedAcuteWorn;
     }
   }
 
-  // Require >= 14 actual worn days (and >= 4 worn days in the 7-day acute window) so ACWR
-  // is non-tautological and never fabricated from sparse non-wear gaps.
-  const calibrating = effectiveChronicWornDays < 14 || effectiveAcuteWornDays < 4;
-  const acwr = !calibrating ? round2(acuteTrimp7d / Math.max(8, chronicTrimp28d)) : null;
+  // Show an early ACWR ratio once the chronic window strictly exceeds the 7-day acute window
+  // (>= 8 actual worn days, with >= 4 worn days in the recent 7d) so it is non-tautological;
+  // keep `calibrating: true` (suppressing overreaching caps) until 14 actual worn days.
+  // Use total `chronicWornDays` (including a partial today) for calibration progress so morning
+  // partial-day exclusion never regresses a 14-day user back to 13 days.
+  const hasEarlyRatio = chronicWornDays >= 8 && effectiveAcuteWornDays >= 4;
+  const calibrating = chronicWornDays < 14 || effectiveAcuteWornDays < 4;
+  const acwr = hasEarlyRatio ? round2(acuteTrimp7d / Math.max(8, chronicTrimp28d)) : null;
 
   let status: TrainingLoadStatus;
   if (calibrating || acwr == null) {
@@ -161,6 +165,7 @@ export function calculateTrainingLoad(entries: DailyLoadEntry[]): TrainingLoadSu
     acwr,
     status,
     activeSpanDays,
+    wornDays: chronicWornDays,
     calibrating,
     weeklyTrimpTotal,
     weeklyAerobicMin,

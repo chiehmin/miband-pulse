@@ -66,8 +66,13 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
+            ANDROID_VERSION_NAME="${VERSION_NAME}"
           else
-            VERSION_NAME="${BASE_VERSION}-nightly+${SHORT_SHA}"
+            # Keep Android's OS versionName strictly numeric after '+' (`X.Y.Z-nightly+<run>`)
+            # so Obtainium's standard version detection matches it 1:1 without pseudo-version mode,
+            # while embedding the commit SHA in VITE_APP_VERSION for Settings display.
+            VERSION_NAME="${BASE_VERSION}-nightly+${GITHUB_RUN_NUMBER}.${SHORT_SHA}"
+            ANDROID_VERSION_NAME="${BASE_VERSION}-nightly+${GITHUB_RUN_NUMBER}"
           fi
           ARTIFACT_VERSION="${VERSION_NAME/+/.}"
           # Compute monotonic SemVer-based versionCode (major*10000000 + minor*100000 + patch*1000 + run)
@@ -79,6 +84,7 @@ jobs:
           V_PAT="${V_PAT:-0}"
           VERSION_CODE=$(( V_MAJ * 10000000 + V_MIN * 100000 + V_PAT * 1000 + GITHUB_RUN_NUMBER ))
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "android_version_name=${ANDROID_VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "artifact_version=${ARTIFACT_VERSION}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
@@ -132,7 +138,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ steps.sign.outputs.signing_mode == 'release-secret' && secrets.ANDROID_KEY_ALIAS || 'mibandpulse' }}
           ANDROID_KEY_PASSWORD: ${{ steps.sign.outputs.signing_mode == 'release-secret' && secrets.ANDROID_KEY_PASSWORD || 'mibandpulse-ci' }}
           APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
-          APP_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          APP_VERSION_NAME: ${{ steps.meta.outputs.android_version_name }}
         run: |
           chmod +x gradlew
           for attempt in 1 2; do
@@ -231,7 +237,7 @@ jobs:
           if [[ "${GITHUB_REF_NAME}" == v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
           else
-            VERSION_NAME="${BASE_VERSION}-nightly+${SHORT_SHA}"
+            VERSION_NAME="${BASE_VERSION}-nightly+${GITHUB_RUN_NUMBER}.${SHORT_SHA}"
           fi
           ARTIFACT_VERSION="${VERSION_NAME/+/.}"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
@@ -399,9 +405,12 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           RUN_ID: ${{ github.run_id }}
           RUN_NUMBER: ${{ github.run_number }}
+          IOS_MARKETING_VERSION: ${{ needs.ios.outputs.ios_marketing_version }}
           NIGHTLY_VERSION: ${{ needs.ios.outputs.version_name }}
         run: |
           SHORT_SHA="${SHA:0:7}"
+          NIGHTLY_OS_VERSION="${IOS_MARKETING_VERSION}-nightly+${RUN_NUMBER}"
+          RELEASE_TITLE="Nightly Preview (v${NIGHTLY_OS_VERSION} · ${SHORT_SHA})"
           NOTES=$(cat <<EOF
           Rolling **Nightly Preview** (\`v${NIGHTLY_VERSION}\`, built from \`${REF_NAME}\` @ \`${SHORT_SHA}\`, run #${RUN_NUMBER}) after passing Android Emulator Smoke Test.
 
@@ -419,7 +428,7 @@ jobs:
             # that modify .github/workflows/*, which does not affect release metadata or asset uploads).
             gh api --method PATCH "repos/${REPO}/git/refs/tags/nightly" -f sha="${SHA}" -F force=true >/dev/null 2>&1 || true
             gh release edit nightly --repo "${REPO}" \
-              --title "Nightly Preview (${SHORT_SHA})" \
+              --title "${RELEASE_TITLE}" \
               --notes "${NOTES}" \
               --prerelease
             gh release upload nightly --repo "${REPO}" --clobber \
@@ -430,7 +439,7 @@ jobs:
             # Target default branch on initial creation so GITHUB_TOKEN never hits workflow-file ref guards.
             gh release create nightly --repo "${REPO}" \
               --target "${DEFAULT_BRANCH}" \
-              --title "Nightly Preview (${SHORT_SHA})" \
+              --title "${RELEASE_TITLE}" \
               --notes "${NOTES}" \
               --prerelease \
               nightly-assets/miband-pulse-nightly-android.apk \

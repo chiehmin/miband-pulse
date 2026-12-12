@@ -67,6 +67,7 @@ export interface TrainingLoadSummary {
   acwr: number | null;
   status: TrainingLoadStatus;
   activeSpanDays: number;
+  wornDays?: number;
   calibrating: boolean;
   weeklyTrimpTotal: number;
   weeklyAerobicMin: number;

@@ -141,6 +141,65 @@ describe('Core physiology & data-correctness fixes (#17)', () => {
     expect(gapRes.chronicTrimp28d).toBe(50);
     expect(gapRes.acwr).toBe(1);
     expect(gapRes.status).toBe('productive');
+
+    // 7 worn days is tautological (acute === chronic) -> acwr remains null
+    const sevenDays = Array.from({ length: 7 }, (_, i) => ({
+      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+      rawTrimp: 35,
+      strainPct: 40,
+      aerobicMin: 20,
+      hasHrData: true,
+    }));
+    const sevenRes = calculateTrainingLoad(sevenDays);
+    expect(sevenRes.wornDays).toBe(7);
+    expect(sevenRes.calibrating).toBe(true);
+    expect(sevenRes.acwr).toBeNull();
+
+    // 12 worn days shows a non-tautological early ACWR ratio while still calibrating toward 14d
+    const twelveDays = [
+      ...Array.from({ length: 5 }, (_, i) => ({
+        date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+        rawTrimp: 25,
+        strainPct: 30,
+        aerobicMin: 15,
+        hasHrData: true,
+      })),
+      ...Array.from({ length: 7 }, (_, i) => ({
+        date: `2026-12-${String(i + 6).padStart(2, '0')}`,
+        rawTrimp: 35,
+        strainPct: 40,
+        aerobicMin: 20,
+        hasHrData: true,
+      })),
+    ];
+    const twelveRes = calculateTrainingLoad(twelveDays);
+    expect(twelveRes.wornDays).toBe(12);
+    expect(twelveRes.calibrating).toBe(true);
+    expect(twelveRes.status).toBe('calibrating');
+    expect(twelveRes.acwr).toBeGreaterThan(1.05);
+
+    // Day 14 with a partial morning day must NOT regress back to 13 worn days
+    const fourteenWithPartialMorning = [
+      ...Array.from({ length: 13 }, (_, i) => ({
+        date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+        rawTrimp: 40,
+        strainPct: 45,
+        aerobicMin: 25,
+        hasHrData: true,
+      })),
+      {
+        date: '2026-12-14',
+        rawTrimp: 5,
+        strainPct: 8,
+        aerobicMin: 0,
+        hasHrData: true,
+        isPartialDay: true,
+      },
+    ];
+    const fourteenRes = calculateTrainingLoad(fourteenWithPartialMorning);
+    expect(fourteenRes.wornDays).toBe(14);
+    expect(fourteenRes.calibrating).toBe(false);
+    expect(fourteenRes.acwr).toBe(1);
   });
 
   it('excludes confirmed sleep intervals from active HR calories and uses 60-day RHR baseline fallback', () => {

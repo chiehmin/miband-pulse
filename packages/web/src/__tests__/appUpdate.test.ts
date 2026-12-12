@@ -140,15 +140,17 @@ describe('appUpdate semver & GitHub Release parsing', () => {
 
   it('recognizes nightly builds and only prompts for strictly newer stable releases', async () => {
     expect(isNightlyVersion('0.2.1-nightly+abc1234')).toBe(true);
+    expect(isNightlyVersion('0.2.1-nightly+85')).toBe(true);
+    expect(isNightlyVersion('0.2.1-nightly+85.abc1234')).toBe(true);
     expect(isNightlyVersion('v0.2.1-nightly')).toBe(true);
     expect(isNightlyVersion('0.2.1')).toBe(false);
     expect(isNightlyVersion('0.2.1-dev.42')).toBe(false);
 
     // Nightly built on top of 0.2.1 should NOT prompt to downgrade to 0.2.1
-    expect(hasStableUpdate('0.2.1', '0.2.1-nightly+abc1234')).toBe(false);
-    expect(hasStableUpdate('0.2.0', '0.2.1-nightly+abc1234')).toBe(false);
+    expect(hasStableUpdate('0.2.1', '0.2.1-nightly+85.abc1234')).toBe(false);
+    expect(hasStableUpdate('0.2.0', '0.2.1-nightly+85')).toBe(false);
     // Once a strictly newer stable release (0.2.2) ships, nightly SHOULD report an update
-    expect(hasStableUpdate('0.2.2', '0.2.1-nightly+abc1234')).toBe(true);
+    expect(hasStableUpdate('0.2.2', '0.2.1-nightly+85.abc1234')).toBe(true);
 
     const mockFetchSameStable: typeof fetch = async () =>
       new Response(

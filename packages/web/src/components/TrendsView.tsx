@@ -42,9 +42,14 @@ export function TrendsView({ lang, trends, days, loading = false, onChangeDays }
     },
   };
 
+  const wornDays = load?.wornDays ?? load?.activeSpanDays ?? 0;
+
   const loadBadgeMap: Record<TrainingLoadStatus, { label: string; cls: string }> = {
     calibrating: {
-      label: t.loadStatusCalibrating,
+      label:
+        wornDays > 0
+          ? `${t.loadStatusCalibrating} · ${Math.min(wornDays, 14)}/14${lang === 'zh-TW' ? ' 天' : 'd'}`
+          : t.loadStatusCalibrating,
       cls: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
     },
     undertraining: {
@@ -66,7 +71,7 @@ export function TrendsView({ lang, trends, days, loading = false, onChangeDays }
   };
 
   const loadSummaryMap: Record<TrainingLoadStatus, string> = {
-    calibrating: t.loadSummaryCalibrating,
+    calibrating: t.loadSummaryCalibrating.replace('{days}', String(Math.min(wornDays, 14))),
     undertraining: t.loadSummaryUndertraining,
     maintaining: t.loadSummaryMaintaining,
     productive: t.loadSummaryProductive,
