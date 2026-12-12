@@ -16,7 +16,8 @@ import type {
   WorkoutSummary,
 } from './types';
 
-export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+import { IS_DEMO_MODE } from './demoMode';
+export { IS_DEMO_MODE };
 
 interface DemoMemberState {
   user: AuthUser;

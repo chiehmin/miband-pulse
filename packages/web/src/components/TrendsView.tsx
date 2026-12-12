@@ -126,47 +126,47 @@ export function TrendsView({ lang, trends, days, onChangeDays }: TrendsViewProps
             </p>
 
             <div className="mt-3.5 grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                <div className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
-                  <span>{t.acute7dLabel}</span>
+              <div className="flex min-w-0 flex-col rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="flex items-center gap-1 text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
+                  <span className="truncate">{t.acute7dLabel}</span>
                   <InfoTip text={t.tipAcuteLoad} align="left" />
                 </div>
-                <div className="mt-2 flex items-baseline gap-1 tabular-nums">
-                  <span className="text-xl font-bold leading-none text-cyan-600 dark:text-cyan-400 sm:text-2xl">
+                <div className="mt-2 flex flex-wrap items-baseline gap-1 tabular-nums">
+                  <span className="text-lg font-bold leading-none text-cyan-600 dark:text-cyan-400 sm:text-2xl">
                     {load.acuteTrimp7d}
                   </span>
                   <span className="text-[10px] font-medium text-zinc-500">{t.loadUnit}</span>
                 </div>
-                <div className="mt-1.5 whitespace-nowrap text-[10px] leading-tight text-zinc-500">
+                <div className="mt-1.5 text-[10px] leading-tight text-zinc-500">
                   {t.acute7dSub}
                 </div>
               </div>
-              <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                <div className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
-                  <span>{t.chronic28dLabel}</span>
+              <div className="flex min-w-0 flex-col rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="flex items-center gap-1 text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
+                  <span className="truncate">{t.chronic28dLabel}</span>
                   <InfoTip text={t.tipChronicLoad} align="center" />
                 </div>
-                <div className="mt-2 flex items-baseline gap-1 tabular-nums">
-                  <span className="text-xl font-bold leading-none text-zinc-900 dark:text-zinc-100 sm:text-2xl">
+                <div className="mt-2 flex flex-wrap items-baseline gap-1 tabular-nums">
+                  <span className="text-lg font-bold leading-none text-zinc-900 dark:text-zinc-100 sm:text-2xl">
                     {load.chronicTrimp28d}
                   </span>
                   <span className="text-[10px] font-medium text-zinc-500">{t.loadUnit}</span>
                 </div>
-                <div className="mt-1.5 whitespace-nowrap text-[10px] leading-tight text-zinc-500">
+                <div className="mt-1.5 text-[10px] leading-tight text-zinc-500">
                   {t.chronic28dSub}
                 </div>
               </div>
-              <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                <div className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
-                  <span>{t.acwrLabel}</span>
+              <div className="flex min-w-0 flex-col rounded-xl bg-zinc-100/90 p-2.5 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="flex items-center gap-1 text-[11px] font-medium leading-4 text-zinc-500 dark:text-zinc-400">
+                  <span className="truncate">{t.acwrLabel}</span>
                   <InfoTip text={t.tipAcwr} align="right" />
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-                  <span className="text-xl font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-2xl">
+                  <span className="text-lg font-bold leading-none text-emerald-600 dark:text-emerald-400 sm:text-2xl">
                     {load.acwr != null ? `${load.acwr.toFixed(2)}×` : '—'}
                   </span>
                 </div>
-                <div className="mt-1.5 whitespace-nowrap text-[10px] leading-tight text-zinc-500">
+                <div className="mt-1.5 text-[10px] leading-tight text-zinc-500">
                   {t.acwrSweetSpot}
                 </div>
               </div>

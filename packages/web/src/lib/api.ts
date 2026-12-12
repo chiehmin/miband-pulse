@@ -1,4 +1,4 @@
-import { IS_DEMO_MODE, demoApiRequest, demoLoginToServer, demoPingServer } from './demoData';
+import { IS_DEMO_MODE } from './demoMode';
 import { getLocalApiAdapter } from './localAdapter';
 import {
   AccountInfoResponse,
@@ -35,6 +35,7 @@ export async function pingServer(token = ''): Promise<PingResult> {
     return local.ping();
   }
   if (IS_DEMO_MODE) {
+    const { demoPingServer } = await import('./demoData');
     return demoPingServer();
   }
   const headers: Record<string, string> = {};
@@ -82,6 +83,7 @@ export async function loginToServer(credentials: {
     return { token: '', expiresAt: null, user: null };
   }
   if (IS_DEMO_MODE) {
+    const { demoLoginToServer } = await import('./demoData');
     return demoLoginToServer();
   }
   const res = await fetch('/api/auth/login', {
@@ -119,6 +121,7 @@ export class PulseApiClient {
       return local.request<T>(path, init);
     }
     if (IS_DEMO_MODE) {
+      const { demoApiRequest } = await import('./demoData');
       return demoApiRequest<T>(path, init);
     }
     const headers = new Headers(init.headers);
@@ -155,20 +158,20 @@ export class PulseApiClient {
     return data;
   }
 
-  getToday(): Promise<DailyOverview> {
-    return this.request('/api/dashboard/today');
+  getToday(signal?: AbortSignal): Promise<DailyOverview> {
+    return this.request('/api/dashboard/today', signal ? { signal } : {});
   }
 
-  getDay(date: string): Promise<DailyOverview> {
-    return this.request(`/api/dashboard/day/${date}`);
+  getDay(date: string, signal?: AbortSignal): Promise<DailyOverview> {
+    return this.request(`/api/dashboard/day/${date}`, signal ? { signal } : {});
   }
 
-  getTrends(days = 30): Promise<TrendsResponse> {
-    return this.request(`/api/dashboard/trends?days=${days}`);
+  getTrends(days = 30, signal?: AbortSignal): Promise<TrendsResponse> {
+    return this.request(`/api/dashboard/trends?days=${days}`, signal ? { signal } : {});
   }
 
-  getMiStatus(): Promise<MiStatusResponse> {
-    return this.request('/api/mi/status');
+  getMiStatus(signal?: AbortSignal): Promise<MiStatusResponse> {
+    return this.request('/api/mi/status', signal ? { signal } : {});
   }
 
   updateMiRegion(region: string): Promise<{ ok: boolean; region: string; healthHost: string }> {

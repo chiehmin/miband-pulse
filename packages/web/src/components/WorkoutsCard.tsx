@@ -10,7 +10,7 @@ import {
   Timer,
   Wind,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { copy, Lang } from '../lib/i18n';
 import { WorkoutSummary } from '../lib/types';
 
@@ -23,36 +23,37 @@ interface WorkoutsCardProps {
   compact?: boolean;
 }
 
+const SPORT_NAME_KEY_MAP: Record<string, keyof (typeof copy)['en']> = {
+  outdoor_running: 'sportOutdoorRunning',
+  running: 'sportOutdoorRunning',
+  indoor_running: 'sportIndoorRunning',
+  treadmill: 'sportIndoorRunning',
+  outdoor_walking: 'sportOutdoorWalking',
+  walking: 'sportOutdoorWalking',
+  indoor_walking: 'sportIndoorWalking',
+  outdoor_riding: 'sportOutdoorRiding',
+  cycling: 'sportOutdoorRiding',
+  riding: 'sportOutdoorRiding',
+  indoor_riding: 'sportIndoorRiding',
+  spinning: 'sportIndoorRiding',
+  pool_swimming: 'sportPoolSwimming',
+  swimming: 'sportPoolSwimming',
+  free_training: 'sportFreeTraining',
+  strength_training: 'sportFreeTraining',
+  hiking: 'sportHiking',
+  mountaineering: 'sportHiking',
+  badminton: 'sportBadminton',
+  yoga: 'sportYoga',
+  elliptical: 'sportElliptical',
+  rowing: 'sportRowing',
+};
+
 function localizeSportName(sportKey: string, category: string, lang: Lang): string {
   const t = copy[lang];
-  const map: Record<string, string> = {
-    outdoor_running: t.sportOutdoorRunning,
-    running: t.sportOutdoorRunning,
-    indoor_running: t.sportIndoorRunning,
-    treadmill: t.sportIndoorRunning,
-    outdoor_walking: t.sportOutdoorWalking,
-    walking: t.sportOutdoorWalking,
-    indoor_walking: t.sportIndoorWalking,
-    outdoor_riding: t.sportOutdoorRiding,
-    cycling: t.sportOutdoorRiding,
-    riding: t.sportOutdoorRiding,
-    indoor_riding: t.sportIndoorRiding,
-    spinning: t.sportIndoorRiding,
-    pool_swimming: t.sportPoolSwimming,
-    swimming: t.sportPoolSwimming,
-    free_training: t.sportFreeTraining,
-    strength_training: t.sportFreeTraining,
-    hiking: t.sportHiking,
-    mountaineering: t.sportHiking,
-    badminton: t.sportBadminton,
-    yoga: t.sportYoga,
-    elliptical: t.sportElliptical,
-    rowing: t.sportRowing,
-  };
-  const keyNorm = sportKey.toLowerCase();
-  const catNorm = category.toLowerCase();
-  if (map[keyNorm]) return map[keyNorm];
-  if (map[catNorm]) return map[catNorm];
+  const keyProp = SPORT_NAME_KEY_MAP[sportKey.toLowerCase()];
+  if (keyProp) return t[keyProp];
+  const catProp = SPORT_NAME_KEY_MAP[category.toLowerCase()];
+  if (catProp) return t[catProp];
   return sportKey
     .replace(/[_-]+/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -97,7 +98,12 @@ function formatWorkoutTime(startTime: number, compact?: boolean): string {
   return `${mon}/${day} ${hh}:${mm}`;
 }
 
-export function WorkoutsCard({ lang, workouts, days, compact = false }: WorkoutsCardProps) {
+export const WorkoutsCard = memo(function WorkoutsCard({
+  lang,
+  workouts,
+  days,
+  compact = false,
+}: WorkoutsCardProps) {
   const t = copy[lang];
   const [page, setPage] = useState(1);
 
@@ -105,9 +111,17 @@ export function WorkoutsCard({ lang, workouts, days, compact = false }: Workouts
     setPage(1);
   }, [days, workouts.length]);
 
-  const totalSec = workouts.reduce((s, w) => s + w.durationSec, 0);
-  const totalDistKm = workouts.reduce((s, w) => s + (w.distanceM ?? 0), 0) / 1000;
-  const totalKcal = workouts.reduce((s, w) => s + (w.calories ?? 0), 0);
+  const { totalSec, totalDistKm, totalKcal } = useMemo(() => {
+    let sec = 0;
+    let dist = 0;
+    let kcal = 0;
+    for (const w of workouts) {
+      sec += w.durationSec;
+      dist += w.distanceM ?? 0;
+      kcal += w.calories ?? 0;
+    }
+    return { totalSec: sec, totalDistKm: dist / 1000, totalKcal: kcal };
+  }, [workouts]);
 
   const totalPages = Math.max(1, Math.ceil(workouts.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -327,4 +341,4 @@ export function WorkoutsCard({ lang, workouts, days, compact = false }: Workouts
       )}
     </div>
   );
-}
+});

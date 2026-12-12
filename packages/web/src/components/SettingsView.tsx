@@ -20,7 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ApiAuthError, PulseApiClient } from '../lib/api';
-import { IS_DEMO_MODE } from '../lib/demoData';
+import { IS_DEMO_MODE } from '../lib/demoMode';
 import {
   isAnalyticsBuildEnabled,
   isAnalyticsEnabled,
@@ -100,6 +100,7 @@ export function SettingsView({
   const [syncIntervalDraft, setSyncIntervalDraft] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
   const [captchaCode, setCaptchaCode] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [challenge, setChallenge] = useState<{
@@ -255,15 +256,14 @@ export function SettingsView({
 
   useEffect(() => {
     if (!localAdapter?.subscribeDataUpdated) return;
-    const update = () => {
+    setBgSyncing(localAdapter.getSyncState?.().syncing ?? false);
+    return localAdapter.subscribeDataUpdated(() => {
       const syncingNow = localAdapter.getSyncState?.().syncing ?? false;
       setBgSyncing(syncingNow);
       if (!syncingNow) {
         void api.getMiStatus().then(setMiStatus).catch(() => {});
       }
-    };
-    update();
-    return localAdapter.subscribeDataUpdated(update);
+    });
   }, [api, localAdapter]);
 
   useEffect(() => {
@@ -440,7 +440,9 @@ export function SettingsView({
           .replace('{spo2}', String(r.spo2 ?? 0)),
       );
       await refresh();
-      onDataChanged();
+      if (!isStandalone) {
+        onDataChanged();
+      }
     } catch (err) {
       handleApiError(err, setError);
     } finally {
@@ -643,7 +645,7 @@ export function SettingsView({
 
   async function handleClearLocalCache() {
     if (!localAdapter?.clearLocalData) return;
-    if (!window.confirm(t.clearLocalCacheConfirm)) return;
+    setConfirmClearCache(false);
     setError(null);
     setMessage(null);
     setBusy(true);
@@ -651,7 +653,9 @@ export function SettingsView({
       await localAdapter.clearLocalData();
       setMessage(t.clearLocalCacheDone);
       await refresh();
-      onDataChanged();
+      if (!isStandalone) {
+        onDataChanged();
+      }
     } catch (err) {
       handleApiError(err, setError);
     } finally {
@@ -973,6 +977,9 @@ export function SettingsView({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="username"
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
@@ -984,6 +991,7 @@ export function SettingsView({
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
                 />
               </div>
@@ -1112,15 +1120,41 @@ export function SettingsView({
               {t.standaloneSyncHint}
             </p>
             {localAdapter.clearLocalData && (
-              <button
-                type="button"
-                disabled={busy || syncBusy || bgSyncing}
-                onClick={() => void handleClearLocalCache()}
-                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {t.clearLocalCacheBtn}
-              </button>
+              confirmClearCache ? (
+                <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
+                  <p className="text-xs leading-relaxed text-rose-800 dark:text-rose-200">
+                    {t.clearLocalCacheConfirm}
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || syncBusy || bgSyncing}
+                      onClick={() => void handleClearLocalCache()}
+                      className="flex-1 rounded-lg bg-rose-600 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {t.clearLocalCacheBtn}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmClearCache(false)}
+                      className="flex-1 rounded-lg border border-zinc-200 bg-white py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+                    >
+                      {t.cancel}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || syncBusy || bgSyncing}
+                  onClick={() => setConfirmClearCache(true)}
+                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {t.clearLocalCacheBtn}
+                </button>
+              )
             )}
           </div>
         ) : (
