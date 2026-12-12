@@ -14,7 +14,22 @@ const appVersion = (process.env.VITE_APP_VERSION || rootPkg.version || '0.2.1').
 export default defineConfig({
   base: './',
   publicDir: path.resolve(__dirname, '../web/public'),
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'strip-web-only-pwa-files',
+      closeBundle() {
+        const distDir = path.resolve(__dirname, 'dist');
+        for (const file of ['sw.js', 'manifest.webmanifest']) {
+          const target = path.join(distDir, file);
+          if (fs.existsSync(target)) {
+            fs.rmSync(target, { force: true });
+          }
+        }
+      },
+    },
+  ],
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
   },

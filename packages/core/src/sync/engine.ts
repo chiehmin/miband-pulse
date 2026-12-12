@@ -33,6 +33,11 @@ export interface PullSyncOptions {
    */
   lastHrDataSec?: number;
   /**
+   * Already-known sanitized wearable model slug. When set on an incremental sync,
+   * skips the redundant `/app/v1/source/get_source_list` round-trip.
+   */
+  knownDeviceModel?: string | null;
+  /**
    * Called immediately when `passToken` refresh rotates credentials — before retrying
    * the data pull — so newly issued tokens are persisted even if the retry batch fails.
    */
@@ -173,11 +178,19 @@ export async function pullMiFitnessBatch(
     ),
     runStream(
       'resting_latest',
-      client.fetchLatest(['resting_heart_rate'], Math.max(days + 5, 60)),
+      client.fetchLatest(['resting_heart_rate'], isIncremental ? 7 : Math.max(days + 5, 60)),
       [],
       false,
     ),
-    runStream('spo2', client.fetchAllByTime('spo2', hrStartSec, nowSec), [], false),
+    runStream(
+      'spo2',
+      client.fetchAllByTimeChunked('spo2', hrStartSec, nowSec, {
+        chunkSec: 3 * 86_400,
+        concurrency: 4,
+      }),
+      [],
+      false,
+    ),
     runStream(
       'steps',
       client.fetchAllByTimeChunked('steps', hourlyQueryStartSec, nowSec, {
@@ -197,7 +210,14 @@ export async function pullMiFitnessBatch(
       false,
     ),
     runStream('sport_records', client.fetchSportRecords(lowFreqStartSec, nowSec), [], false),
-    runStream('device_model', client.fetchWearableModel(), null, false),
+    runStream(
+      'device_model',
+      isIncremental && options.knownDeviceModel
+        ? Promise.resolve(options.knownDeviceModel)
+        : client.fetchWearableModel(),
+      null,
+      false,
+    ),
   ]);
 
   const outcomes: Array<StreamOutcome<unknown>> = [
@@ -264,7 +284,8 @@ export async function pullMiFitnessWithAutoRefresh(
   } catch (err) {
     if (err instanceof MiAuthExpiredError && activeCreds.passToken) {
       const refreshed = await refreshSession(activeCreds, transport);
-      const region = await discoverRegion(refreshed, transport);
+      // Preserve the already-known regional shard on token refresh instead of probing all 6 global hosts.
+      const region = activeCreds.region || (await discoverRegion(refreshed, transport));
       activeCreds = { ...refreshed, region };
       credentialsUpdated = true;
       await options.onCredentialsRefreshed?.(activeCreds);

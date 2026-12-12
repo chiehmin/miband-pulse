@@ -103,12 +103,12 @@ export class SyncScheduler {
     try {
       const nowSec = Math.floor(Date.now() / 1000);
       const dueUsers = this.db.listUsers().filter((user) => {
-        if (!this.db.loadMiCredentials(user.id)) return false;
         if (this.isSyncing(user.id)) return false;
         const intervalMin = this.effectiveIntervalMinutes(user.id);
         if (intervalMin <= 0) return false;
         const status = this.db.getSyncStatus(user.id);
-        return this.isUserDue(status, intervalMin, nowSec);
+        if (!this.isUserDue(status, intervalMin, nowSec)) return false;
+        return this.db.hasMiCredentials(user.id);
       });
 
       let idx = 0;
@@ -132,6 +132,29 @@ export class SyncScheduler {
       );
     } finally {
       this.tickBusy = false;
+    }
+  }
+
+  /**
+   * Two-phase initial sync after Xiaomi sign-in:
+   * 1. Quick 3-day sync so Today's Recovery, Strain, Sleep & Vitals hydrate within seconds.
+   * 2. Full 60-day background backfill immediately afterward for baselines & Trends.
+   */
+  async syncInitial(userId = DEFAULT_USER_ID): Promise<void> {
+    const expectedEpoch = this.getCredEpoch(userId);
+    try {
+      await this.syncNow(3, userId, { incremental: false });
+    } catch (err) {
+      console.error('[MiBand Pulse] Quick initial sync failed:', (err as Error).message);
+      return;
+    }
+    if (this.getCredEpoch(userId) !== expectedEpoch || !this.db.hasMiCredentials(userId)) {
+      return;
+    }
+    try {
+      await this.syncNow(60, userId, { incremental: false });
+    } catch (err) {
+      console.error('[MiBand Pulse] 60-day background backfill failed:', (err as Error).message);
     }
   }
 
@@ -208,6 +231,7 @@ export class SyncScheduler {
         {
           ...(sinceSec ? { sinceSec } : {}),
           ...(lastHrDataSec ? { lastHrDataSec } : {}),
+          knownDeviceModel: prevStatus.deviceModel ?? null,
           onCredentialsRefreshed: (refreshed) => {
             if (!isStale()) {
               this.db.saveMiCredentials(refreshed, userId);

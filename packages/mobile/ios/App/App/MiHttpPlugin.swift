@@ -16,28 +16,79 @@ private func isAllowedXiaomiUrl(_ url: URL) -> Bool {
         || host.hasSuffix(".mi.com")
 }
 
-/// Delegate that either blocks redirects (letting JS inspect 3xx Location & Set-Cookie)
-/// or validates allowed HTTPS Xiaomi hosts while stripping Cookie/Authorization across hosts.
-private final class MiRedirectControlDelegate: NSObject, URLSessionTaskDelegate {
+private func classifyUrlErrorPrefix(_ error: Error) -> String {
+    let nsErr = error as NSError
+    if nsErr.domain == NSURLErrorDomain {
+        switch nsErr.code {
+        case NSURLErrorTimedOut:
+            return "[timeout] "
+        case NSURLErrorNotConnectedToInternet,
+             NSURLErrorNetworkConnectionLost,
+             NSURLErrorCannotFindHost,
+             NSURLErrorCannotConnectToHost,
+             NSURLErrorDNSLookupFailed,
+             NSURLErrorSecureConnectionFailed,
+             NSURLErrorInternationalRoamingOff,
+             NSURLErrorCallIsActive,
+             NSURLErrorDataNotAllowed,
+             NSURLErrorResourceUnavailable,
+             NSURLErrorCannotLoadFromNetwork,
+             NSURLErrorCancelled:
+            return "[network] "
+        default:
+            break
+        }
+    }
+    return ""
+}
+
+private final class MiTaskState {
+    let call: CAPPluginCall
+    let responseType: String
+    var httpResponse: HTTPURLResponse?
+    var data = Data()
+    var blockedRedirect = false
+    var oversized = false
+    var timedOut = false
+    var deadlineItem: DispatchWorkItem?
+
+    init(call: CAPPluginCall, responseType: String) {
+        self.call = call
+        self.responseType = responseType
+    }
+}
+
+/// Delegate that handles streaming byte-cap enforcement, total request deadlines,
+/// and redirect control (either blocking redirects so JS inspects 3xx Location & Set-Cookie,
+/// or validating allowed HTTPS Xiaomi hosts while stripping Cookie/Authorization across hosts).
+private final class MiSessionDelegate: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
     private let disableRedirects: Bool
     private let lock = NSLock()
-    private var blockedTaskIds = Set<Int>()
+    private var states: [Int: MiTaskState] = [:]
 
     init(disableRedirects: Bool) {
         self.disableRedirects = disableRedirects
     }
 
-    private func markBlocked(_ taskId: Int) {
-        lock.lock()
-        blockedTaskIds.insert(taskId)
-        lock.unlock()
-    }
+    func register(task: URLSessionDataTask, call: CAPPluginCall, responseType: String, totalTimeoutSec: TimeInterval) {
+        let taskId = task.taskIdentifier
+        let state = MiTaskState(call: call, responseType: responseType)
+        let deadlineItem = DispatchWorkItem { [weak self, weak task] in
+            guard let self = self else { return }
+            self.lock.lock()
+            if let st = self.states[taskId] {
+                st.timedOut = true
+            }
+            self.lock.unlock()
+            task?.cancel()
+        }
+        state.deadlineItem = deadlineItem
 
-    func consumeBlocked(_ taskId: Int) -> Bool {
         lock.lock()
-        let wasBlocked = blockedTaskIds.remove(taskId) != nil
+        states[taskId] = state
         lock.unlock()
-        return wasBlocked
+
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + totalTimeoutSec, execute: deadlineItem)
     }
 
     func urlSession(
@@ -52,7 +103,9 @@ private final class MiRedirectControlDelegate: NSObject, URLSessionTaskDelegate 
             return
         }
         guard let nextUrl = request.url, isAllowedXiaomiUrl(nextUrl) else {
-            markBlocked(task.taskIdentifier)
+            lock.lock()
+            states[task.taskIdentifier]?.blockedRedirect = true
+            lock.unlock()
             completionHandler(nil)
             task.cancel()
             return
@@ -66,14 +119,116 @@ private final class MiRedirectControlDelegate: NSObject, URLSessionTaskDelegate 
         }
         completionHandler(sanitized)
     }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard let httpResponse = response as? HTTPURLResponse else {
+            completionHandler(.cancel)
+            return
+        }
+        if httpResponse.expectedContentLength > Int64(kMaxMiHttpResponseBytes) {
+            lock.lock()
+            states[dataTask.taskIdentifier]?.oversized = true
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        lock.lock()
+        states[dataTask.taskIdentifier]?.httpResponse = httpResponse
+        lock.unlock()
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        var shouldCancel = false
+        lock.lock()
+        if let state = states[dataTask.taskIdentifier] {
+            if state.data.count + data.count > kMaxMiHttpResponseBytes {
+                state.oversized = true
+                state.data.removeAll(keepingCapacity: false)
+                shouldCancel = true
+            } else {
+                state.data.append(data)
+            }
+        }
+        lock.unlock()
+        if shouldCancel {
+            dataTask.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        let state = states.removeValue(forKey: task.taskIdentifier)
+        lock.unlock()
+
+        guard let state = state else { return }
+        state.deadlineItem?.cancel()
+        state.deadlineItem = nil
+
+        if state.blockedRedirect {
+            state.call.reject("Blocked redirect: MiHttp only allows HTTPS redirects to Xiaomi/Mi domains.")
+            return
+        }
+        if state.oversized {
+            state.call.reject("MiHttp response exceeded maximum size limit.")
+            return
+        }
+        if state.timedOut {
+            state.call.reject("MiHttp request failed: [timeout] Request exceeded total timeout limit.")
+            return
+        }
+        if let error = error {
+            let prefix = classifyUrlErrorPrefix(error)
+            state.call.reject("MiHttp request failed: \(prefix)\(error.localizedDescription)", nil, error)
+            return
+        }
+
+        guard let httpResponse = state.httpResponse ?? (task.response as? HTTPURLResponse) else {
+            state.call.reject("MiHttp received non-HTTP response.")
+            return
+        }
+
+        var headersOut: [String: String] = [:]
+        var setCookies: [String] = []
+
+        for (rawKey, rawVal) in httpResponse.allHeaderFields {
+            let key = String(describing: rawKey).lowercased()
+            let value = String(describing: rawVal)
+            headersOut[key] = value
+            if key == "set-cookie" && !value.isEmpty {
+                setCookies.append(value)
+            }
+        }
+
+        let payload: String
+        if state.responseType == "bytes" {
+            payload = state.data.base64EncodedString()
+        } else {
+            // Lossy UTF-8 decoding (matching Android/Web fetch) so non-UTF8 bytes never wipe the body.
+            payload = String(decoding: state.data, as: UTF8.self)
+        }
+
+        state.call.resolve([
+            "status": httpResponse.statusCode,
+            "headers": headersOut,
+            "setCookies": setCookies,
+            "data": payload
+        ])
+    }
 }
 
 /// Lightweight native HTTP transport for Xiaomi Passport and Mi Fitness Cloud.
 ///
 /// Reuses shared ephemeral `URLSession` pools (preserving HTTP/2 multiplexing & TLS
 /// session reuse while keeping automatic cookies/caching disabled), enforces HTTPS +
-/// Xiaomi host allowlists, strips cookies across hosts on redirect, and decodes UTF-8
-/// lossily so non-UTF8 error pages never erase diagnostics or auth-expiry detection.
+/// Xiaomi host allowlists, strips cookies across hosts on redirect, enforces streaming
+/// 16 MiB byte caps + total request deadlines, and emits locale-independent `[timeout]`
+/// / `[network]` prefixes so JS retry logic works identically across all device locales.
 @objc(MiHttpPlugin)
 public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MiHttpPlugin"
@@ -83,8 +238,8 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let sessionLock = NSLock()
-    private let blockingDelegate = MiRedirectControlDelegate(disableRedirects: true)
-    private let followingDelegate = MiRedirectControlDelegate(disableRedirects: false)
+    private let blockingDelegate = MiSessionDelegate(disableRedirects: true)
+    private let followingDelegate = MiSessionDelegate(disableRedirects: false)
     private var _blockingSession: URLSession?
     private var _followingSession: URLSession?
 
@@ -94,7 +249,8 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         config.httpCookieAcceptPolicy = .never
         config.httpCookieStorage = nil
         config.urlCache = nil
-        config.httpMaximumConnectionsPerHost = 6
+        config.httpMaximumConnectionsPerHost = 8
+        config.timeoutIntervalForResource = 60
         return config
     }
 
@@ -165,63 +321,8 @@ public class MiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
 
         let session = getSession(disableRedirects: disableRedirects)
         let delegate = disableRedirects ? blockingDelegate : followingDelegate
-        weak var taskRef: URLSessionDataTask?
-        let task = session.dataTask(with: urlRequest) { data, response, error in
-            if let taskId = taskRef?.taskIdentifier, delegate.consumeBlocked(taskId) {
-                call.reject("Blocked redirect: MiHttp only allows HTTPS redirects to Xiaomi/Mi domains.")
-                return
-            }
-
-            if let error = error {
-                call.reject("MiHttp request failed: \(error.localizedDescription)", nil, error)
-                return
-            }
-
-            guard let httpResponse = response as? HTTPURLResponse else {
-                call.reject("MiHttp received non-HTTP response.")
-                return
-            }
-
-            if httpResponse.expectedContentLength > Int64(kMaxMiHttpResponseBytes) {
-                call.reject("MiHttp response exceeded maximum size limit.")
-                return
-            }
-
-            let rawBytes = data ?? Data()
-            if rawBytes.count > kMaxMiHttpResponseBytes {
-                call.reject("MiHttp response exceeded maximum size limit.")
-                return
-            }
-
-            var headersOut: [String: String] = [:]
-            var setCookies: [String] = []
-
-            for (rawKey, rawVal) in httpResponse.allHeaderFields {
-                let key = String(describing: rawKey).lowercased()
-                let value = String(describing: rawVal)
-                headersOut[key] = value
-                if key == "set-cookie" && !value.isEmpty {
-                    setCookies.append(value)
-                }
-            }
-
-            let payload: String
-            if responseType == "bytes" {
-                payload = rawBytes.base64EncodedString()
-            } else {
-                // Lossy UTF-8 decoding (matching Android/Web fetch) so non-UTF8 bytes never wipe the body.
-                payload = String(decoding: rawBytes, as: UTF8.self)
-            }
-
-            call.resolve([
-                "status": httpResponse.statusCode,
-                "headers": headersOut,
-                "setCookies": setCookies,
-                "data": payload
-            ])
-        }
-
-        taskRef = task
+        let task = session.dataTask(with: urlRequest)
+        delegate.register(task: task, call: call, responseType: responseType, totalTimeoutSec: timeoutSec + 1.0)
         task.resume()
     }
 }

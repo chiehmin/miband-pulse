@@ -14,7 +14,7 @@ export const STANDALONE_SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
     bpm INTEGER NOT NULL,
     source TEXT NOT NULL DEFAULT 'heart_rate'
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_hr_date ON heart_rate_samples(date);`,
+  `CREATE INDEX IF NOT EXISTS idx_hr_date_ts ON heart_rate_samples(date, ts);`,
   `CREATE TABLE IF NOT EXISTS resting_hr_daily (
     date TEXT PRIMARY KEY,
     ts INTEGER NOT NULL,
@@ -37,25 +37,25 @@ export const STANDALONE_SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
     hrv_ts INTEGER,
     avg_hr INTEGER
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_sleep_date ON sleep_sessions(date);`,
+  `CREATE INDEX IF NOT EXISTS idx_sleep_date_ts ON sleep_sessions(date, start_ts);`,
   `CREATE TABLE IF NOT EXISTS spo2_samples (
     ts INTEGER PRIMARY KEY,
     date TEXT NOT NULL,
     value INTEGER NOT NULL
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_spo2_date ON spo2_samples(date);`,
+  `CREATE INDEX IF NOT EXISTS idx_spo2_date_ts ON spo2_samples(date, ts);`,
   `CREATE TABLE IF NOT EXISTS steps_hourly (
     ts INTEGER PRIMARY KEY,
     date TEXT NOT NULL,
     steps INTEGER NOT NULL
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_steps_date ON steps_hourly(date);`,
+  `CREATE INDEX IF NOT EXISTS idx_steps_date_val ON steps_hourly(date, steps);`,
   `CREATE TABLE IF NOT EXISTS calories_hourly (
     ts INTEGER PRIMARY KEY,
     date TEXT NOT NULL,
     calories INTEGER NOT NULL
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_calories_date ON calories_hourly(date);`,
+  `CREATE INDEX IF NOT EXISTS idx_calories_date_val ON calories_hourly(date, calories);`,
   `CREATE TABLE IF NOT EXISTS workouts (
     start_ts INTEGER NOT NULL,
     end_ts INTEGER NOT NULL,
@@ -76,5 +76,5 @@ export const STANDALONE_SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
     zones_json TEXT NOT NULL,
     PRIMARY KEY (start_ts, sport_key)
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_workouts_date ON workouts(date);`,
+  `CREATE INDEX IF NOT EXISTS idx_workouts_date_ts ON workouts(date, start_ts);`,
 ];

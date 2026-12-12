@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono, Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -130,12 +131,57 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const challengeOwners = new Map<string, { userId: string; createdAt: number }>();
 
+  // Bounded LRU cache for computed dashboard & trends payloads keyed by user dataVersion.
+  const MAX_RESPONSE_CACHE = 64;
+  const responseCache = new Map<string, { etag: string; body: string }>();
+  const getOrComputeCached = (
+    cacheKey: string,
+    etag: string,
+    compute: () => unknown,
+  ): { etag: string; body: string } => {
+    const hit = responseCache.get(cacheKey);
+    if (hit) {
+      // Refresh LRU position
+      responseCache.delete(cacheKey);
+      responseCache.set(cacheKey, hit);
+      return hit;
+    }
+    const entry = { etag, body: JSON.stringify(compute()) };
+    if (responseCache.size >= MAX_RESPONSE_CACHE) {
+      const oldestKey = responseCache.keys().next().value;
+      if (oldestKey !== undefined) responseCache.delete(oldestKey);
+    }
+    responseCache.set(cacheKey, entry);
+    return entry;
+  };
+  const sendCachedJson = (
+    c: Context<AppEnv>,
+    cacheKey: string,
+    etag: string,
+    compute: () => unknown,
+  ) => {
+    const ifNoneMatch = c.req.header('if-none-match');
+    if (ifNoneMatch && ifNoneMatch.trim() === etag) {
+      c.header('ETag', etag);
+      c.header('Cache-Control', 'private, no-cache');
+      return c.body(null, 304);
+    }
+    const entry = getOrComputeCached(cacheKey, etag, compute);
+    c.header('ETag', entry.etag);
+    c.header('Cache-Control', 'private, no-cache');
+    c.header('Content-Type', 'application/json; charset=UTF-8');
+    return c.body(entry.body, 200);
+  };
+
   const pruneChallenges = () => {
     const cutoff = Date.now() - CHALLENGE_TTL_MS;
     for (const [id, entry] of challengeOwners.entries()) {
       if (entry.createdAt < cutoff) challengeOwners.delete(id);
     }
   };
+
+  // HTTP gzip/deflate compression for API JSON & static PWA assets
+  app.use('*', compress());
 
   // Baseline security headers for all responses
   app.use('*', async (c, next) => {
@@ -870,9 +916,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       const saved = { ...outcome.credentials, region };
       scheduler.invalidateUserSync(userId);
       db.saveMiCredentials(saved, userId);
-      void scheduler.syncNow(60, userId).catch((err) => {
-        console.error('[MiBand Pulse] Initial sync failed:', (err as Error).message);
-      });
+      void scheduler.syncInitial(userId);
       return c.json({
         ok: true,
         userId: saved.userId,
@@ -914,9 +958,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       const saved = { ...creds, region };
       scheduler.invalidateUserSync(userId);
       db.saveMiCredentials(saved, userId);
-      void scheduler.syncNow(60, userId).catch((err) => {
-        console.error('[MiBand Pulse] Initial sync failed:', (err as Error).message);
-      });
+      void scheduler.syncInitial(userId);
       return c.json({
         ok: true,
         userId: saved.userId,
@@ -988,13 +1030,21 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
 
   app.get('/api/dashboard/today', (c) => {
     const userId = c.get('userId');
-    const today = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
-    const overview = buildDailyOverview(db, today, config.timeZone, userId);
-    return c.json({
-      ...overview,
-      miConnected: db.loadMiCredentials(userId) !== null,
-      syncStatus: db.getSyncStatus(userId),
-      syncing: scheduler.isSyncing(userId),
+    const nowSec = Math.floor(Date.now() / 1000);
+    const today = formatDateInTz(nowSec, config.timeZone);
+    const hourBucket = Math.floor(nowSec / 3600);
+    const ver = db.getDataVersion(userId);
+    const syncing = scheduler.isSyncing(userId);
+    const cacheKey = `today:${userId}:${today}:${hourBucket}:v${ver}:s${syncing ? 1 : 0}`;
+    const etag = `W/"${cacheKey}"`;
+    return sendCachedJson(c, cacheKey, etag, () => {
+      const overview = buildDailyOverview(db, today, config.timeZone, userId);
+      return {
+        ...overview,
+        miConnected: db.hasMiCredentials(userId),
+        syncStatus: db.getSyncStatus(userId),
+        syncing,
+      };
     });
   });
 
@@ -1004,20 +1054,36 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     if (!isValidIsoCalendarDate(date)) {
       return c.json({ error: 'Invalid date format. Expected valid YYYY-MM-DD.' }, 400);
     }
-    const overview = buildDailyOverview(db, date, config.timeZone, userId);
-    return c.json({
-      ...overview,
-      miConnected: db.loadMiCredentials(userId) !== null,
-      syncStatus: db.getSyncStatus(userId),
-      syncing: scheduler.isSyncing(userId),
+    const nowSec = Math.floor(Date.now() / 1000);
+    const today = formatDateInTz(nowSec, config.timeZone);
+    const hourBucket = date === today ? Math.floor(nowSec / 3600) : 0;
+    const ver = db.getDataVersion(userId);
+    const syncing = scheduler.isSyncing(userId);
+    const cacheKey = `day:${userId}:${date}:${today}:${hourBucket}:v${ver}:s${syncing ? 1 : 0}`;
+    const etag = `W/"${cacheKey}"`;
+    return sendCachedJson(c, cacheKey, etag, () => {
+      const overview = buildDailyOverview(db, date, config.timeZone, userId);
+      return {
+        ...overview,
+        miConnected: db.hasMiCredentials(userId),
+        syncStatus: db.getSyncStatus(userId),
+        syncing,
+      };
     });
   });
 
   app.get('/api/dashboard/trends', (c) => {
     const userId = c.get('userId');
     const days = Number(c.req.query('days') ?? 30) || 30;
-    const today = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
-    return c.json(buildTrends(db, days, today, userId, config.timeZone));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const today = formatDateInTz(nowSec, config.timeZone);
+    const hourBucket = Math.floor(nowSec / 3600);
+    const ver = db.getDataVersion(userId);
+    const cacheKey = `trends:${userId}:${days}:${today}:${hourBucket}:v${ver}`;
+    const etag = `W/"${cacheKey}"`;
+    return sendCachedJson(c, cacheKey, etag, () =>
+      buildTrends(db, days, today, userId, config.timeZone),
+    );
   });
 
   // --- Optional iOS Shortcuts HRV Export Endpoint (scoped per user) ---
@@ -1072,9 +1138,23 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
     const relRoot = path.relative(process.cwd(), staticWebDir) || '.';
     const indexPath = path.join(staticWebDir, 'index.html');
     const cachedIndexHtml = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : null;
+    app.use('/assets/*', async (c, next) => {
+      await next();
+      if (c.res.status === 200) {
+        c.header('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    });
+    app.use('/*', async (c, next) => {
+      await next();
+      const p = c.req.path;
+      if (p === '/' || p === '/index.html' || p === '/sw.js' || p === '/manifest.webmanifest') {
+        c.header('Cache-Control', 'no-cache');
+      }
+    });
     app.use('/*', serveStatic({ root: relRoot }));
     app.get('*', (c) => {
       if (cachedIndexHtml !== null) {
+        c.header('Cache-Control', 'no-cache');
         return c.html(cachedIndexHtml);
       }
       return c.text('Not Found', 404);

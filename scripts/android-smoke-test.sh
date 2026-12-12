@@ -58,7 +58,9 @@ if ! grep -Eq "miband_pulseSQLite\.db" app-logcat.txt; then
   exit 1
 fi
 
-# 4. On AOSP userdebug emulators where adb root is available, directly verify SQLite WAL & schema_version=2
+# 4. On AOSP userdebug emulators where adb root is available, directly verify SQLite WAL & schema_version
+EXPECTED_SCHEMA_VER="$(sed -nE 's/^const TARGET_SCHEMA_VERSION = ([0-9]+);/\1/p' packages/mobile/src/native/sqliteStore.ts 2>/dev/null | head -n 1 || true)"
+EXPECTED_SCHEMA_VER="${EXPECTED_SCHEMA_VER:-3}"
 if adb root >/dev/null 2>&1; then
   adb wait-for-device
   DB_PATH="/data/user/0/dev.cmwang.mibandpulse/databases/miband_pulseSQLite.db"
@@ -67,8 +69,8 @@ if adb root >/dev/null 2>&1; then
       JOURNAL="$(adb shell "sqlite3 '${DB_PATH}' 'PRAGMA journal_mode;'" | tr -d '\r\n')"
       SCHEMA_VER="$(adb shell "sqlite3 '${DB_PATH}' \"SELECT value FROM kv_store WHERE key='schema_version';\"" | tr -d '\r\n')"
       echo "On-device SQLite verified: journal_mode=${JOURNAL}, schema_version=${SCHEMA_VER}"
-      if [ "${SCHEMA_VER}" != "2" ]; then
-        echo "::error::Expected SQLite schema_version=2, got '${SCHEMA_VER}'"
+      if [ "${SCHEMA_VER}" != "${EXPECTED_SCHEMA_VER}" ]; then
+        echo "::error::Expected SQLite schema_version=${EXPECTED_SCHEMA_VER}, got '${SCHEMA_VER}'"
         exit 1
       fi
     fi
