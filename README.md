@@ -95,7 +95,7 @@ Nightly builds are published automatically after passing CI + Android Emulator s
 - **iOS Nightly (AltStore):** [One-Tap Nightly Channel on Website](https://cmwang.dev/miband-pulse/#nightly-channel) · Direct IPA: [`miband-pulse-nightly-ios-unsigned.ipa`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)
 - **iOS Nightly AltStore Source URL** *(AltStore → Sources → `+`)*:
   ```text
-  https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json
+  https://cmwang.dev/miband-pulse/altstore-nightly-source.json
   ```
 
 </details>

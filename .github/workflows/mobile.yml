@@ -416,7 +416,7 @@ jobs:
 
           - **Android APK:** \`miband-pulse-nightly-android.apk\` (signed with the release keystore — installs directly over existing releases, or track via Obtainium)
           - **iOS IPA (Unsigned):** \`miband-pulse-nightly-ios-unsigned.ipa\` (sideload via AltStore)
-          - **iOS Nightly AltStore Source:** \`https://github.com/${REPO}/releases/download/nightly/altstore-nightly-source.json\` (add once in AltStore → Sources → \`+\` to pull-to-refresh Nightly updates)
+          - **iOS Nightly AltStore Source:** \`https://cmwang.dev/miband-pulse/altstore-nightly-source.json\` (add once in AltStore → Sources → \`+\` to pull-to-refresh Nightly updates)
           - **Web Demo Nightly:** https://cmwang.dev/miband-pulse/demo/nightly/
           - **Workflow Run:** https://github.com/${REPO}/actions/runs/${RUN_ID}
 

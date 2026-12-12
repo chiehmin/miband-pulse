@@ -5,9 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAltStoreSource,
   buildNightlyAltStoreSource,
+  buildNightlyAltStoreSourceFromReleases,
   BUNDLE_ID,
   extractLatestReleaseMeta,
+  formatAltStoreIsoDate,
   generateAltStoreSourceFile,
+  NIGHTLY_SOURCE_URL,
   normalizeIosVersion,
   sanitizeReleaseNotes,
   SOURCE_URL,
@@ -260,33 +263,62 @@ describe('AltStore source manifest generator', () => {
     }
   });
 
-  it('builds a dedicated Nightly AltStore source with buildVersion and shared Bundle ID', () => {
+  it('builds a dedicated Nightly AltStore source with buildVersion, strict ISO date and shared Bundle ID', () => {
     const nightly = buildNightlyAltStoreSource({
-      version: '0.1.8-dev.55',
-      buildVersion: '55',
+      version: '0.2.2-nightly+89',
+      buildVersion: '89',
       ipaSize: 4_200_000,
       sha: 'ee92aefe1e971234',
-      refName: 'fix/post-v018-deep-audit',
-      date: '2026-12-11T16:20:00Z',
+      refName: 'main',
+      // Milliseconds MUST be stripped so AltStore Classic's Swift ISO8601DateFormatter parses it
+      date: '2026-12-12T04:08:30.505Z',
     });
 
     expect(nightly.name).toBe('MiBand Pulse (Nightly)');
     expect(nightly.identifier).toBe('dev.cmwang.mibandpulse.source.nightly');
-    expect(nightly.sourceURL).toBe(
-      'https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json',
-    );
+    expect(nightly.sourceURL).toBe(NIGHTLY_SOURCE_URL);
     expect(nightly.apps).toHaveLength(1);
     const app = nightly.apps[0];
     expect(app.bundleIdentifier).toBe(BUNDLE_ID);
-    expect(app.version).toBe('0.1.8');
-    expect(app.buildVersion).toBe('55');
+    expect(app.version).toBe('0.2.2');
+    expect(app.buildVersion).toBe('89');
+    expect(app.versionDate).toBe('2026-12-12T04:08:30Z');
+    expect(nightly.news[0].date).toBe('2026-12-12T04:08:30Z');
     expect(app.versions[0]).toMatchObject({
-      version: '0.1.8',
-      buildVersion: '55',
+      version: '0.2.2',
+      buildVersion: '89',
+      date: '2026-12-12T04:08:30Z',
       size: 4_200_000,
       minOSVersion: '15.0',
       downloadURL:
         'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa',
     });
+    expect(formatAltStoreIsoDate('2026-12-12T04:08:30.999Z')).toBe('2026-12-12T04:08:30Z');
+
+    const parsed = buildNightlyAltStoreSourceFromReleases([
+      {
+        tag_name: 'nightly',
+        name: 'Nightly Preview (v0.2.2-nightly+89 · 4b5e707)',
+        draft: false,
+        prerelease: true,
+        published_at: '2026-12-12T04:08:30Z',
+        body: 'Rolling Nightly Preview (`v0.2.2-nightly+89.4b5e707`, run #89)',
+        assets: [
+          {
+            name: 'miband-pulse-nightly-ios-unsigned.ipa',
+            size: 3_934_949,
+            updated_at: '2026-12-12T04:08:31Z',
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa',
+          },
+        ],
+      },
+    ]);
+    expect(parsed).not.toBeNull();
+    expect(parsed.sourceURL).toBe(NIGHTLY_SOURCE_URL);
+    expect(parsed.apps[0].version).toBe('0.2.2');
+    expect(parsed.apps[0].buildVersion).toBe('89');
+    expect(parsed.apps[0].versionDate).toBe('2026-12-12T04:08:31Z');
+    expect(parsed.news[0].title).toBe('MiBand Pulse Nightly #89 (4b5e707)');
   });
 });

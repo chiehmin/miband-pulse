@@ -37,6 +37,7 @@ if (existsSync(join(nightlyDemoDist, 'index.html'))) {
 
 const { latestRelease } = await generateAltStoreSourceFile(join(out, 'altstore-source.json'), {
   latestReleaseOutputPath: join(out, 'latest-release.json'),
+  nightlyOutputPath: join(out, 'altstore-nightly-source.json'),
 });
 
 // Bake latest direct APK / IPA download URLs & version into the built landing page HTML

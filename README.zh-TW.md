@@ -95,7 +95,7 @@ Nightly 預覽版在通過 CI 與 Android 模擬器開機測試後自動發佈�
 - **iOS Nightly（AltStore）：** [官網 Nightly 通道一鍵加入](https://cmwang.dev/miband-pulse/#nightly-channel) · 直接下載 IPA：[`miband-pulse-nightly-ios-unsigned.ipa`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)
 - **iOS Nightly AltStore 軟體源網址** *（於 AltStore → 軟體源 → `+` 貼上即可）*：
   ```text
-  https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json
+  https://cmwang.dev/miband-pulse/altstore-nightly-source.json
   ```
 
 </details>

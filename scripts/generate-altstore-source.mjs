@@ -14,8 +14,20 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_REPO = 'chiehmin/miband-pulse';
 export const SITE_BASE_URL = 'https://cmwang.dev/miband-pulse';
 export const SOURCE_URL = `${SITE_BASE_URL}/altstore-source.json`;
+export const NIGHTLY_SOURCE_URL = `${SITE_BASE_URL}/altstore-nightly-source.json`;
 export const BUNDLE_ID = 'dev.cmwang.mibandpulse';
 export const MIN_OS_VERSION = '15.0';
+
+/**
+ * Formats a date/ISO timestamp as strict RFC 3339 without fractional seconds
+ * (`YYYY-MM-DDTHH:MM:SSZ`). AltStore Classic uses Swift's default `ISO8601DateFormatter`
+ * without `.withFractionalSeconds`, so millisecond suffixes like `.505Z` fail decoding.
+ */
+export function formatAltStoreIsoDate(value) {
+  const ts = value ? Date.parse(String(value)) : Date.now();
+  const safeTs = Number.isFinite(ts) ? ts : Date.now();
+  return new Date(safeTs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
 
 /**
  * Strips leading `v` and any prerelease suffix so the version matches iOS
@@ -105,7 +117,8 @@ export function extractLatestReleaseMeta(releases, repo = DEFAULT_REPO) {
     .map((rel) => {
       const version = normalizeIosVersion(rel.tag_name || rel.name);
       if (!version) return null;
-      const date = rel.published_at || rel.created_at || '';
+      const rawDate = rel.published_at || rel.created_at || '';
+      const date = rawDate ? formatAltStoreIsoDate(rawDate) : '';
       const apk = findApkAsset(rel.assets);
       const ipa = findIpaAsset(rel.assets);
       return {
@@ -162,7 +175,8 @@ export function buildAltStoreSource(releases, repo = DEFAULT_REPO) {
       const ipa = findIpaAsset(rel.assets);
       const version = normalizeIosVersion(rel.tag_name || rel.name);
       if (!ipa || !version) return null;
-      const date = rel.published_at || rel.created_at || '';
+      const rawDate = rel.published_at || rel.created_at || '';
+      const date = rawDate ? formatAltStoreIsoDate(rawDate) : '';
       return {
         prerelease: Boolean(rel.prerelease),
         version,
@@ -306,13 +320,15 @@ export function buildNightlyAltStoreSource({
   refName = 'main',
   date = new Date().toISOString(),
   repo = DEFAULT_REPO,
+  sourceUrl = NIGHTLY_SOURCE_URL,
 }) {
   const normalizedVersion = normalizeIosVersion(version) || '0.1.0';
   const normalizedBuild = String(buildVersion ?? '1').replace(/[^0-9]/g, '') || '1';
   const shortSha = String(sha ?? '').trim().slice(0, 7);
   const cleanRef = String(refName ?? 'main').trim() || 'main';
+  const cleanDate = formatAltStoreIsoDate(date);
   const downloadURL = `https://github.com/${repo}/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa`;
-  const sourceURL = `https://github.com/${repo}/releases/download/nightly/altstore-nightly-source.json`;
+  const sourceURL = sourceUrl || NIGHTLY_SOURCE_URL;
   const releaseUrl = `https://github.com/${repo}/releases/tag/nightly`;
   const localizedDescription = [
     `Nightly Preview build from ${cleanRef}${shortSha ? ` (${shortSha})` : ''} · build #${normalizedBuild}.`,
@@ -323,7 +339,7 @@ export function buildNightlyAltStoreSource({
   const versionEntry = {
     version: normalizedVersion,
     buildVersion: normalizedBuild,
-    date,
+    date: cleanDate,
     localizedDescription,
     downloadURL,
     size: Number(ipaSize) || 0,
@@ -384,7 +400,7 @@ export function buildNightlyAltStoreSource({
         title: `MiBand Pulse Nightly #${normalizedBuild}${shortSha ? ` (${shortSha})` : ''}`,
         identifier: `miband-pulse-nightly-${normalizedBuild}`,
         caption: 'Pull to refresh in AltStore to install the latest pre-release build.',
-        date,
+        date: cleanDate,
         tintColor: '#f59e0b',
         imageURL: `${SITE_BASE_URL}/og-image.png`,
         notify: true,
@@ -393,6 +409,48 @@ export function buildNightlyAltStoreSource({
       },
     ],
   };
+}
+
+/**
+ * Extracts a live Nightly AltStore manifest from the `nightly` pre-release entry
+ * in GitHub's `/releases` array so GitHub Pages can host `altstore-nightly-source.json`
+ * directly with HTTP 200 and `Content-Type: application/json` (no 302 octet-stream).
+ */
+export function buildNightlyAltStoreSourceFromReleases(
+  releases,
+  { repo = DEFAULT_REPO, fallbackVersion = '0.2.2' } = {},
+) {
+  const list = Array.isArray(releases) ? releases : [];
+  const nightlyRel = list.find((r) => r && !r.draft && String(r.tag_name ?? '') === 'nightly');
+  if (!nightlyRel) return null;
+  const ipa = findIpaAsset(nightlyRel.assets);
+  if (!ipa) return null;
+
+  const title = String(nightlyRel.name ?? '');
+  const body = String(nightlyRel.body ?? '');
+  const titleVerMatch = title.match(/v?(\d+\.\d+\.\d+)-nightly\+(\d+)/i);
+  const bodyVerMatch = body.match(/v?(\d+\.\d+\.\d+)-nightly\+(\d+)(?:\.([0-9a-f]{7,}))?/i);
+  const runMatch = body.match(/run #(\d+)/i);
+  const shaMatch =
+    bodyVerMatch?.[3] ||
+    title.match(/[·(]\s*([0-9a-f]{7,})\s*\)/i)?.[1] ||
+    body.match(/`([0-9a-f]{7,})`/)?.[1] ||
+    '';
+
+  const version = titleVerMatch?.[1] || bodyVerMatch?.[1] || fallbackVersion;
+  const buildVersion = titleVerMatch?.[2] || bodyVerMatch?.[2] || runMatch?.[1] || '1';
+  const date = ipa.updated_at || nightlyRel.published_at || nightlyRel.created_at || new Date().toISOString();
+
+  return buildNightlyAltStoreSource({
+    version,
+    buildVersion,
+    ipaSize: Number(ipa.size) || 0,
+    sha: shaMatch,
+    refName: 'main',
+    date,
+    repo,
+    sourceUrl: NIGHTLY_SOURCE_URL,
+  });
 }
 
 async function fetchReleasesWithRetry(fetchImpl, repo, token, maxAttempts = 3) {
@@ -464,8 +522,20 @@ export async function generateAltStoreSourceFile(outputPath, options = {}) {
 
   const manifest = buildAltStoreSource(releases, repo);
   const latestRelease = extractLatestReleaseMeta(releases, repo);
+  const nightlyManifest = buildNightlyAltStoreSourceFromReleases(releases, {
+    repo,
+    fallbackVersion: latestRelease.version || '0.2.2',
+  });
   mkdirSync(dirname(outputPath), { recursive: true });
   writeFileSync(outputPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  if (options.nightlyOutputPath && nightlyManifest) {
+    mkdirSync(dirname(options.nightlyOutputPath), { recursive: true });
+    writeFileSync(
+      options.nightlyOutputPath,
+      `${JSON.stringify(nightlyManifest, null, 2)}\n`,
+      'utf8',
+    );
+  }
   if (options.latestReleaseOutputPath) {
     mkdirSync(dirname(options.latestReleaseOutputPath), { recursive: true });
     writeFileSync(
@@ -480,7 +550,7 @@ export async function generateAltStoreSourceFile(outputPath, options = {}) {
   console.log(
     `Generated ${outputPath} (${count} iOS IPA version(s), latest: ${latestVer}, apk: ${latestRelease.apkName ?? 'none'}).`,
   );
-  return { manifest, latestRelease };
+  return { manifest, latestRelease, nightlyManifest };
 }
 
 const isCliEntry =
