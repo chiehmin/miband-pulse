@@ -13,9 +13,15 @@ function readEnvString(key: string): string | undefined {
 
 export const UMAMI_ENDPOINT =
   readEnvString('VITE_UMAMI_ENDPOINT') ?? 'https://gateway.umami.is/api/send';
+export const UMAMI_FALLBACK_ENDPOINT =
+  readEnvString('VITE_UMAMI_FALLBACK_ENDPOINT') ??
+  'https://mp-edge.chiehmin18.workers.dev/np/api/send';
 export const UMAMI_WEBSITE_ID =
   readEnvString('VITE_UMAMI_WEBSITE_ID') ?? 'ce747077-7657-4d7a-bb01-34db0f8cce28';
 export const UMAMI_HOSTNAME = readEnvString('VITE_UMAMI_HOSTNAME') ?? 'chiehmin.github.io';
+
+const PRIMARY_REQUEST_TIMEOUT_MS = 3500;
+const FALLBACK_REQUEST_TIMEOUT_MS = 5000;
 
 const OPT_OUT_KEY = 'miband_pulse_analytics_opt_out_v1';
 /** Written by pre-UUID builds; its presence means this device is an upgrade, not a new install. */
@@ -216,6 +222,7 @@ type UmamiData = Record<string, string | number | boolean>;
 
 interface UmamiTargetConfig {
   endpoint?: string;
+  fallbackEndpoint?: string | null;
   websiteId?: string;
   hostname?: string;
 }
@@ -254,7 +261,9 @@ function basePayload(
 
 class UmamiSender {
   private cacheToken: string | undefined;
+  private preferFallback = false;
   private readonly endpoint: string;
+  private readonly fallbackEndpoint: string | null;
   private readonly websiteId: string;
   private readonly hostname: string;
 
@@ -264,26 +273,39 @@ class UmamiSender {
     target?: UmamiTargetConfig,
   ) {
     this.endpoint = target?.endpoint ?? UMAMI_ENDPOINT;
+    this.fallbackEndpoint =
+      target?.fallbackEndpoint !== undefined
+        ? target.fallbackEndpoint
+        : target?.endpoint
+          ? null
+          : UMAMI_FALLBACK_ENDPOINT;
     this.websiteId = target?.websiteId ?? base.website;
     this.hostname = target?.hostname ?? base.hostname;
   }
 
-  /** Sends a pageview (no name) or a named event. Returns false if Umami rejected/disabled it. */
-  async send(name?: string, data?: UmamiData): Promise<boolean> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-umami-website-id': this.websiteId,
-      'x-umami-hostname': this.hostname,
-    };
-    if (this.cacheToken) headers['x-umami-cache'] = this.cacheToken;
-    const payload = name ? { ...this.base, name, data } : this.base;
-    const res = await callFetch(this.fetchFn, this.endpoint, {
-      method: 'POST',
-      keepalive: true,
-      credentials: 'omit',
-      headers,
-      body: JSON.stringify({ type: 'event', payload }),
-    });
+  private async postOnce(
+    url: string,
+    headers: Record<string, string>,
+    body: string,
+    timeoutMs: number,
+  ): Promise<Response> {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await callFetch(this.fetchFn, url, {
+        method: 'POST',
+        keepalive: true,
+        credentials: 'omit',
+        headers,
+        body,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  private async parseResponse(res: Response): Promise<boolean> {
     if (!res.ok) return false;
     try {
       const parsed = (await res.json()) as { cache?: string; disabled?: boolean };
@@ -293,6 +315,73 @@ class UmamiSender {
       // ignore non-JSON body
     }
     return true;
+  }
+
+  /**
+   * Sends a pageview (no name) or a named event directly to Umami Cloud first
+   * (zero proxy usage for normal networks), falling back to the edge proxy only on
+   * network/DNS/timeout failure or upstream 5xx.
+   */
+  async send(name?: string, data?: UmamiData): Promise<boolean> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-umami-website-id': this.websiteId,
+      'x-umami-hostname': this.hostname,
+    };
+    if (this.cacheToken) headers['x-umami-cache'] = this.cacheToken;
+    const payload = name ? { ...this.base, name, data } : this.base;
+    const body = JSON.stringify({ type: 'event', payload });
+
+    const canFallback = Boolean(
+      this.fallbackEndpoint && this.fallbackEndpoint !== this.endpoint,
+    );
+
+    if (this.preferFallback && canFallback && this.fallbackEndpoint) {
+      const res = await this.postOnce(
+        this.fallbackEndpoint,
+        headers,
+        body,
+        FALLBACK_REQUEST_TIMEOUT_MS,
+      );
+      return this.parseResponse(res);
+    }
+
+    let primaryRes: Response | null = null;
+    let primaryErr: unknown = null;
+    try {
+      primaryRes = await this.postOnce(
+        this.endpoint,
+        headers,
+        body,
+        PRIMARY_REQUEST_TIMEOUT_MS,
+      );
+      if (primaryRes.ok) {
+        return this.parseResponse(primaryRes);
+      }
+      // Do not retry 4xx client rejections on fallback
+      if (primaryRes.status < 500 || !canFallback) {
+        return false;
+      }
+    } catch (err) {
+      primaryErr = err;
+      if (!canFallback) {
+        throw err;
+      }
+    }
+
+    if (canFallback && this.fallbackEndpoint) {
+      this.preferFallback = true;
+      const fallbackRes = await this.postOnce(
+        this.fallbackEndpoint,
+        headers,
+        body,
+        FALLBACK_REQUEST_TIMEOUT_MS,
+      );
+      return this.parseResponse(fallbackRes);
+    }
+
+    if (primaryErr) throw primaryErr;
+    return false;
   }
 }
 
@@ -585,6 +674,7 @@ export async function trackHeartbeat(options: {
   versionOverride?: string;
   fetchImpl?: typeof fetch;
   endpointOverride?: string;
+  fallbackEndpointOverride?: string | null;
   websiteIdOverride?: string;
   hostnameOverride?: string;
 }): Promise<HeartbeatEvent[]> {
@@ -649,6 +739,7 @@ async function runHeartbeat(options: Parameters<typeof trackHeartbeat>[0]): Prom
     const version = options.versionOverride ?? (await getCurrentAppVersion());
     const target: UmamiTargetConfig = {
       endpoint: options.endpointOverride,
+      fallbackEndpoint: options.fallbackEndpointOverride,
       websiteId: options.websiteIdOverride,
       hostname: options.hostnameOverride,
     };
@@ -728,6 +819,7 @@ async function sendAdHocEvent(
     fetchImpl?: typeof fetch;
     versionOverride?: string;
     endpointOverride?: string;
+    fallbackEndpointOverride?: string | null;
     websiteIdOverride?: string;
     hostnameOverride?: string;
   },
@@ -738,6 +830,7 @@ async function sendAdHocEvent(
     const version = options.versionOverride ?? (await getCurrentAppVersion());
     const target: UmamiTargetConfig = {
       endpoint: options.endpointOverride,
+      fallbackEndpoint: options.fallbackEndpointOverride,
       websiteId: options.websiteIdOverride,
       hostname: options.hostnameOverride,
     };
@@ -759,6 +852,7 @@ export interface AdHocTrackOptions {
   fetchImpl?: typeof fetch;
   versionOverride?: string;
   endpointOverride?: string;
+  fallbackEndpointOverride?: string | null;
   websiteIdOverride?: string;
   hostnameOverride?: string;
 }

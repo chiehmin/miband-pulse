@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AnalyticsApiSource,
@@ -15,6 +17,7 @@ import {
   trackMiRegionChanged,
   trackSyncFailure,
   UMAMI_ENDPOINT,
+  UMAMI_FALLBACK_ENDPOINT,
   UMAMI_HOSTNAME,
   UMAMI_WEBSITE_ID,
 } from '../lib/analytics';
@@ -818,8 +821,8 @@ describe('Umami cookieless anonymous app analytics', () => {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
       umamiSendCount++;
-      // 1 = pageview (ok), 2 = daily_active (ok), 3 = monthly_active (throws!)
-      if (umamiSendCount === 3) {
+      // 1 = pageview (ok), 2 = daily_active (ok), 3+ = monthly_active primary & fallback drop!
+      if (umamiSendCount >= 3) {
         throw new Error('network dropped mid-batch');
       }
       return new Response(JSON.stringify({ cache: 'tok_partial' }), { status: 200 });
@@ -914,5 +917,108 @@ describe('Umami cookieless anonymous app analytics', () => {
 
     const sent = await p1;
     expect(sent).toEqual(['install', 'daily_active', 'monthly_active']);
+  });
+
+  it('sends directly to Umami Cloud first and never touches fallback proxy when primary succeeds', async () => {
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+
+    const sent = await heartbeat(fetchImpl, NOW);
+    expect(sent).toEqual(['install', 'daily_active', 'monthly_active']);
+    expect(calls.every((c) => c.url === UMAMI_ENDPOINT)).toBe(true);
+    expect(calls.some((c) => c.url === UMAMI_FALLBACK_ENDPOINT)).toBe(false);
+  });
+
+  it('falls back to the edge proxy on DNS/network failure and stays sticky for the rest of the batch', async () => {
+    const attemptedUrls: string[] = [];
+    const deliveredEvents: Array<string | undefined> = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      attemptedUrls.push(url);
+      if (url === UMAMI_ENDPOINT) {
+        throw new TypeError('Failed to fetch');
+      }
+      const parsed = JSON.parse(String(init?.body ?? '{}')) as { payload?: { name?: string } };
+      deliveredEvents.push(parsed.payload?.name);
+      return new Response(JSON.stringify({ cache: 'tok_proxy_1' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+
+    const sent = await heartbeat(fetchImpl, NOW);
+    expect(sent).toEqual(['install', 'daily_active', 'monthly_active']);
+    // Only the initial pageview attempted primary; subsequent events went straight to fallback.
+    expect(attemptedUrls).toEqual([
+      UMAMI_ENDPOINT,
+      UMAMI_FALLBACK_ENDPOINT,
+      UMAMI_FALLBACK_ENDPOINT,
+      UMAMI_FALLBACK_ENDPOINT,
+      UMAMI_FALLBACK_ENDPOINT,
+    ]);
+    expect(deliveredEvents).toEqual([undefined, 'install', 'daily_active', 'monthly_active']);
+  });
+
+  it('falls back to the edge proxy on upstream 5xx errors', async () => {
+    const attemptedUrls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      attemptedUrls.push(url);
+      if (url === UMAMI_ENDPOINT) {
+        return new Response('upstream unavailable', { status: 503 });
+      }
+      return new Response(JSON.stringify({ cache: 'tok_503_fb' }), { status: 200 });
+    };
+
+    const ok = await trackMiLoginResult(
+      { status: 'success', step: 'password', region: 'sg' },
+      { force: true, versionOverride: '0.2.2', fetchImpl },
+    );
+    expect(ok).toBe(true);
+    expect(attemptedUrls).toEqual([UMAMI_ENDPOINT, UMAMI_FALLBACK_ENDPOINT]);
+  });
+
+  it('does not retry on fallback proxy when primary returns 4xx', async () => {
+    const attemptedUrls: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      attemptedUrls.push(url);
+      return new Response('bad request', { status: 400 });
+    };
+
+    const ok = await trackMiLoginResult(
+      { status: 'success', step: 'password', region: 'sg' },
+      { force: true, versionOverride: '0.2.2', fetchImpl },
+    );
+    expect(ok).toBe(false);
+    expect(attemptedUrls).toEqual([UMAMI_ENDPOINT]);
+  });
+
+  it('disables default production fallback when endpointOverride is explicitly provided', async () => {
+    const attemptedUrls: string[] = [];
+    const customEndpoint = 'http://127.0.0.1:3999/api/send';
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      attemptedUrls.push(url);
+      throw new TypeError('connection refused');
+    };
+
+    const ok = await trackMiLoginResult(
+      { status: 'success', step: 'password', region: 'sg' },
+      { force: true, versionOverride: '0.2.2', endpointOverride: customEndpoint, fetchImpl },
+    );
+    expect(ok).toBe(false);
+    expect(attemptedUrls).toEqual([customEndpoint]);
+  });
+
+  it('landing page loads Umami Cloud directly first with a guarded fallback to the edge proxy', () => {
+    const siteHtmlPath = fileURLToPath(new URL('../../../../site/index.html', import.meta.url));
+    const html = fs.readFileSync(siteHtmlPath, 'utf8');
+    expect(html).toContain('src="https://cloud.umami.is/script.js"');
+    expect(html).toContain(`data-website-id="${UMAMI_WEBSITE_ID}"`);
+    expect(html).toContain('onerror="window.__mpUmamiFallback&&window.__mpUmamiFallback()"');
+    expect(html).toContain('window.__mpUmamiFallbackLoaded');
+    expect(html).toContain('https://mp-edge.chiehmin18.workers.dev/np/x.js');
+    expect(html).toContain('https://mp-edge.chiehmin18.workers.dev/np');
   });
 });
