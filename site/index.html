@@ -983,31 +983,6 @@
         flex-wrap: wrap;
         align-items: center;
       }
-      .source-url-row {
-        margin-top: 14px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 10px;
-        border-radius: 10px;
-        background: var(--code-bg);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        max-width: 100%;
-        min-width: 0;
-      }
-      .source-url-row code {
-        flex: 1;
-        min-width: 0;
-        overflow-x: auto;
-        scrollbar-width: none;
-        white-space: nowrap;
-        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-        font-size: 12px;
-        color: #86efac;
-      }
-      .source-url-row code::-webkit-scrollbar {
-        display: none;
-      }
       .platform-foot {
         font-size: 12.5px;
         color: var(--faint);
@@ -1017,12 +992,19 @@
         align-items: center;
         min-height: 22px;
       }
-      .platform-foot a {
+      .platform-foot a,
+      .platform-foot .foot-btn {
         color: var(--muted);
         text-decoration: underline;
         text-underline-offset: 3px;
+        background: none;
+        border: 0;
+        padding: 0;
+        font: inherit;
+        cursor: pointer;
       }
-      .platform-foot a:hover {
+      .platform-foot a:hover,
+      .platform-foot .foot-btn:hover {
         color: var(--text);
       }
 
@@ -1138,18 +1120,6 @@
         font-size: 12.5px;
         color: var(--muted);
         line-height: 1.55;
-      }
-      .nightly-col .source-url-row {
-        margin-top: 8px;
-        padding: 4px 8px;
-      }
-      .nightly-col .source-url-row code {
-        font-size: 11px;
-      }
-      .nightly-col .copy {
-        min-height: 28px;
-        padding: 4px 10px;
-        font-size: 11px;
       }
       .btn-xs {
         min-height: 36px;
@@ -1874,8 +1844,8 @@
                 </li>
                 <li>
                   <span class="n">2</span>
-                  <span lang="zh">用 iPhone Safari 點下方 <strong>「一鍵加入 AltStore」</strong>，或複製軟體源網址貼進 AltStore → Sources → <code>+</code></span>
-                  <span lang="en">Tap <strong>Add to AltStore</strong> in iPhone Safari, or paste the source URL into AltStore → Sources → <code>+</code></span>
+                  <span lang="zh">用 iPhone Safari 點下方 <strong>「一鍵加入 AltStore」</strong>，或點底部複製軟體源網址手動加入</span>
+                  <span lang="en">Tap <strong>Add to AltStore</strong> in iPhone Safari, or copy the source URL from the link below</span>
                 </li>
                 <li>
                   <span class="n">3</span>
@@ -1883,10 +1853,6 @@
                   <span lang="en">Tap Install inside AltStore — or use <strong>Docker + Safari PWA</strong> below to skip 7-day refreshes</span>
                 </li>
               </ul>
-              <div class="source-url-row">
-                <code id="altstore-url">https://cmwang.dev/miband-pulse/altstore-source.json</code>
-                <button class="copy" data-copy="altstore-url" data-umami-event="copy-altstore-source">Copy</button>
-              </div>
             </div>
 
             <div class="platform-actions">
@@ -1926,6 +1892,15 @@
                   <span lang="zh">手動下載 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
                   <span lang="en">Manual IPA (<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>)</span>
                 </a>
+                <span>·</span>
+                <button
+                  type="button"
+                  class="foot-btn copy-inline"
+                  data-copy-text="https://cmwang.dev/miband-pulse/altstore-source.json"
+                  data-umami-event="copy-altstore-source"
+                >
+                  <span lang="zh">複製軟體源網址</span><span lang="en">Copy source URL</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1979,6 +1954,13 @@
                     <span lang="zh">下載 Nightly APK</span><span lang="en">Direct APK</span>
                   </a>
                 </div>
+                <div class="platform-foot">
+                  <span>Android 7.0+</span>
+                  <span>·</span>
+                  <a href="https://github.com/ImranR98/Obtainium" target="_blank" rel="noopener">
+                    <span lang="zh">下載 Obtainium</span><span lang="en">Get Obtainium</span>
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -1990,10 +1972,6 @@
                   <span lang="zh">訂閱 Nightly 軟體源後，在 AltStore 下拉即可更新最新測試版，設定頁會顯示 <code>-nightly+sha</code>。</span>
                   <span lang="en">Add the Nightly source once in AltStore and pull to refresh; Settings shows the exact <code>-nightly+sha</code> build.</span>
                 </p>
-                <div class="source-url-row">
-                  <code id="altstore-nightly-url">https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json</code>
-                  <button class="copy" data-copy="altstore-nightly-url" data-umami-event="copy-altstore-nightly-source">Copy</button>
-                </div>
               </div>
               <div class="platform-actions">
                 <div class="platform-btns">
@@ -2011,6 +1989,16 @@
                   >
                     <span lang="zh">下載 Nightly IPA</span><span lang="en">Direct IPA</span>
                   </a>
+                </div>
+                <div class="platform-foot">
+                  <button
+                    type="button"
+                    class="foot-btn copy-inline"
+                    data-copy-text="https://github.com/chiehmin/miband-pulse/releases/download/nightly/altstore-nightly-source.json"
+                    data-umami-event="copy-altstore-nightly-source"
+                  >
+                    <span lang="zh">複製 Nightly 軟體源網址</span><span lang="en">Copy Nightly source URL</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -2040,6 +2028,11 @@
                     rel="noopener"
                   >
                     <span lang="zh">查看建置紀錄</span><span lang="en">Build notes</span>
+                  </a>
+                </div>
+                <div class="platform-foot">
+                  <a href="./demo/">
+                    <span lang="zh">前往正式版 Demo</span><span lang="en">Open stable Demo</span>
                   </a>
                 </div>
               </div>
@@ -2199,6 +2192,25 @@
                 setTimeout(function () {
                   btn.textContent = 'Copy';
                 }, 1500);
+              })
+              .catch(function () {});
+          });
+        });
+        document.querySelectorAll('.copy-inline').forEach(function (btn) {
+          var originalHtml = btn.innerHTML;
+          var resetTimer = null;
+          btn.addEventListener('click', function () {
+            var text = btn.dataset.copyText;
+            if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return;
+            navigator.clipboard
+              .writeText(text)
+              .then(function () {
+                btn.innerHTML =
+                  root.dataset.lang === 'zh' ? '✓ 已複製軟體源網址' : '✓ Copied source URL';
+                if (resetTimer) clearTimeout(resetTimer);
+                resetTimer = setTimeout(function () {
+                  btn.innerHTML = originalHtml;
+                }, 1600);
               })
               .catch(function () {});
           });
