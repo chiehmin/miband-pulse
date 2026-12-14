@@ -7,6 +7,8 @@ export type {
   MobileSyncState,
 } from '@miband-pulse/core/contracts';
 
+export const IS_MOBILE_BUILD: boolean = import.meta.env.VITE_MOBILE_BUILD === 'true';
+
 let activeAdapter: LocalApiAdapter | null = null;
 
 export function registerLocalApiAdapter(adapter: LocalApiAdapter | null): void {
@@ -18,5 +20,5 @@ export function getLocalApiAdapter(): LocalApiAdapter | null {
 }
 
 export function isStandaloneMobile(): boolean {
-  return activeAdapter !== null;
+  return IS_MOBILE_BUILD || activeAdapter !== null;
 }
