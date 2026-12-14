@@ -373,7 +373,12 @@ export function buildDailyOverview(
   const sleepRows = db.getSleepSessionsByDateRange(win.sleepFetchStart, win.sleepFetchEnd, userId);
   const rhrMap = db.getRestingHrRange(win.baselineStart, win.effectiveDate, userId);
   const hrByDate = db.getHeartRateByDateRange(win.loadStart, win.effectiveDate, userId);
-  const spo2Map = db.getSpO2ByDateRange(win.baselineStart, win.effectiveDate, userId);
+  const hasBatchedSpo2 = typeof db.getSpO2SamplesWithTimestampsByDateRange === 'function';
+  const spo2Map = db.getSpO2ByDateRange(
+    hasBatchedSpo2 ? win.effectiveDate : win.baselineStart,
+    win.effectiveDate,
+    userId,
+  );
   const stressMap =
     db.getStressByDateRange?.(win.effectiveDate, win.effectiveDate, userId) ??
     new Map<string, StressSample[]>();
@@ -469,6 +474,7 @@ export async function buildDailyOverviewAsync(
 ): Promise<DailyOverview> {
   const win = planDailyQueryWindow(targetDate, timeZone);
 
+  const hasBatchedSpo2 = typeof db.getSpO2SamplesWithTimestampsByDateRange === 'function';
   const [
     profile,
     sleepRows,
@@ -485,7 +491,11 @@ export async function buildDailyOverviewAsync(
     db.getSleepSessionsByDateRange(win.sleepFetchStart, win.sleepFetchEnd, userId),
     db.getRestingHrRange(win.baselineStart, win.effectiveDate, userId),
     db.getHeartRateByDateRange(win.loadStart, win.effectiveDate, userId),
-    db.getSpO2ByDateRange(win.baselineStart, win.effectiveDate, userId),
+    db.getSpO2ByDateRange(
+      hasBatchedSpo2 ? win.effectiveDate : win.baselineStart,
+      win.effectiveDate,
+      userId,
+    ),
     db.getStressByDateRange
       ? db.getStressByDateRange(win.effectiveDate, win.effectiveDate, userId)
       : Promise.resolve(new Map<string, StressSample[]>()),

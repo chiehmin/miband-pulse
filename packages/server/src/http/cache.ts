@@ -4,6 +4,7 @@ import type { AppEnv } from './types.js';
 interface CacheEntry {
   userId: string;
   version: number;
+  slotKey?: string;
   etag: string;
   body: string;
 }
@@ -68,9 +69,10 @@ export class ResponseCache {
     }
   }
 
-  private evictStaleVersionsForUser(userId: string, currentVersion: number): void {
+  private evictStaleVersionsForUser(userId: string, currentVersion: number, slotKey?: string): void {
     for (const [key, entry] of this.entries.entries()) {
-      if (entry.userId === userId && entry.version < currentVersion) {
+      if (entry.userId !== userId) continue;
+      if (entry.version < currentVersion || (slotKey && entry.slotKey === slotKey)) {
         this.entries.delete(key);
       }
     }
@@ -82,6 +84,7 @@ export class ResponseCache {
     userId: string,
     version: number,
     compute: () => unknown,
+    slotKey?: string,
   ): { etag: string; body: string } {
     const hit = this.entries.get(cacheKey);
     if (hit) {
@@ -90,10 +93,11 @@ export class ResponseCache {
       this.entries.set(cacheKey, hit);
       return hit;
     }
-    this.evictStaleVersionsForUser(userId, version);
+    this.evictStaleVersionsForUser(userId, version, slotKey);
     const entry: CacheEntry = {
       userId,
       version,
+      ...(slotKey ? { slotKey } : {}),
       etag,
       body: JSON.stringify(compute()),
     };
@@ -113,6 +117,7 @@ export class ResponseCache {
     userId: string,
     version: number,
     compute: () => unknown,
+    slotKey?: string,
   ) {
     const ifNoneMatch = c.req.header('if-none-match');
     if (matchesIfNoneMatch(ifNoneMatch, etag)) {
@@ -121,7 +126,7 @@ export class ResponseCache {
       c.header('Vary', 'Authorization', { append: true });
       return c.body(null, 304);
     }
-    const entry = this.getOrCompute(cacheKey, etag, userId, version, compute);
+    const entry = this.getOrCompute(cacheKey, etag, userId, version, compute, slotKey);
     c.header('ETag', entry.etag);
     c.header('Cache-Control', 'private, no-cache');
     c.header('Vary', 'Authorization', { append: true });

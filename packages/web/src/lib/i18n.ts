@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { en } from './locales/en';
 import { zhCN } from './locales/zh-CN';
 import { zhTW } from './locales/zh-TW';
@@ -105,6 +106,17 @@ export function ensureLocaleLoaded(lang: Lang): Promise<CopyDict> {
   });
   pendingLoads.set(lang, tracked);
   return tracked;
+}
+
+export const LocaleContext = createContext<CopyDict | null>(null);
+
+/**
+ * Returns the active localized dictionary, subscribing `React.memo` consumers to lazy-loaded
+ * locale updates when `LocaleContext.Provider` supplies a new dictionary reference.
+ * Falls back cleanly to `copy[lang]` when rendered outside a provider (e.g. unit tests).
+ */
+export function useCopy(lang: Lang): CopyDict {
+  return useContext(LocaleContext) ?? copy[lang];
 }
 
 export function formatMinutes(min: number): string {

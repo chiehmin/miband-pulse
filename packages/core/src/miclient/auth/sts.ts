@@ -220,7 +220,8 @@ export async function exchangeAuthObject(
   rawText = '',
   throwAuthExpired = false,
 ): Promise<MiCredentials> {
-  const userId = String(obj.userId ?? extractHeaderOrCookie(res, jar, 'userId') ?? '');
+  const rawObjUserId = obj.userId != null ? String(obj.userId).trim() : '';
+  const userId = rawObjUserId || (extractHeaderOrCookie(res, jar, 'userId')?.trim() ?? '');
   const ssecurity = String(obj.ssecurity ?? '');
   const nonce = extractRawNonce(rawText) || (obj.nonce != null ? String(obj.nonce) : '');
   const location = String(obj.location ?? '');
@@ -266,8 +267,14 @@ export async function exchangeAuthObject(
     sts.cUserId ||
     '';
 
+  const resolvedUserId = userId || sts.userId.trim();
+  if (!resolvedUserId) {
+    const msg = 'Xiaomi login did not return a valid userId.';
+    throw throwAuthExpired ? new MiAuthExpiredError(msg) : new Error(msg);
+  }
+
   return {
-    userId: userId || sts.userId,
+    userId: resolvedUserId,
     ssecurity,
     serviceToken: sts.serviceToken,
     passToken: passToken || sts.passToken,

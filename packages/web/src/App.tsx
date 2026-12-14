@@ -23,6 +23,7 @@ import {
   getLanguageMeta,
   isLocaleLoaded,
   type Lang,
+  LocaleContext,
 } from './lib/i18n';
 import {
   getLocalApiAdapter,
@@ -67,7 +68,7 @@ function resolveInitialTab(): AppTab {
 export function App() {
   const standalone = isStandaloneMobile();
   const [lang, setLang] = useState<Lang>(resolveInitialLang);
-  const [, setLocaleTick] = useState(0);
+  const [localeTick, setLocaleTick] = useState(0);
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
   // Pre-populate open session synchronously in standalone mobile mode (no cold-boot flash)
   const [booting, setBooting] = useState(() => !standalone);
@@ -239,9 +240,7 @@ export function App() {
     metaReqIdRef.current++;
     resetDashboardRef.current();
     clearSession();
-    if (opts.expired) {
-      setUnlockError(copy[langRef.current].sessionExpiredError);
-    }
+    setUnlockError(opts.expired ? copy[langRef.current].sessionExpiredError : null);
     setActionError(null);
     setSwitcherOpen(false);
     setSyncing(false);
@@ -343,22 +342,35 @@ export function App() {
 
   const refreshFamilyMeta = useCallback(
     async (forceAccountFetch = false) => {
-      if (IS_MOBILE_BUILD || !api || !session || isStandaloneMobile()) return;
+      const activeApi = api;
+      if (
+        IS_MOBILE_BUILD ||
+        !activeApi ||
+        !session ||
+        isStandaloneMobile() ||
+        apiRef.current !== activeApi
+      ) {
+        return;
+      }
       const reqId = ++metaReqIdRef.current;
       try {
         let activeUser = currentUserRef.current;
         if (forceAccountFetch || !activeUser) {
-          const acc = await api.getAccount();
-          if (reqId !== metaReqIdRef.current) return;
+          const acc = await activeApi.getAccount();
+          if (reqId !== metaReqIdRef.current || apiRef.current !== activeApi) return;
           activeUser = acc.user;
           setCurrentUser(acc.user);
+          if (acc.user.hasPassword) setHasPasswordAuth(true);
         }
         const canListUsers = activeUser?.role === 'admin' || !session.authRequired;
         if (canListUsers && (multiUserRef.current || forceAccountFetch || !session.authRequired)) {
-          const list = await api.listUsers();
-          if (reqId !== metaReqIdRef.current) return;
+          const list = await activeApi.listUsers();
+          if (reqId !== metaReqIdRef.current || apiRef.current !== activeApi) return;
           setFamilyUsers(list.users);
           setMultiUser(list.users.length > 1);
+          if (list.users.some((u) => u.hasPassword)) {
+            setHasPasswordAuth(true);
+          }
         } else if (!canListUsers) {
           setFamilyUsers([]);
         }
@@ -515,18 +527,24 @@ export function App() {
         return;
       }
       const errMsg = err instanceof Error ? err.message : String(err ?? 'Sync failed');
-      setActionError(`${copy[lang].syncFailedPrefix}${errMsg}`);
+      setActionError(`${copy[langRef.current].syncFailedPrefix}${errMsg}`);
       if (!IS_DEMO_MODE && isAnalyticsEnabled()) {
         const failedStatus = {
-          lastSyncAt: dayData?.syncStatus?.lastSyncAt ?? null,
+          lastSyncAt: dayDataRef.current?.syncStatus?.lastSyncAt ?? null,
           lastSyncStatus: 'error' as const,
           lastSyncError: errMsg,
           lastCounts: null,
         };
         void activeApi
           .getMiStatus()
-          .then((status) => trackSyncFailure(failedStatus, status.region))
-          .catch(() => trackSyncFailure(failedStatus, null));
+          .then((status) => {
+            if (apiRef.current !== activeApi) return;
+            return trackSyncFailure(failedStatus, status.region);
+          })
+          .catch(() => {
+            if (apiRef.current !== activeApi) return;
+            return trackSyncFailure(failedStatus, null);
+          });
       }
     } finally {
       if (apiRef.current === activeApi) {
@@ -537,7 +555,7 @@ export function App() {
 
   async function handlePullRefresh() {
     if (!apiRef.current) return;
-    if (dayData?.miConnected) {
+    if (dayDataRef.current?.miConnected) {
       await handleSyncNow();
       return;
     }
@@ -552,15 +570,33 @@ export function App() {
     ]);
   }
 
-  function handleUnlocked(nextSession: SavedSession) {
+  function handleUnlocked(
+    nextSession: SavedSession,
+    meta?: { hasPasswordAuth?: boolean; multiUser?: boolean },
+  ) {
     saveSession(nextSession);
     setUnlockError(null);
+    if (meta?.hasPasswordAuth !== undefined) {
+      setHasPasswordAuth(meta.hasPasswordAuth);
+    }
+    if (meta?.multiUser !== undefined) {
+      setMultiUser(meta.multiUser);
+    }
     setCurrentUser(nextSession.user ?? null);
     setSession(nextSession);
   }
 
   async function handleSwitchUser(userId: string) {
-    if (!api || !session || session.authRequired || switchingUserRef.current) return;
+    const activeApi = api;
+    if (
+      !activeApi ||
+      !session ||
+      session.authRequired ||
+      switchingUserRef.current ||
+      apiRef.current !== activeApi
+    ) {
+      return;
+    }
     if (userId === currentUser?.id) {
       setSwitcherOpen(false);
       return;
@@ -568,7 +604,8 @@ export function App() {
     switchingUserRef.current = true;
     setSwitcherOpen(false);
     try {
-      const switched = await api.switchUser(userId);
+      const switched = await activeApi.switchUser(userId);
+      if (apiRef.current !== activeApi) return;
       metaReqIdRef.current++;
       dashboard.resetDashboardState();
       const nextSession: SavedSession = {
@@ -582,14 +619,26 @@ export function App() {
       setCurrentUser(switched.user);
       setSession(nextSession);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : copy[lang].serverUnreachableError);
+      if (apiRef.current !== activeApi) return;
+      if (err instanceof ApiAuthError) {
+        handleSessionExpired();
+        return;
+      }
+      setActionError(
+        err instanceof Error ? err.message : copy[langRef.current].serverUnreachableError,
+      );
     } finally {
       switchingUserRef.current = false;
     }
   }
 
-  function handleSessionTokenChanged(newToken: string, updatedUser?: AuthUser) {
+  function handleSessionTokenChanged(
+    newToken: string,
+    updatedUser?: AuthUser,
+    sourceApi?: PulseApiClient,
+  ) {
     if (!session) return;
+    if (sourceApi && apiRef.current !== sourceApi) return;
     const nextSession: SavedSession = {
       token: newToken,
       authRequired: true,
@@ -606,6 +655,7 @@ export function App() {
       ? String(import.meta.env.VITE_APP_VERSION).trim()
       : '';
   const isNightlyDemo = IS_DEMO_MODE && isNightlyVersion(buildEnvVersion);
+  const activeCopy = useMemo(() => copy[lang], [lang, localeTick]);
 
   if (booting) {
     return (
@@ -621,31 +671,34 @@ export function App() {
   if (!session || !api) {
     if (!UnlockScreen) return null;
     return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-screen items-center justify-center bg-zinc-100 text-sm text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
-            MiBand Pulse...
-          </div>
-        }
-      >
-        <UnlockScreen
-          lang={lang}
-          theme={theme}
-          hasPasswordAuth={hasPasswordAuth}
-          multiUser={multiUser}
-          initialError={unlockError}
-          onUnlocked={handleUnlocked}
-          onChangeLang={handleSetLang}
-          onToggleTheme={handleToggleTheme}
-        />
-      </Suspense>
+      <LocaleContext.Provider value={activeCopy}>
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-zinc-100 text-sm text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
+              MiBand Pulse...
+            </div>
+          }
+        >
+          <UnlockScreen
+            lang={lang}
+            theme={theme}
+            hasPasswordAuth={hasPasswordAuth}
+            multiUser={multiUser}
+            initialError={unlockError}
+            onUnlocked={handleUnlocked}
+            onChangeLang={handleSetLang}
+            onToggleTheme={handleToggleTheme}
+          />
+        </Suspense>
+      </LocaleContext.Provider>
     );
   }
 
-  const t = copy[lang];
+  const t = activeCopy;
 
   return (
-    <div className="min-h-screen">
+    <LocaleContext.Provider value={activeCopy}>
+      <div className="min-h-screen">
       <AppHeader
         lang={lang}
         theme={theme}
@@ -804,6 +857,7 @@ export function App() {
       {!keyboardOpen && (
         <MobileBottomNav lang={lang} tab={tab} onSelectTab={handleSelectTab} />
       )}
-    </div>
+      </div>
+    </LocaleContext.Provider>
   );
 }

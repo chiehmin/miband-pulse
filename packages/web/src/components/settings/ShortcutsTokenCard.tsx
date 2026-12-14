@@ -27,8 +27,11 @@ export function ShortcutsTokenCard({
   const [rotating, setRotating] = useState(false);
   const [shortcutsError, setShortcutsError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const copiedTimerRef = useRef<number | null>(null);
   const prevUserIdRef = useRef(userId);
+  const prevApiRef = useRef(api);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -39,33 +42,37 @@ export function ShortcutsTokenCard({
   }, []);
 
   useEffect(() => {
-    if (prevUserIdRef.current !== userId) {
+    if (prevUserIdRef.current !== userId || prevApiRef.current !== api) {
       prevUserIdRef.current = userId;
+      prevApiRef.current = api;
       setShowPersonalToken(false);
       setConfirmRotateToken(false);
+      setCopiedToken(false);
+      setRotating(false);
       setShortcutsError(null);
     }
-  }, [userId]);
+  }, [api, userId]);
 
   async function handleRotatePersonalToken() {
+    const activeApi = api;
     if (rotating) return;
     setRotating(true);
     setConfirmRotateToken(false);
     setShortcutsError(null);
     try {
-      const res = await api.rotatePersonalToken();
-      if (!mountedRef.current) return;
+      const res = await activeApi.rotatePersonalToken();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       onTokenRotated(res.personalApiToken);
       setShowPersonalToken(true);
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       if (err instanceof ApiAuthError) {
         onUnauthorized?.();
       } else {
         setShortcutsError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (mountedRef.current) setRotating(false);
+      if (mountedRef.current && apiRef.current === activeApi) setRotating(false);
     }
   }
 

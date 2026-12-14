@@ -11,7 +11,7 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
-import { copy, formatMinutes, Lang } from '../lib/i18n';
+import { formatMinutes, Lang, useCopy } from '../lib/i18n';
 import {
   ComparisonMetricKey,
   ComparisonMetricRow,
@@ -156,7 +156,7 @@ export const MetricComparisonCard = memo(function MetricComparisonCard({
   comparison,
   loading = false,
 }: MetricComparisonCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
 
   const metricLabelMap: Record<ComparisonMetricKey, string> = {
     recovery: t.comparisonMetricRecovery,
@@ -216,7 +216,7 @@ export const MetricComparisonCard = memo(function MetricComparisonCard({
           {groups.map((group) => (
             <div
               key={group.id}
-              className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2.5 dark:border-white/8 dark:bg-zinc-950/55 sm:px-3.5"
+              className="overflow-x-auto rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2.5 dark:border-white/8 dark:bg-zinc-950/55 sm:px-3.5"
             >
               <table className="w-full border-collapse text-xs tabular-nums">
                 <thead>
@@ -230,7 +230,7 @@ export const MetricComparisonCard = memo(function MetricComparisonCard({
                     <th className="px-1.5 pb-2 text-right font-medium whitespace-nowrap">
                       <span>{t.comparisonCol7d}</span>
                       {comparison.days7d > 0 && (
-                        <span className="ml-0.5 hidden text-[10px] font-normal text-zinc-400 dark:text-zinc-500 sm:inline">
+                        <span className="ml-0.5 hidden text-[10px] font-normal text-zinc-500 dark:text-zinc-400 sm:inline">
                           ({comparison.days7d}d)
                         </span>
                       )}
@@ -238,7 +238,7 @@ export const MetricComparisonCard = memo(function MetricComparisonCard({
                     <th className="pb-2 pl-1.5 text-right font-medium whitespace-nowrap">
                       <span>{t.comparisonCol30d}</span>
                       {comparison.days30d > 0 && (
-                        <span className="ml-0.5 hidden text-[10px] font-normal text-zinc-400 dark:text-zinc-500 sm:inline">
+                        <span className="ml-0.5 hidden text-[10px] font-normal text-zinc-500 dark:text-zinc-400 sm:inline">
                           ({comparison.days30d}d)
                         </span>
                       )}
@@ -255,7 +255,7 @@ export const MetricComparisonCard = memo(function MetricComparisonCard({
                             {renderMetricIcon(row.key)}
                             <span>{metricLabelMap[row.key]}</span>
                             {unit && (
-                              <span className="hidden text-[10px] font-normal text-zinc-400 dark:text-zinc-500 sm:inline">
+                              <span className="hidden text-[10px] font-normal text-zinc-500 dark:text-zinc-400 sm:inline">
                                 ({unit})
                               </span>
                             )}

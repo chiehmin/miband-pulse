@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, User, UserCog } from 'lucide-react';
-import { ApiAuthError, PulseApiClient } from '../../lib/api';
+import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { copy, type Lang } from '../../lib/i18n';
 import type { AuthUser, FamilyMemberSummary } from '../../lib/types';
 
@@ -15,6 +15,7 @@ interface AccountCardProps {
       passwordChanged: boolean;
       newToken?: string;
       updatedMembers?: FamilyMemberSummary[];
+      sourceApi: PulseApiClient;
     },
   ) => void;
   onUnauthorized?: () => void;
@@ -41,7 +42,11 @@ export function AccountCard({
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const [accountBusy, setAccountBusy] = useState(false);
   const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const prevUserIdRef = useRef(activeUser.id);
+  const prevApiRef = useRef(api);
+  const preserveMessageOnNextApiRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -53,61 +58,89 @@ export function AccountCard({
   useEffect(() => {
     setAccDisplayName(activeUser.displayName);
     setAccUsername(activeUser.username);
-    if (prevUserIdRef.current !== activeUser.id) {
+    const userChanged = prevUserIdRef.current !== activeUser.id;
+    const apiChanged = prevApiRef.current !== api;
+    if (userChanged || apiChanged) {
       prevUserIdRef.current = activeUser.id;
+      prevApiRef.current = api;
+      setAccountBusy(false);
       setAccountError(null);
-      setAccountMessage(null);
+      if (!userChanged && preserveMessageOnNextApiRef.current) {
+        preserveMessageOnNextApiRef.current = false;
+      } else {
+        setAccountMessage(null);
+      }
       setEditingAccount(false);
       setChangePassword(false);
       setAccCurrentPass('');
       setAccNewPass('');
     }
-  }, [activeUser.id, activeUser.displayName, activeUser.username]);
+  }, [api, activeUser.id, activeUser.displayName, activeUser.username]);
 
   async function handleSaveAccount(e: React.FormEvent) {
     e.preventDefault();
+    const requestApi = api;
     setAccountError(null);
     setAccountMessage(null);
     setAccountBusy(true);
     const didChangePass = Boolean(changePassword && accNewPass);
     try {
-      const res = await api.updateAccount({
+      const res = await requestApi.updateAccount({
         displayName: accDisplayName,
         username: accUsername,
         ...(didChangePass ? { currentPassword: accCurrentPass, newPassword: accNewPass } : {}),
       });
-      if (!mountedRef.current) return;
+      if (res.token) {
+        // Server already revoked the old token on password commit: propagate the replacement
+        // token immediately (even if this card unmounted mid-tab-switch; App guards by sourceApi)
+        // and let SettingsView's [api] refresh update the member list.
+        if (mountedRef.current && apiRef.current === requestApi) {
+          setAccCurrentPass('');
+          setAccNewPass('');
+          setChangePassword(false);
+          setEditingAccount(false);
+          setAccountMessage(t.saved);
+          preserveMessageOnNextApiRef.current = true;
+        }
+        onAccountSaved(res.user, {
+          passwordChanged: didChangePass,
+          newToken: res.token,
+          sourceApi: requestApi,
+        });
+        return;
+      }
+      if (!mountedRef.current || apiRef.current !== requestApi) return;
+      let updatedMembers: FamilyMemberSummary[] | undefined;
+      if (res.user.role === 'admin') {
+        try {
+          const usersRes = await requestApi.listUsers();
+          if (mountedRef.current && apiRef.current === requestApi) {
+            updatedMembers = usersRes.users;
+          }
+        } catch {
+          // Do not block completing the profile save if refreshing the member list fails.
+        }
+      }
+      if (!mountedRef.current || apiRef.current !== requestApi) return;
       setAccCurrentPass('');
       setAccNewPass('');
       setChangePassword(false);
       setEditingAccount(false);
       setAccountMessage(t.saved);
-      const activeApi = res.token ? new PulseApiClient(res.token) : api;
-      let updatedMembers: FamilyMemberSummary[] | undefined;
-      if (res.user.role === 'admin') {
-        try {
-          const usersRes = await activeApi.listUsers();
-          if (mountedRef.current) {
-            updatedMembers = usersRes.users;
-          }
-        } catch {
-          // Never block persisting a newly rotated session token if refreshing the member list fails.
-        }
-      }
       onAccountSaved(res.user, {
-        passwordChanged: didChangePass,
-        newToken: res.token,
+        passwordChanged: false,
         updatedMembers,
+        sourceApi: requestApi,
       });
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || apiRef.current !== requestApi) return;
       if (err instanceof ApiAuthError) {
         onUnauthorized?.();
       } else {
         setAccountError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (mountedRef.current) setAccountBusy(false);
+      if (mountedRef.current && apiRef.current === requestApi) setAccountBusy(false);
     }
   }
 
@@ -145,6 +178,7 @@ export function AccountCard({
         </div>
         <button
           type="button"
+          disabled={accountBusy}
           onClick={() => {
             setEditingAccount((v) => !v);
             setChangePassword(false);
@@ -153,7 +187,7 @@ export function AccountCard({
             setAccountError(null);
             setAccountMessage(null);
           }}
-          className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          className="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
           <UserCog className="h-3.5 w-3.5" />
           {editingAccount ? t.cancel : t.editAccountBtn}
@@ -178,10 +212,14 @@ export function AccountCard({
         >
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+              <label
+                htmlFor="account-display-name"
+                className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400"
+              >
                 {t.displayNameLabel}
               </label>
               <input
+                id="account-display-name"
                 type="text"
                 value={accDisplayName}
                 onChange={(e) => setAccDisplayName(e.target.value)}
@@ -189,10 +227,14 @@ export function AccountCard({
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+              <label
+                htmlFor="account-username"
+                className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400"
+              >
                 {t.accountUsernameLabel}
               </label>
               <input
+                id="account-username"
                 type="text"
                 value={accUsername}
                 autoCapitalize="none"
@@ -223,11 +265,15 @@ export function AccountCard({
             <div className="space-y-2.5">
               {needsCurrentPassword && (
                 <div>
-                  <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                  <label
+                    htmlFor="account-current-password"
+                    className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400"
+                  >
                     {t.currentPasswordLabel}
                   </label>
                   <div className="relative">
                     <input
+                      id="account-current-password"
                       type={showAccCurrentPass ? 'text' : 'password'}
                       required={Boolean(accNewPass)}
                       value={accCurrentPass}
@@ -250,11 +296,15 @@ export function AccountCard({
                 </div>
               )}
               <div>
-                <label className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400">
+                <label
+                  htmlFor="account-new-password"
+                  className="mb-1 block text-[11px] text-zinc-600 dark:text-zinc-400"
+                >
                   {t.newPasswordLabel}
                 </label>
                 <div className="relative">
                   <input
+                    id="account-new-password"
                     type={showAccNewPass ? 'text' : 'password'}
                     minLength={accNewPass ? 4 : undefined}
                     value={accNewPass}

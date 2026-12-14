@@ -74,15 +74,12 @@ export function DatePickerPopover({
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   const handleToggle = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        const ym = parseIsoYearMonth(selectedDate || todayDate);
-        setViewYear(ym.year);
-        setViewMonth(ym.month);
-      }
-      return next;
-    });
+    if (!open) {
+      const ym = parseIsoYearMonth(selectedDate || todayDate);
+      setViewYear(ym.year);
+      setViewMonth(ym.month);
+    }
+    setOpen((prev) => !prev);
   };
 
   useLayoutEffect(() => {

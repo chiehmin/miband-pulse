@@ -15,7 +15,11 @@ import { calculateHrEnergy, type SleepInterval } from './energy.js';
 import { type CardioFitnessResult, evaluateWorkoutVo2Detailed } from './fitness.js';
 import type { HealthMonitorResult } from './healthMonitor.js';
 import type { HrvStatusResult, RecoveryResult } from './recovery.js';
-import { groupSleepEpisodes, type SleepAnalysisResult } from './sleep.js';
+import {
+  clipOverlappingDurationMin,
+  groupSleepEpisodes,
+  type SleepAnalysisResult,
+} from './sleep.js';
 import { estimateMaxHr, type StrainResult } from './strain.js';
 import type { StressAnalysisResult, StressHrvCorrelation } from './stress.js';
 import type { TargetStrainGuidance, TrainingLoadSummary } from './trainingLoad.js';
@@ -171,7 +175,7 @@ export function isPartialDayForHr(
 export function getPrimaryOvernightEpisode(sessions: StoredSleepRow[]): StoredSleepRow[] | null {
   const episodes = groupSleepEpisodes(sessions);
   const overnight = episodes
-    .map((ep) => ({ ep, totalMin: ep.reduce((sum, s) => sum + s.durationMin, 0) }))
+    .map((ep) => ({ ep, totalMin: clipOverlappingDurationMin(ep) }))
     .filter((x) => x.totalMin >= 180)
     .sort((a, b) => b.totalMin - a.totalMin);
   return overnight[0]?.ep ?? null;
@@ -250,7 +254,7 @@ export function extractHrvFromPrimaryEpisode(primaryEp: StoredSleepRow[] | null 
 
 export function getOvernightEpisodeAvgHr(sessions: StoredSleepRow[]): number | null {
   const episodes = groupSleepEpisodes(sessions)
-    .map((ep) => ({ ep, totalMin: ep.reduce((sum, s) => sum + s.durationMin, 0) }))
+    .map((ep) => ({ ep, totalMin: clipOverlappingDurationMin(ep) }))
     .filter((x) => x.totalMin >= 180)
     .sort((a, b) => b.totalMin - a.totalMin);
   for (const { ep } of episodes) {
@@ -338,8 +342,8 @@ export function findMissingRhrDateSpans(
   const missing: string[] = [];
   for (const d of baselineDates) {
     if (d >= hrFetchStart) continue;
-    if (rhrMap.has(d)) continue;
-    if (getOvernightEpisodeAvgHr(sleepByDate.get(d) ?? []) != null) continue;
+    if (isValidPhysiologicalRhr(rhrMap.get(d))) continue;
+    if (isValidPhysiologicalRhr(getOvernightEpisodeAvgHr(sleepByDate.get(d) ?? []))) continue;
     missing.push(d);
   }
   if (missing.length === 0) return [];

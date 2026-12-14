@@ -13,7 +13,10 @@ interface UnlockScreenProps {
   hasPasswordAuth?: boolean;
   multiUser?: boolean;
   initialError?: string | null;
-  onUnlocked: (session: SavedSession) => void;
+  onUnlocked: (
+    session: SavedSession,
+    meta?: { hasPasswordAuth?: boolean; multiUser?: boolean },
+  ) => void;
   onChangeLang: (lang: Lang) => void;
   onToggleTheme: () => void;
 }
@@ -29,6 +32,7 @@ export function UnlockScreen({
   onToggleTheme,
 }: UnlockScreenProps) {
   const t = copy[lang];
+  const [effectiveHasPasswordAuth, setEffectiveHasPasswordAuth] = useState(hasPasswordAuth);
   const [authMode, setAuthMode] = useState<'password' | 'token'>(
     hasPasswordAuth ? 'password' : 'token',
   );
@@ -45,10 +49,32 @@ export function UnlockScreen({
   }, [initialError]);
 
   useEffect(() => {
-    if (!hasPasswordAuth && authMode === 'password') {
+    setEffectiveHasPasswordAuth(hasPasswordAuth);
+  }, [hasPasswordAuth]);
+
+  useEffect(() => {
+    if (!effectiveHasPasswordAuth && authMode === 'password') {
       setAuthMode('token');
     }
-  }, [hasPasswordAuth, authMode]);
+  }, [effectiveHasPasswordAuth, authMode]);
+
+  useEffect(() => {
+    if (effectiveHasPasswordAuth) return;
+    let active = true;
+    void pingServer('')
+      .then((probe) => {
+        if (!active) return;
+        if (probe.hasPasswordAuth) {
+          setEffectiveHasPasswordAuth(true);
+        }
+      })
+      .catch(() => {
+        // Ignore transient probe errors; handleUnlock re-probes on submit.
+      });
+    return () => {
+      active = false;
+    };
+  }, [effectiveHasPasswordAuth]);
 
   async function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
@@ -56,8 +82,15 @@ export function UnlockScreen({
     setLoading(true);
     try {
       const probe = await pingServer('');
+      if (probe.hasPasswordAuth !== undefined) {
+        setEffectiveHasPasswordAuth(probe.hasPasswordAuth);
+      }
+      const probeMeta = {
+        hasPasswordAuth: probe.hasPasswordAuth,
+        multiUser: probe.multiUser,
+      };
       if (!probe.authRequired) {
-        onUnlocked({ token: '', authRequired: false, user: probe.user });
+        onUnlocked({ token: '', authRequired: false, user: probe.user }, probeMeta);
         return;
       }
       if (probe.hasPasswordAuth === false && authMode === 'password') {
@@ -71,7 +104,7 @@ export function UnlockScreen({
           throw new Error(t.enterAccessTokenError);
         }
         const login = await loginToServer({ token: trimmedToken });
-        onUnlocked({ token: login.token, authRequired: true, user: login.user });
+        onUnlocked({ token: login.token, authRequired: true, user: login.user }, probeMeta);
         return;
       }
 
@@ -82,7 +115,7 @@ export function UnlockScreen({
         username: username.trim() || undefined,
         password,
       });
-      onUnlocked({ token: login.token, authRequired: true, user: login.user });
+      onUnlocked({ token: login.token, authRequired: true, user: login.user }, probeMeta);
     } catch (err) {
       setError((err as Error).message || t.unlockFailedError);
     } finally {
@@ -128,7 +161,7 @@ export function UnlockScreen({
         </p>
 
         <form onSubmit={handleUnlock} className="mt-5 space-y-4">
-          {hasPasswordAuth && (
+          {effectiveHasPasswordAuth && (
             <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-zinc-100 p-1 ring-1 ring-zinc-200 dark:bg-zinc-950 dark:ring-white/8">
               <button
                 type="button"
@@ -155,14 +188,18 @@ export function UnlockScreen({
             </div>
           )}
 
-          {authMode === 'password' && hasPasswordAuth ? (
+          {authMode === 'password' && effectiveHasPasswordAuth ? (
             <div className="space-y-3">
               <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <label
+                  htmlFor="unlock-username"
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
                   <User className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   {t.usernameLabel}
                 </label>
                 <input
+                  id="unlock-username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -175,12 +212,16 @@ export function UnlockScreen({
                 />
               </div>
               <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <label
+                  htmlFor="unlock-password"
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
                   <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   {t.passwordLabel}
                 </label>
                 <div className="relative">
                   <input
+                    id="unlock-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -202,12 +243,16 @@ export function UnlockScreen({
             </div>
           ) : (
             <div>
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <label
+                htmlFor="unlock-access-token"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              >
                 <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 {t.tokenLabel}
               </label>
               <div className="relative">
                 <input
+                  id="unlock-access-token"
                   type={showToken ? 'text' : 'password'}
                   value={accessToken}
                   onChange={(e) => setAccessToken(e.target.value)}
@@ -220,7 +265,9 @@ export function UnlockScreen({
                 <button
                   type="button"
                   onClick={() => setShowToken((v) => !v)}
-                  aria-label={showToken ? t.hideToken : t.showToken}
+                  aria-label={
+                    showToken ? `${t.hideTokenBtn} ${t.tokenLabel}` : `${t.showTokenBtn} ${t.tokenLabel}`
+                  }
                   className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
                 >
                   {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

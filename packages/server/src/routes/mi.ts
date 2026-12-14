@@ -21,12 +21,31 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
 
   /**
    * Shared completion handler after password or OTP login succeeds:
-   * discovers the active regional shard, clears previous health metrics ONLY when switching
-   * to a different Xiaomi account (`userId` changed — tracked across logout via `last_mi_user_id`),
+   * discovers the active regional shard, re-verifies user existence and credential epoch
+   * after async I/O, clears previous health metrics ONLY when switching to a different
+   * Xiaomi account (`userId` changed — tracked across logout via `last_mi_user_id`),
    * persists credentials, and triggers the two-phase initial sync.
    */
-  const completeMiLogin = async (userId: string, credentials: MiCredentials) => {
+  const completeMiLogin = async (
+    userId: string,
+    credentials: MiCredentials,
+    expectedEpoch: number,
+  ): Promise<
+    | { ok: true; saved: MiCredentials }
+    | { ok: false; status: 404 | 409; error: string }
+  > => {
     const region = await discoverRegion(credentials);
+    if (!db.getUserById(userId)) {
+      return { ok: false, status: 404, error: 'User account no longer exists.' };
+    }
+    if (scheduler.getCredEpoch(userId) !== expectedEpoch) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Account session changed while signing in. Please try again.',
+      };
+    }
+
     const saved: MiCredentials = { ...credentials, region };
     const prevMiUserId = db.getLastMiUserId(userId);
     const switchedMiAccount = Boolean(
@@ -38,10 +57,9 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
       db.clearHealthMetrics(userId);
       db.saveSyncStatus({ ...EMPTY_SYNC_STATUS }, userId);
     }
-    db.saveMiCredentials(saved, userId);
+    db.saveMiCredentials(saved, userId, { persistStableDeviceId: !switchedMiAccount });
     if (switchedMiAccount) {
-      // Clear Account A's stable deviceId AFTER saveMiCredentials so it is not immediately
-      // re-persisted into user_kv for Account B's future logins.
+      // Clear Account A's stable deviceId so Account B gets a clean device identity on future logins.
       db.clearStableDeviceId(userId);
     }
     scheduler.resetAuthStatus(userId);
@@ -51,7 +69,7 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
         err instanceof Error ? err.message : String(err),
       );
     });
-    return saved;
+    return { ok: true, saved };
   };
 
   app.get('/api/mi/status', (c) => {
@@ -89,7 +107,7 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     }
     scheduler.invalidateUserSync(userId);
     const updated = { ...creds, region };
-    db.saveMiCredentials(updated, userId);
+    db.saveMiCredentials(updated, userId, { persistStableDeviceId: false });
     // Reset incremental cursor so next sync fetches the full requested window from the new shard.
     const prevStatus = db.getSyncStatus(userId);
     db.saveSyncStatus(
@@ -110,14 +128,6 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     challengeStore.prune();
     const userId = c.get('userId');
     const miLimitKey = `mi:${userId}:${resolveClientIpKey(c, Boolean(config.trustProxy))}`;
-    const miLimit = auth.checkRateLimit(miLimitKey);
-    if (!miLimit.allowed) {
-      c.header('Retry-After', String(miLimit.retryAfterSec));
-      return c.json(
-        { error: `Too many failed attempts. Retry in ${miLimit.retryAfterSec}s.` },
-        429,
-      );
-    }
     const parsedBody = await readJsonObject(c);
     if (!parsedBody.ok) {
       return c.json({ error: 'Invalid login payload.' }, 400);
@@ -145,6 +155,17 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
       }
     }
 
+    const miLimit = auth.reserveRateLimit(miLimitKey);
+    if (!miLimit.allowed) {
+      c.header('Retry-After', String(miLimit.retryAfterSec));
+      return c.json(
+        { error: `Too many failed attempts. Retry in ${miLimit.retryAfterSec}s.` },
+        429,
+      );
+    }
+
+    const expectedEpoch = scheduler.getCredEpoch(userId);
+    let rateOutcome: 'failed' | 'released' | 'cleared' = 'failed';
     try {
       const outcome = await loginWithPassword(
         email,
@@ -156,23 +177,40 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
       );
 
       if (outcome.status === 'challenge') {
+        rateOutcome = 'released';
+        if (!db.getUserById(userId)) {
+          cancelAuthChallenge(outcome.challenge.challengeId, challengeStore);
+          return c.json({ error: 'User account no longer exists.' }, 404);
+        }
+        if (scheduler.getCredEpoch(userId) !== expectedEpoch) {
+          cancelAuthChallenge(outcome.challenge.challengeId, challengeStore);
+          return c.json(
+            { error: 'Account session changed while signing in. Please try again.' },
+            409,
+          );
+        }
         return c.json({ ok: false, challenge: outcome.challenge }, 202);
       }
 
-      auth.clearAttempts(miLimitKey);
-      const saved = await completeMiLogin(userId, outcome.credentials);
+      rateOutcome = 'cleared';
+      const completed = await completeMiLogin(userId, outcome.credentials, expectedEpoch);
+      if (!completed.ok) {
+        return c.json({ error: completed.error }, completed.status);
+      }
       return c.json({
         ok: true,
-        userId: saved.userId,
-        region: saved.region,
-        healthHost: miHealthHost(saved.region),
+        userId: completed.saved.userId,
+        region: completed.saved.region,
+        healthHost: miHealthHost(completed.saved.region),
       });
     } catch (err) {
-      auth.recordFailedAttempt(miLimitKey);
+      rateOutcome = 'failed';
       if (challengeId) {
         cancelAuthChallenge(challengeId, challengeStore);
       }
       return c.json({ error: (err as Error).message }, 400);
+    } finally {
+      auth.settleRateLimit(miLimitKey, rateOutcome);
     }
   });
 
@@ -180,14 +218,6 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     challengeStore.prune();
     const userId = c.get('userId');
     const otpLimitKey = `mi-otp:${userId}:${resolveClientIpKey(c, Boolean(config.trustProxy))}`;
-    const otpLimit = auth.checkRateLimit(otpLimitKey);
-    if (!otpLimit.allowed) {
-      c.header('Retry-After', String(otpLimit.retryAfterSec));
-      return c.json(
-        { error: `Too many verification attempts. Retry in ${otpLimit.retryAfterSec}s.` },
-        429,
-      );
-    }
     const parsedBody = await readJsonObject(c);
     if (!parsedBody.ok) {
       return c.json({ error: 'Invalid OTP payload.' }, 400);
@@ -205,23 +235,38 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     if (owner !== userId) {
       return c.json({ error: 'Challenge does not belong to the active user.' }, 403);
     }
+    const otpLimit = auth.reserveRateLimit(otpLimitKey);
+    if (!otpLimit.allowed) {
+      c.header('Retry-After', String(otpLimit.retryAfterSec));
+      return c.json(
+        { error: `Too many verification attempts. Retry in ${otpLimit.retryAfterSec}s.` },
+        429,
+      );
+    }
+    const expectedEpoch = scheduler.getCredEpoch(userId);
+    let rateOutcome: 'failed' | 'released' | 'cleared' = 'failed';
     try {
       const creds = await verifyEmailOtp(challengeId, code, undefined, {
         ownerId: userId,
         store: challengeStore,
       });
-      auth.clearAttempts(otpLimitKey);
-      const saved = await completeMiLogin(userId, creds);
+      rateOutcome = 'cleared';
+      const completed = await completeMiLogin(userId, creds, expectedEpoch);
+      if (!completed.ok) {
+        return c.json({ error: completed.error }, completed.status);
+      }
       return c.json({
         ok: true,
-        userId: saved.userId,
-        region: saved.region,
-        healthHost: miHealthHost(saved.region),
+        userId: completed.saved.userId,
+        region: completed.saved.region,
+        healthHost: miHealthHost(completed.saved.region),
       });
     } catch (err) {
-      auth.recordFailedAttempt(otpLimitKey);
+      rateOutcome = 'failed';
       const msg = (err as Error).message || 'OTP verification failed';
       return c.json({ error: msg }, 400);
+    } finally {
+      auth.settleRateLimit(otpLimitKey, rateOutcome);
     }
   });
 
@@ -229,14 +274,6 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     challengeStore.prune();
     const userId = c.get('userId');
     const resendLimitKey = `mi-otp-resend:${userId}:${resolveClientIpKey(c, Boolean(config.trustProxy))}`;
-    const resendLimit = auth.checkRateLimit(resendLimitKey);
-    if (!resendLimit.allowed) {
-      c.header('Retry-After', String(resendLimit.retryAfterSec));
-      return c.json(
-        { error: `Too many OTP resend requests. Retry in ${resendLimit.retryAfterSec}s.` },
-        429,
-      );
-    }
     const parsedBody = await readJsonObject(c);
     if (!parsedBody.ok) {
       return c.json({ error: 'Invalid resend payload.' }, 400);
@@ -253,10 +290,17 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     if (owner !== userId) {
       return c.json({ error: 'Challenge does not belong to the active user.' }, 403);
     }
+    const resendLimit = auth.reserveRateLimit(resendLimitKey);
+    if (!resendLimit.allowed) {
+      c.header('Retry-After', String(resendLimit.retryAfterSec));
+      return c.json(
+        { error: `Too many OTP resend requests. Retry in ${resendLimit.retryAfterSec}s.` },
+        429,
+      );
+    }
     const rawChannel = (asOptionalString(raw.channel) ?? '').trim().toLowerCase();
     const channel = rawChannel === 'phone' || rawChannel === 'email' ? rawChannel : undefined;
     const captchaCode = (asOptionalString(raw.captchaCode) ?? '').trim() || undefined;
-    auth.recordFailedAttempt(resendLimitKey);
     try {
       const result = await sendEmailOtp(challengeId, undefined, {
         channel,
@@ -276,6 +320,8 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
       });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
+    } finally {
+      auth.settleRateLimit(resendLimitKey, 'failed');
     }
   });
 

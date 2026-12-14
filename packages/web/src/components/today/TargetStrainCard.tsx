@@ -1,6 +1,6 @@
 import { Flame } from 'lucide-react';
 import { memo } from 'react';
-import { copy, type Lang } from '../../lib/i18n';
+import { type Lang, useCopy } from '../../lib/i18n';
 import type { TargetAdviceCode, TargetStrainGuidance } from '../../lib/types';
 import { InfoTip } from '../InfoTip';
 
@@ -13,7 +13,7 @@ export const TargetStrainCard = memo(function TargetStrainCard({
   lang,
   target,
 }: TargetStrainCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
   const adviceMap: Record<TargetAdviceCode, string> = {
     green_push: t.adviceGreenPush,
     green_boost: t.adviceGreenBoost,
@@ -28,6 +28,8 @@ export const TargetStrainCard = memo(function TargetStrainCard({
   };
 
   const isAwaitingSleep = target.adviceCode === 'awaiting_sleep';
+  const bandLeft = Math.min(96, Math.max(0, target.minPct));
+  const bandWidth = Math.min(100 - bandLeft, Math.max(4, target.maxPct - target.minPct));
 
   return (
     <div className="rounded-2xl border border-cyan-500/25 bg-white p-4 shadow-xs dark:border-cyan-400/15 dark:bg-zinc-900/75 dark:shadow-none md:p-5">
@@ -62,7 +64,7 @@ export const TargetStrainCard = memo(function TargetStrainCard({
             <strong className="text-zinc-900 dark:text-zinc-100">
               {target.minPct}–{target.maxPct}%
             </strong>{' '}
-            <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
               ({target.minIndex.toFixed(1)}–{target.maxIndex.toFixed(1)} / 21)
             </span>
             <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
@@ -77,8 +79,8 @@ export const TargetStrainCard = memo(function TargetStrainCard({
           <div
             className="absolute inset-y-0 rounded-full bg-emerald-500/25 ring-1 ring-emerald-500/45 dark:bg-emerald-400/25 dark:ring-emerald-400/40"
             style={{
-              left: `${target.minPct}%`,
-              width: `${Math.max(4, target.maxPct - target.minPct)}%`,
+              left: `${bandLeft}%`,
+              width: `${bandWidth}%`,
             }}
           />
           <div

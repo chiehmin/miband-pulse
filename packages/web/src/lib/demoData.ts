@@ -1,7 +1,6 @@
 import {
   buildDailyOverview,
   buildTrends,
-  DEFAULT_USER_PROFILE,
   formatDateInTz,
   HeartRateSample,
   normalizeUserProfilePatch,
@@ -22,7 +21,6 @@ import type {
   MiStatusResponse,
   TrendsResponse,
   UserProfileSettings,
-  UserRole,
 } from './types';
 
 import { DEMO_HEALTH_ALERT_DAYS_AGO, DEMO_TRAVEL_DAYS_AGO, IS_DEMO_MODE } from './demoMode';
@@ -53,9 +51,15 @@ function getTodayIsoDate(timeZone: string): string {
   return formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
 }
 
-function dayEpochStartSec(isoDate: string): number {
+function dayEpochStartSecForOffset(isoDate: string, tzOffsetMin: number): number {
   const [y, m, d] = isoDate.split('-').map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d, 0, 0, 0) / 1000) - 8 * 3600;
+  return Math.floor(Date.UTC(y, m - 1, d, 0, 0, 0) / 1000) - tzOffsetMin * 60;
+}
+
+function localTzOffsetMinForDate(isoDate: string): number {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  // Sample local midday to avoid 00:00 DST transition edge cases
+  return -new Date(y, m - 1, d, 12, 0, 0).getTimezoneOffset();
 }
 
 function seededUnit(seed: number): number {
@@ -131,10 +135,15 @@ class DemoPulseDataReader implements PulseDataReader {
     const { seedOffset, hrvMean, rhrMean, user } = this.member;
     const isAlex = user.id === 'demo-alex';
     const basePace = isAlex ? 320 : 358; // ~5:20/km (Alex) vs ~5:58/km (Jamie)
+    // Compute a single DST-invariant local offset from anchorDate so pre-trip origin days sit
+    // strictly ±6h away (never 7h across a spring-forward week) and every day's timestamps
+    // align with that day's own `tzOffsetMin` (keeping Sleep Regularity and workout dates accurate).
+    const anchorLocalOffsetMin = localTzOffsetMinForDate(this.anchorDate);
+    const originOffsetMin =
+      anchorLocalOffsetMin + 360 <= 840 ? anchorLocalOffsetMin + 360 : anchorLocalOffsetMin - 360;
 
     for (let daysAgo = HISTORY_DAYS - 1; daysAgo >= 0; daysAgo--) {
       const date = shiftIsoDate(this.anchorDate, -daysAgo);
-      const dayStart = dayEpochStartSec(date);
       const seed = seedOffset + (HISTORY_DAYS - daysAgo) * 17;
       const u1 = seededUnit(seed);
       const u2 = seededUnit(seed + 31);
@@ -142,9 +151,8 @@ class DemoPulseDataReader implements PulseDataReader {
 
       const isAlertDay = daysAgo === DEMO_HEALTH_ALERT_DAYS_AGO;
       const isTravelWindow = daysAgo <= DEMO_TRAVEL_DAYS_AGO;
-      // Simulate a westward -6h trip (UTC+8 -> UTC+2) starting DEMO_TRAVEL_DAYS_AGO so
-      // viewing that date triggers genuine Core travel protection while Today is adapted.
-      const tzOffsetMin = isTravelWindow ? 120 : 480;
+      const tzOffsetMin = isTravelWindow ? anchorLocalOffsetMin : originOffsetMin;
+      const dayStart = dayEpochStartSecForOffset(date, tzOffsetMin);
 
       // High-stress days vs calm days (creates a clean, realistic stress -> next-day HRV signal)
       const prevSeed = seedOffset + (HISTORY_DAYS - (daysAgo + 1)) * 17;
@@ -733,18 +741,6 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
     return info as T;
   }
 
-  if (pathname === '/api/account' && method === 'PUT') {
-    const patch = parseJsonBody<{ displayName?: string; username?: string }>(init);
-    if (patch.displayName?.trim()) active.user.displayName = patch.displayName.trim();
-    if (patch.username?.trim()) active.user.username = patch.username.trim();
-    return { ok: true, user: { ...active.user } } as T;
-  }
-
-  if (pathname === '/api/account/token/rotate' && method === 'POST') {
-    active.personalToken = `demo-shortcuts-${active.user.username}-${Math.random().toString(36).slice(2, 8)}`;
-    return { ok: true, personalApiToken: active.personalToken } as T;
-  }
-
   if (pathname === '/api/users' && method === 'GET') {
     const users: FamilyMemberSummary[] = demoMembers.map((m) => ({
       ...m.user,
@@ -752,76 +748,6 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
       lastSyncAt: m.miStatus.syncStatus.lastSyncAt,
     }));
     return { users } as T;
-  }
-
-  if (pathname === '/api/users' && method === 'POST') {
-    const body = parseJsonBody<{ username: string; displayName: string; role?: UserRole }>(init);
-    const id = `demo-${Date.now().toString(36)}`;
-    const newMember: DemoMemberState = {
-      user: {
-        id,
-        username: body.username.trim() || `member${demoMembers.length + 1}`,
-        displayName: body.displayName.trim() || 'Member',
-        role: body.role ?? 'member',
-        createdAt: Math.floor(Date.now() / 1000),
-        hasPassword: false,
-      },
-      profile: {
-        ...DEFAULT_USER_PROFILE,
-        heightCm: 170,
-        weightKg: 65,
-      },
-      miStatus: {
-        connected: true,
-        userId: `227390000${demoMembers.length + 1} (Demo)`,
-        region: 'sg',
-        healthHost: 'sg.hlth.io.mi.com',
-        deviceModelName: 'Xiaomi Smart Band 10',
-        syncing: false,
-        syncStatus: {
-          lastSyncAt: Math.floor(Date.now() / 1000) - 1200,
-          lastSyncStatus: 'ok',
-          lastSyncError: null,
-          lastCounts: {
-            heartRate: 210,
-            restingHr: 1,
-            sleep: 1,
-            spo2: 16,
-            steps: 1,
-            calories: 1,
-            stress: 24,
-            workouts: 1,
-          },
-        },
-      },
-      personalToken: `demo-shortcuts-${id}`,
-      seedOffset: 300 + demoMembers.length * 41,
-      hrvMean: 59,
-      rhrMean: 56,
-    };
-    demoMembers.push(newMember);
-    return { ok: true, user: { ...newMember.user } } as T;
-  }
-
-  if (pathname.startsWith('/api/users/') && method === 'PUT') {
-    const id = pathname.slice('/api/users/'.length);
-    const target = demoMembers.find((m) => m.user.id === id);
-    if (!target) throw new Error('User not found');
-    const patch = parseJsonBody<{ username?: string; displayName?: string; role?: UserRole }>(init);
-    if (patch.displayName?.trim()) target.user.displayName = patch.displayName.trim();
-    if (patch.username?.trim()) target.user.username = patch.username.trim();
-    if (patch.role) target.user.role = patch.role;
-    return { ok: true, user: { ...target.user } } as T;
-  }
-
-  if (pathname.startsWith('/api/users/') && method === 'DELETE') {
-    const id = pathname.slice('/api/users/'.length);
-    const idx = demoMembers.findIndex((m) => m.user.id === id);
-    if (idx === -1) throw new Error('User not found');
-    if (id === activeUserId) throw new Error('Cannot delete the currently active account.');
-    if (demoMembers.length <= 1) throw new Error('Cannot delete the only remaining account.');
-    demoMembers.splice(idx, 1);
-    return { ok: true } as T;
   }
 
   if (pathname === '/api/auth/switch' && method === 'POST') {

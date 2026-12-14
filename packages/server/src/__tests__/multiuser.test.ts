@@ -177,6 +177,8 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
         {
           startTime: sharedTs - 27000,
           endTime: sharedTs,
+          inBedStart: sharedTs - 27000,
+          inBedEnd: sharedTs,
           durationMin: 450,
           deepMin: 110,
           lightMin: 240,
@@ -189,6 +191,7 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
           maxHrvMs: 80,
           hrvAnalysisTimeSec: sharedTs,
           avgHr: 52,
+          tzIn15Min: null,
         },
       ],
       tz,
@@ -199,6 +202,8 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
         {
           startTime: sharedTs - 24000,
           endTime: sharedTs,
+          inBedStart: sharedTs - 24000,
+          inBedEnd: sharedTs,
           durationMin: 400,
           deepMin: 80,
           lightMin: 230,
@@ -211,6 +216,7 @@ describe('Multi-user support, v1->v2 migration & RBAC', () => {
           maxHrvMs: 49,
           hrvAnalysisTimeSec: sharedTs,
           avgHr: 60,
+          tzIn15Min: null,
         },
       ],
       tz,

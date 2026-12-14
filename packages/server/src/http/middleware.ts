@@ -137,17 +137,26 @@ export function registerAuthGuardMiddleware(app: Hono<AppEnv>, deps: RouteDeps):
     const token = extractBearerFromHeader(c.req.header('Authorization'));
     const authRequired = auth.isAuthRequired();
     const clientKey = resolveClientIpKey(c, Boolean(config.trustProxy));
+    let resolved = null;
     if (authRequired && token) {
       const limit = auth.checkBearerRateLimit(clientKey);
       if (!limit.allowed) {
-        c.header('Retry-After', String(limit.retryAfterSec));
-        return c.json(
-          { error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.` },
-          429,
-        );
+        // Allow cryptographically valid signed `mp_*` session tokens through without clearing
+        // the IP's bearer lockout, so legitimate newly signed-in members aren't locked out for 15m
+        // while invalid/static/personal tokens remain strictly rate-limited.
+        resolved = auth.resolveSignedSessionToken(token);
+        if (!resolved) {
+          c.header('Retry-After', String(limit.retryAfterSec));
+          return c.json(
+            { error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.` },
+            429,
+          );
+        }
       }
     }
-    const resolved = auth.resolveToken(token);
+    if (!resolved) {
+      resolved = auth.resolveToken(token);
+    }
     if (!resolved) {
       if (authRequired && token) {
         auth.recordFailedBearerAttempt(clientKey);

@@ -342,25 +342,30 @@ export async function trackHeartbeat(options: {
     queuedHeartbeatOptions = options;
     return heartbeatInFlight;
   }
-  const run = (async (): Promise<HeartbeatEvent[]> => {
-    const allSent: HeartbeatEvent[] = [...(await runHeartbeat(options))];
-    let followUps = 0;
-    while (queuedHeartbeatOptions && followUps < 5) {
-      const next = queuedHeartbeatOptions;
-      queuedHeartbeatOptions = null;
-      followUps += 1;
-      if (canSendAnalytics(next.force)) {
-        const followSent = await runHeartbeat(next);
-        allSent.push(...followSent);
+  let run: Promise<HeartbeatEvent[]> | null = null;
+  run = (async (): Promise<HeartbeatEvent[]> => {
+    try {
+      const allSent: HeartbeatEvent[] = [...(await runHeartbeat(options))];
+      let followUps = 0;
+      while (queuedHeartbeatOptions && followUps < 5) {
+        const next = queuedHeartbeatOptions;
+        queuedHeartbeatOptions = null;
+        followUps += 1;
+        if (canSendAnalytics(next.force)) {
+          const followSent = await runHeartbeat(next);
+          allSent.push(...followSent);
+        }
       }
+      return allSent;
+    } finally {
+      if (heartbeatInFlight === run) {
+        heartbeatInFlight = null;
+      }
+      queuedHeartbeatOptions = null;
     }
-    return allSent;
   })();
-  heartbeatInFlight = run.finally(() => {
-    heartbeatInFlight = null;
-    queuedHeartbeatOptions = null;
-  });
-  return heartbeatInFlight;
+  heartbeatInFlight = run;
+  return run;
 }
 
 async function runHeartbeat(
@@ -588,9 +593,11 @@ export function trackMiRegionChanged(
   return sendAdHocEvent('mi_region_changed', { from, to }, options);
 }
 
+const inFlightSyncErrors = new Set<string>();
+
 /**
  * Reports a failed Mi Fitness sync (manual or background) seen in the sync status.
- * Deduplicated to one event per error code per local day per install.
+ * Deduplicated to one event per error code per local day per install (including concurrent callers).
  */
 export function trackSyncFailure(
   syncStatus: SyncStatusInfo | null | undefined,
@@ -600,11 +607,16 @@ export function trackSyncFailure(
   if (!syncStatus || syncStatus.lastSyncStatus !== 'error') return Promise.resolve(false);
   const code = classifyErrorMessage(syncStatus.lastSyncError);
   const dedupeKey = `${localPeriodKeys(options.nowMs ?? Date.now()).day}|${code}`;
-  if (readStorage(SYNC_ERROR_KEY) === dedupeKey) return Promise.resolve(false);
-  return sendAdHocEvent('sync_error', { error_code: code, region: region ?? 'unknown' }, options).then(
-    (ok) => {
+  if (readStorage(SYNC_ERROR_KEY) === dedupeKey || inFlightSyncErrors.has(dedupeKey)) {
+    return Promise.resolve(false);
+  }
+  inFlightSyncErrors.add(dedupeKey);
+  return sendAdHocEvent('sync_error', { error_code: code, region: region ?? 'unknown' }, options)
+    .then((ok) => {
       if (ok) writeStorage(SYNC_ERROR_KEY, dedupeKey);
       return ok;
-    },
-  );
+    })
+    .finally(() => {
+      inFlightSyncErrors.delete(dedupeKey);
+    });
 }

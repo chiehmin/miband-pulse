@@ -26,6 +26,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  verify:
+    name: Architecture Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build core, run architecture lint & unit tests
+        run: |
+          npm run build --workspace=@miband-pulse/core
+          npm run lint:arch
+          npm test
+
   android:
     name: Build Android APK
     runs-on: ubuntu-latest
@@ -341,7 +361,7 @@ jobs:
 
   release:
     name: Publish Mobile Artifacts to GitHub Release
-    needs: [android, android-smoke, ios]
+    needs: [verify, android, android-smoke, ios]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -372,7 +392,7 @@ jobs:
 
   publish-nightly:
     name: Publish Nightly Preview (APK & IPA)
-    needs: [android, android-smoke, ios]
+    needs: [verify, android, android-smoke, ios]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -399,28 +419,19 @@ jobs:
           name: miband-pulse-ios-ipa
           path: nightly-raw
 
-      - name: Stage stable nightly asset filenames & Nightly AltStore source
+      - name: Stage nightly asset filenames (immutable build IPA + stable download aliases)
         env:
-          IOS_MARKETING_VERSION: ${{ needs.ios.outputs.ios_marketing_version }}
           APP_VERSION_CODE: ${{ needs.ios.outputs.version_code }}
-          SHA: ${{ github.sha }}
-          REF_NAME: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
         run: |
           mkdir -p nightly-assets
           APK_SRC="$(ls nightly-raw/*.apk | head -n 1)"
           IPA_SRC="$(ls nightly-raw/*.ipa | head -n 1)"
           cp "${APK_SRC}" "nightly-assets/miband-pulse-nightly-android.apk"
+          # Keep both an immutable build-pinned IPA (consumed by altstore-nightly-source.json
+          # so AltStore never encounters a build-number mismatch across CDN/Pages/client caches)
+          # and a stable alias for direct manual downloads.
+          cp "${IPA_SRC}" "nightly-assets/miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa"
           cp "${IPA_SRC}" "nightly-assets/miband-pulse-nightly-ios-unsigned.ipa"
-          IPA_SIZE="$(wc -c < nightly-assets/miband-pulse-nightly-ios-unsigned.ipa | tr -d ' ')"
-          node scripts/generate-altstore-source.mjs --nightly \
-            nightly-assets/altstore-nightly-source.json \
-            --version "${IOS_MARKETING_VERSION}" \
-            --build-version "${APP_VERSION_CODE}" \
-            --ipa-size "${IPA_SIZE}" \
-            --sha "${SHA}" \
-            --ref "${REF_NAME}" \
-            --repo "${REPO}"
           ls -lh nightly-assets
 
       - name: Update rolling nightly tag & pre-release
@@ -432,17 +443,19 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           RUN_ID: ${{ github.run_id }}
           RUN_NUMBER: ${{ github.run_number }}
+          APP_VERSION_CODE: ${{ needs.ios.outputs.version_code }}
           IOS_MARKETING_VERSION: ${{ needs.ios.outputs.ios_marketing_version }}
           NIGHTLY_VERSION: ${{ needs.ios.outputs.version_name }}
         run: |
           SHORT_SHA="${SHA:0:7}"
           NIGHTLY_OS_VERSION="${IOS_MARKETING_VERSION}-nightly+${RUN_NUMBER}"
           RELEASE_TITLE="Nightly Preview (v${NIGHTLY_OS_VERSION} · ${SHORT_SHA})"
+          VERSIONED_IPA="nightly-assets/miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa"
           NOTES=$(cat <<EOF
-          Rolling **Nightly Preview** (\`v${NIGHTLY_VERSION}\`, built from \`${REF_NAME}\` @ \`${SHORT_SHA}\`, run #${RUN_NUMBER}) after passing Android Emulator Smoke Test.
+          Rolling **Nightly Preview** (\`v${NIGHTLY_VERSION}\`, built from \`${REF_NAME}\` @ \`${SHORT_SHA}\`, run #${RUN_NUMBER}) after passing unit tests, architecture lint, and Android Emulator Smoke Test.
 
           - **Android APK:** \`miband-pulse-nightly-android.apk\` (signed with the release keystore — installs directly over existing releases, or track via Obtainium)
-          - **iOS IPA (Unsigned):** \`miband-pulse-nightly-ios-unsigned.ipa\` (sideload via AltStore)
+          - **iOS IPA (Unsigned):** \`miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa\` (build-pinned for AltStore) & \`miband-pulse-nightly-ios-unsigned.ipa\` (latest direct link)
           - **iOS Nightly AltStore Source:** \`https://cmwang.dev/miband-pulse/altstore-nightly-source.json\` (add once in AltStore → Sources → \`+\` to pull-to-refresh Nightly updates)
           - **Web Demo Nightly:** https://cmwang.dev/miband-pulse/demo/nightly/
           - **Workflow Run:** https://github.com/${REPO}/actions/runs/${RUN_ID}
@@ -455,15 +468,27 @@ jobs:
             # that modify .github/workflows/*, which does not affect release metadata or asset uploads).
             gh api --method PATCH "repos/${REPO}/git/refs/tags/nightly" -f sha="${SHA}" -F force=true >/dev/null 2>&1 || true
             # Upload binaries BEFORE editing release title/notes so release-edited Pages deploys
-            # always read matching new IPA size/timestamps alongside the updated version title.
+            # always read the new build-pinned IPA alongside the updated version title.
             gh release upload nightly --repo "${REPO}" --clobber \
               nightly-assets/miband-pulse-nightly-android.apk \
-              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa \
-              nightly-assets/altstore-nightly-source.json
+              "${VERSIONED_IPA}" \
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
             gh release edit nightly --repo "${REPO}" \
               --title "${RELEASE_TITLE}" \
               --notes "${NOTES}" \
               --prerelease
+            # Prune older versioned nightly IPAs (keep latest 5 builds as a grace window for
+            # AltStore clients that have not pulled-to-refresh yet) and remove any legacy
+            # altstore-nightly-source.json release asset (hosted on GitHub Pages instead).
+            gh release view nightly --repo "${REPO}" --json assets --jq '.assets[].name' \
+              | grep -E '^miband-pulse-nightly-[0-9]+-ios-unsigned\.ipa$' \
+              | sort -t'-' -k4,4nr \
+              | tail -n +6 \
+              | while IFS= read -r stale_asset; do
+                  [ -n "${stale_asset}" ] && [ "${stale_asset}" != "miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa" ] \
+                    && gh release delete-asset nightly "${stale_asset}" --repo "${REPO}" --yes || true
+                done
+            gh release delete-asset nightly altstore-nightly-source.json --repo "${REPO}" --yes >/dev/null 2>&1 || true
           else
             # Target default branch on initial creation so GITHUB_TOKEN never hits workflow-file ref guards.
             gh release create nightly --repo "${REPO}" \
@@ -472,7 +497,7 @@ jobs:
               --notes "${NOTES}" \
               --prerelease \
               nightly-assets/miband-pulse-nightly-android.apk \
-              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa \
-              nightly-assets/altstore-nightly-source.json
+              "${VERSIONED_IPA}" \
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
             gh api --method PATCH "repos/${REPO}/git/refs/tags/nightly" -f sha="${SHA}" -F force=true >/dev/null 2>&1 || true
           fi

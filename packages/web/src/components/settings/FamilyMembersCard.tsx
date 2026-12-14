@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Plus, Trash2, Users } from 'lucide-react';
-import { ApiAuthError, PulseApiClient } from '../../lib/api';
+import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { copy, type Lang } from '../../lib/i18n';
 import type { AuthUser, FamilyMemberSummary, UserRole } from '../../lib/types';
 
@@ -11,7 +11,7 @@ interface FamilyMembersCardProps {
   activeUser: AuthUser;
   members: FamilyMemberSummary[];
   onMembersUpdated: (members: FamilyMemberSummary[]) => void;
-  onSelfUpdated: (user: AuthUser, newToken?: string) => void;
+  onSelfUpdated: (user: AuthUser, newToken: string | undefined, sourceApi: PulseApiClient) => void;
   onUsersChanged: () => void;
   onUnauthorized?: () => void;
 }
@@ -43,7 +43,11 @@ export function FamilyMembersCard({
   const [editRole, setEditRole] = useState<UserRole>('member');
   const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const prevUserIdRef = useRef(activeUser.id);
+  const prevApiRef = useRef(api);
+  const preserveMessageOnNextApiRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -53,15 +57,23 @@ export function FamilyMembersCard({
   }, []);
 
   useEffect(() => {
-    if (prevUserIdRef.current !== activeUser.id) {
+    const userChanged = prevUserIdRef.current !== activeUser.id;
+    const apiChanged = prevApiRef.current !== api;
+    if (userChanged || apiChanged) {
       prevUserIdRef.current = activeUser.id;
+      prevApiRef.current = api;
+      setFamilyBusy(false);
       setFamilyError(null);
-      setFamilyMessage(null);
+      if (!userChanged && preserveMessageOnNextApiRef.current) {
+        preserveMessageOnNextApiRef.current = false;
+      } else {
+        setFamilyMessage(null);
+      }
       setAddingMember(false);
       setEditingMemberId(null);
       setConfirmDeleteMemberId(null);
     }
-  }, [activeUser.id]);
+  }, [api, activeUser.id]);
 
   function handleApiError(err: unknown) {
     if (err instanceof ApiAuthError) {
@@ -73,85 +85,104 @@ export function FamilyMembersCard({
 
   async function handleCreateMember(e: React.FormEvent) {
     e.preventDefault();
+    const activeApi = api;
     setFamilyError(null);
     setFamilyMessage(null);
     setFamilyBusy(true);
     try {
-      await api.createUser({
+      await activeApi.createUser({
         displayName: newName,
         username: newUsername,
         password: newPassword || undefined,
         role: newRole,
       });
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       setNewName('');
       setNewUsername('');
       setNewPassword('');
       setNewRole('member');
       setAddingMember(false);
       setFamilyMessage(t.memberAddedMsg);
-      const usersRes = await api.listUsers();
+      const usersRes = await activeApi.listUsers();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       onMembersUpdated(usersRes.users);
       onUsersChanged();
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       handleApiError(err);
     } finally {
-      setFamilyBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setFamilyBusy(false);
     }
   }
 
   async function handleSaveMemberEdit(e: React.FormEvent, memberId: string) {
     e.preventDefault();
+    const activeApi = api;
     setFamilyError(null);
     setFamilyMessage(null);
     setFamilyBusy(true);
     try {
       const isSelfEdit = memberId === activeUser.id;
-      const res = await api.updateUser(memberId, {
+      const res = await activeApi.updateUser(memberId, {
         displayName: editName,
         username: editUsername,
         role: editRole,
         ...(!isSelfEdit && editPassword ? { password: editPassword } : {}),
       });
-      if (!mountedRef.current) return;
+      if (isSelfEdit && res.token) {
+        if (mountedRef.current && apiRef.current === activeApi) {
+          setEditingMemberId(null);
+          setEditPassword('');
+          setFamilyMessage(t.memberUpdatedMsg);
+          preserveMessageOnNextApiRef.current = true;
+        }
+        onSelfUpdated(res.user, res.token, activeApi);
+        return;
+      }
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       setEditingMemberId(null);
       setEditPassword('');
       setFamilyMessage(t.memberUpdatedMsg);
       if (isSelfEdit) {
-        onSelfUpdated(res.user, res.token);
+        onSelfUpdated(res.user, undefined, activeApi);
       }
-      const activeApi = res.token ? new PulseApiClient(res.token) : api;
       const stillAdmin = isSelfEdit ? res.user.role === 'admin' : activeUser.role === 'admin';
       if (stillAdmin) {
         const usersRes = await activeApi.listUsers();
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || apiRef.current !== activeApi) return;
         onMembersUpdated(usersRes.users);
       } else {
         onMembersUpdated([]);
       }
-      if (!res.token) {
+      if (apiRef.current === activeApi) {
         onUsersChanged();
       }
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       handleApiError(err);
     } finally {
-      setFamilyBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setFamilyBusy(false);
     }
   }
 
   async function handleDeleteMember(member: FamilyMemberSummary) {
+    const activeApi = api;
     setConfirmDeleteMemberId(null);
     setFamilyError(null);
     setFamilyMessage(null);
     setFamilyBusy(true);
     try {
-      await api.deleteUser(member.id);
-      const usersRes = await api.listUsers();
+      await activeApi.deleteUser(member.id);
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
+      const usersRes = await activeApi.listUsers();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       onMembersUpdated(usersRes.users);
       onUsersChanged();
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       handleApiError(err);
     } finally {
-      setFamilyBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setFamilyBusy(false);
     }
   }
 
@@ -202,6 +233,7 @@ export function FamilyMembersCard({
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
+              aria-label={t.displayNameLabel}
               placeholder={t.newMemberNamePlaceholder}
               className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
             />
@@ -212,6 +244,7 @@ export function FamilyMembersCard({
               autoCorrect="off"
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
+              aria-label={t.accountUsernameLabel}
               placeholder={t.newMemberUserPlaceholder}
               className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 font-mono text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
             />
@@ -222,12 +255,14 @@ export function FamilyMembersCard({
               required={authRequired}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+              aria-label={t.passwordLabel}
               placeholder={authRequired ? t.newMemberPassPlaceholder : t.newMemberPassOptional}
               className="col-span-2 h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
             />
             <div className="relative">
               <select
                 value={newRole}
+                aria-label={`${t.roleMember} / ${t.roleAdmin}`}
                 onChange={(e) => setNewRole(e.target.value as UserRole)}
                 className="h-9 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2.5 pr-7 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
               >
@@ -357,6 +392,7 @@ export function FamilyMembersCard({
                       required
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
+                      aria-label={t.displayNameLabel}
                       placeholder={t.displayNameLabel}
                       className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                     />
@@ -366,6 +402,7 @@ export function FamilyMembersCard({
                       autoCapitalize="none"
                       value={editUsername}
                       onChange={(e) => setEditUsername(e.target.value)}
+                      aria-label={t.accountUsernameLabel}
                       placeholder={t.accountUsernameLabel}
                       className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 font-mono text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                     />
@@ -380,6 +417,7 @@ export function FamilyMembersCard({
                         type="password"
                         value={editPassword}
                         onChange={(e) => setEditPassword(e.target.value)}
+                        aria-label={t.newPasswordLabel}
                         placeholder={t.newPasswordLabel}
                         className="col-span-2 h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                       />
@@ -387,6 +425,7 @@ export function FamilyMembersCard({
                     <div className="relative">
                       <select
                         value={editRole}
+                        aria-label={`${t.roleMember} / ${t.roleAdmin}`}
                         onChange={(e) => setEditRole(e.target.value as UserRole)}
                         className="h-8 w-full appearance-none rounded-lg border border-zinc-200 bg-white pl-2 pr-6 text-xs text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
                       >

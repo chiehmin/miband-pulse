@@ -3,10 +3,10 @@ import { Capacitor } from '@capacitor/core';
 import { BackgroundTask } from '@capawesome/capacitor-background-task';
 import {
   buildAuthResetSyncStatus,
-  computeSyncFailureBackoffSec,
   createEmptySyncResult,
   EMPTY_SYNC_STATUS,
   formatDateInTz,
+  isScheduledSyncDue,
   MiAuthExpiredError,
   MiHttpTransport,
   MobileSyncPhase,
@@ -29,11 +29,14 @@ export class MobileSyncManager {
   private activeIncremental = false;
   private initialSyncGen: number | null = null;
   private initialSyncPromise: Promise<void> | null = null;
+  private loginTransitionDepth = 0;
   private generation = 0;
   private readonly listeners = new Set<() => void>();
   private lifecycleAttached = false;
+  private disposed = false;
   private fgTimer: ReturnType<typeof setInterval> | null = null;
   private activeBgTask = false;
+  private bgTaskGen = 0;
   private activeBgFinish: (() => void) | null = null;
   private dbWriteChain: Promise<unknown> = Promise.resolve();
 
@@ -104,9 +107,26 @@ export class MobileSyncManager {
     return this.inFlight !== null;
   }
 
-  /** True across the full quick -> 60d backfill initial sync, including the microtask handoff. */
+  /** True across the full login-transition -> quick -> 60d backfill initial sync. */
   isInitialSyncing(): boolean {
-    return this.inFlight !== null || this.initialSyncGen !== null;
+    return (
+      this.inFlight !== null ||
+      this.initialSyncGen !== null ||
+      this.loginTransitionDepth > 0
+    );
+  }
+
+  /**
+   * Serializes post-login credential save, account-switch clear, and initial sync handoff
+   * so foreground timers or resume hooks cannot trigger `maybeAutoSync` mid-transition.
+   */
+  async runLoginTransition<T>(fn: () => Promise<T>): Promise<T> {
+    this.loginTransitionDepth += 1;
+    try {
+      return await fn();
+    } finally {
+      this.loginTransitionDepth = Math.max(0, this.loginTransitionDepth - 1);
+    }
   }
 
   getSyncState(): MobileSyncState {
@@ -202,7 +222,11 @@ export class MobileSyncManager {
   }
 
   notifySettingsChanged(): void {
-    void this.refreshCachedSchedule().then(() => this.maybeAutoSync(7));
+    void this.refreshCachedSchedule().then(() => {
+      if (!this.disposed) {
+        void this.maybeAutoSync(7);
+      }
+    });
   }
 
   subscribe(listener: () => void): () => void {
@@ -327,24 +351,31 @@ export class MobileSyncManager {
       throw new Error('Mi Fitness account is not connected.');
     }
     this.cachedHasCreds = true;
-    // Backfill `last_mi_user_id` for users upgraded from v0.1.7 so switching Mi accounts clears old SQLite rows.
-    if (creds.userId && !(await this.store.getLastMiUserId())) {
-      await this.store.setLastMiUserId(creds.userId);
-    }
 
     const timeZone = this.getTimeZone();
     const attemptAt = Math.floor(Date.now() / 1000);
-    const prevStatus = await this.store.getSyncStatus();
-    const sinceSec =
-      options.incremental && prevStatus.lastSyncAt && prevStatus.lastSyncStatus === 'ok'
-        ? prevStatus.lastSyncAt
-        : undefined;
-    const lastHrDataSec = sinceSec
-      ? ((await this.store.getLatestHeartRateTimestamp()) ?? undefined)
-      : undefined;
+    let prevStatus: SyncStatusInfo = { ...EMPTY_SYNC_STATUS };
+    let sinceSec: number | undefined;
+    let lastHrDataSec: number | undefined;
+    let cancelledBeforeStart = false;
 
     await this.enqueueDbOp(async () => {
-      if (this.generation !== expectedGen) return;
+      if (this.generation !== expectedGen) {
+        cancelledBeforeStart = true;
+        return;
+      }
+      // Backfill `last_mi_user_id` for users upgraded from v0.1.7 so switching Mi accounts clears old SQLite rows.
+      if (creds.userId && !(await this.store.getLastMiUserId())) {
+        await this.store.setLastMiUserId(creds.userId);
+      }
+      prevStatus = await this.store.getSyncStatus();
+      sinceSec =
+        options.incremental && prevStatus.lastSyncAt && prevStatus.lastSyncStatus === 'ok'
+          ? prevStatus.lastSyncAt
+          : undefined;
+      lastHrDataSec = sinceSec
+        ? ((await this.store.getLatestHeartRateTimestamp()) ?? undefined)
+        : undefined;
       // Preserve consecutiveFailures & authExpired until sync actually succeeds (matching Server scheduler),
       // so an OS kill mid-sync never wipes failure backoff or re-enables polling on expired credentials.
       await this.store.saveSyncStatus({
@@ -354,6 +385,10 @@ export class MobileSyncManager {
         lastAttemptAt: attemptAt,
       });
     });
+
+    if (cancelledBeforeStart || this.generation !== expectedGen) {
+      return createEmptySyncResult();
+    }
 
     // Unlocked variant MUST be called when already inside `enqueueDbOp` to prevent re-entrant deadlock.
     // Guarded by `lastAttemptAt === attemptAt && this.inFlight === null` so a cancelled sync never
@@ -379,60 +414,32 @@ export class MobileSyncManager {
     };
 
     try {
-      const { batch, credentials: activeCreds, credentialsUpdated } =
-        await pullMiFitnessWithAutoRefresh(
-          creds,
-          days,
-          timeZone,
-          this.transport,
-          {
-            ...(sinceSec ? { sinceSec } : {}),
-            ...(lastHrDataSec ? { lastHrDataSec } : {}),
-            knownDeviceModel: prevStatus.deviceModel ?? null,
-            onCredentialsRefreshed: async (refreshed) => {
-              if (this.generation === expectedGen) {
-                await this.credentials.saveCredentials(refreshed);
-              }
-            },
+      const { batch } = await pullMiFitnessWithAutoRefresh(
+        creds,
+        days,
+        timeZone,
+        this.transport,
+        {
+          ...(sinceSec ? { sinceSec } : {}),
+          ...(lastHrDataSec ? { lastHrDataSec } : {}),
+          knownDeviceModel: prevStatus.deviceModel ?? null,
+          onCredentialsRefreshed: async (refreshed) => {
+            if (this.generation === expectedGen) {
+              await this.credentials.saveCredentials(refreshed, { persistStableDeviceId: false });
+            }
           },
-        );
+        },
+      );
 
       if (this.generation !== expectedGen) {
         await restoreIfCancelled();
-        return {
-          heartRate: 0,
-          restingHr: 0,
-          sleep: 0,
-          hrvSessionsFound: 0,
-          spo2: 0,
-          steps: 0,
-          calories: 0,
-          workouts: 0,
-          stress: 0,
-        };
-      }
-
-      if (credentialsUpdated) {
-        const stillSameGen = this.generation === expectedGen;
-        if (stillSameGen) {
-          await this.credentials.saveCredentials(activeCreds);
-        }
+        return createEmptySyncResult();
       }
 
       return await this.enqueueDbOp(async () => {
         if (this.generation !== expectedGen) {
           await restoreSyncStatusUnlocked();
-          return {
-            heartRate: 0,
-            restingHr: 0,
-            sleep: 0,
-            hrvSessionsFound: 0,
-            spo2: 0,
-            steps: 0,
-            calories: 0,
-            workouts: 0,
-            stress: 0,
-          };
+          return createEmptySyncResult();
         }
 
         const result = await this.store.upsertBatch(
@@ -442,17 +449,7 @@ export class MobileSyncManager {
         );
         if (this.generation !== expectedGen) {
           await restoreSyncStatusUnlocked();
-          return {
-            heartRate: 0,
-            restingHr: 0,
-            sleep: 0,
-            hrvSessionsFound: 0,
-            spo2: 0,
-            steps: 0,
-            calories: 0,
-            workouts: 0,
-            stress: 0,
-          };
+          return createEmptySyncResult();
         }
 
         const todayIso = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
@@ -462,17 +459,7 @@ export class MobileSyncManager {
         }
         if (this.generation !== expectedGen) {
           await restoreSyncStatusUnlocked();
-          return {
-            heartRate: 0,
-            restingHr: 0,
-            sleep: 0,
-            hrvSessionsFound: 0,
-            spo2: 0,
-            steps: 0,
-            calories: 0,
-            workouts: 0,
-            stress: 0,
-          };
+          return createEmptySyncResult();
         }
 
         const nowDone = Math.floor(Date.now() / 1000);
@@ -539,21 +526,16 @@ export class MobileSyncManager {
     syncIntervalMinutes: number,
     nowSec: number,
   ): boolean {
-    if (status.authExpired || syncIntervalMinutes <= 0) return false;
-
-    const failures = status.consecutiveFailures ?? 0;
-    const lastAttempt = status.lastAttemptAt ?? status.lastSyncAt ?? 0;
-    if (failures > 0 && (status.lastSyncStatus === 'error' || lastAttempt > (status.lastSyncAt ?? 0))) {
-      const backoffSec = computeSyncFailureBackoffSec(failures);
-      return nowSec - lastAttempt >= Math.max(MIN_AUTO_SYNC_GAP_SEC, backoffSec);
-    }
-
-    if (!status.lastSyncAt) {
-      if (lastAttempt > 0 && nowSec - lastAttempt < MIN_AUTO_SYNC_GAP_SEC) return false;
-      return true;
-    }
-    const minGapSec = Math.max(MIN_AUTO_SYNC_GAP_SEC, syncIntervalMinutes * 60);
-    return nowSec - status.lastSyncAt >= minGapSec;
+    return isScheduledSyncDue({
+      intervalMinutes: syncIntervalMinutes,
+      lastSyncAt: status.lastSyncAt,
+      lastAttemptAt: status.lastAttemptAt ?? null,
+      lastSyncStatus: status.lastSyncStatus,
+      consecutiveFailures: status.consecutiveFailures ?? 0,
+      authExpired: Boolean(status.authExpired),
+      nowSec,
+      minGapSec: MIN_AUTO_SYNC_GAP_SEC,
+    });
   }
 
   /**
@@ -611,8 +593,13 @@ export class MobileSyncManager {
   attachLifecycleHooks(): void {
     if (this.lifecycleAttached) return;
     this.lifecycleAttached = true;
+    this.disposed = false;
 
-    void this.refreshCachedSchedule().then(() => this.maybeAutoSync(7));
+    void this.refreshCachedSchedule().then(() => {
+      if (!this.disposed && this.lifecycleAttached) {
+        void this.maybeAutoSync(7);
+      }
+    });
 
     // Lightweight foreground interval so leaving the app open honors syncIntervalMinutes
     if (typeof globalThis.setInterval === 'function' && !this.fgTimer) {
@@ -641,12 +628,16 @@ export class MobileSyncManager {
         const shouldClaim = this.isInitialSyncing() || this.isProbablyDueFromCache();
         if (!shouldClaim) return;
 
+        const thisGen = ++this.bgTaskGen;
         this.activeBgTask = true;
         let taskId: string | null = null;
         let finishRequested = false;
+        let finished = false;
         let settled = false;
+        let wakeWaiter: (() => void) | null = null;
 
         const clearLock = () => {
+          if (this.bgTaskGen !== thisGen) return;
           this.activeBgTask = false;
           if (this.activeBgFinish === finishTask) {
             this.activeBgFinish = null;
@@ -654,21 +645,27 @@ export class MobileSyncManager {
         };
 
         const finishTask = () => {
+          if (finished) return;
           finishRequested = true;
+          const wake = wakeWaiter;
+          wakeWaiter = null;
+          wake?.();
           if (this.activeBgFinish === finishTask) {
             this.activeBgFinish = null;
           }
           if (taskId) {
             const id = taskId;
             taskId = null;
-            this.activeBgTask = false;
+            finished = true;
+            clearLock();
             try {
               BackgroundTask.finish({ taskId: id });
             } catch {
               // ignore OS finish errors
             }
           } else if (settled) {
-            this.activeBgTask = false;
+            finished = true;
+            clearLock();
           }
         };
         this.activeBgFinish = finishTask;
@@ -676,6 +673,9 @@ export class MobileSyncManager {
         void BackgroundTask.beforeExit(async () => {
           let timer: ReturnType<typeof setTimeout> | null = null;
           try {
+            if (finishRequested || this.bgTaskGen !== thisGen) {
+              return;
+            }
             const activeWork = this.initialSyncPromise ?? this.inFlight;
             const work = activeWork
               ? activeWork.catch(() => undefined)
@@ -683,10 +683,16 @@ export class MobileSyncManager {
             await Promise.race([
               work,
               new Promise<void>((resolve) => {
+                if (finishRequested) {
+                  resolve();
+                  return;
+                }
+                wakeWaiter = resolve;
                 timer = setTimeout(resolve, BG_TASK_SAFE_TIMEOUT_MS);
               }),
             ]);
           } finally {
+            wakeWaiter = null;
             if (timer) clearTimeout(timer);
             finishTask();
           }
@@ -694,6 +700,7 @@ export class MobileSyncManager {
           .then((id) => {
             settled = true;
             if (!id) {
+              finished = true;
               clearLock();
               return;
             }
@@ -704,6 +711,7 @@ export class MobileSyncManager {
           })
           .catch(() => {
             settled = true;
+            finished = true;
             clearLock();
           });
       }),
@@ -712,11 +720,13 @@ export class MobileSyncManager {
 
   /** Tears down timers, native lifecycle listeners, and any active background task lock. */
   async dispose(): Promise<void> {
+    this.disposed = true;
     if (this.fgTimer) {
       clearInterval(this.fgTimer);
       this.fgTimer = null;
     }
     this.activeBgFinish?.();
+    this.bgTaskGen += 1;
     this.activeBgFinish = null;
     this.activeBgTask = false;
     const handles = this.appListenerHandles.splice(0);

@@ -261,12 +261,19 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     dailyPoints: allEvalPoints,
   });
 
-  // Compute 56-day EWMA Training Load Balance ending at endDate (exact parity with DailyOverview)
+  // Compute 56-day EWMA Training Load Balance ending at endDate with the exact same
+  // missing-RHR fallback (`endDateRhrBaselineMean`, unweighted 60d mean over [endDate-60..endDate-1])
+  // as `computeDailyOverview`, guaranteeing 100% Today <-> 7D <-> 30D <-> 60D ACWR parity.
+  const endDatePriorRhrVals: number[] = [];
+  for (const [bd, val] of dailyRhr.entries()) {
+    if (bd >= fitnessWindowStart && bd < endDate) endDatePriorRhrVals.push(val);
+  }
+  const endDateRhrBaselineMean = meanValidRhr(endDatePriorRhrVals);
   const pointMap = new Map(allEvalPoints.map((p) => [p.date, p]));
   const loadEntries: DailyLoadEntry[] = buildDateList(endDate, TRAINING_LOAD_EWMA_DAYS).map((d) => {
     const hr = hrByDate.get(d) ?? [];
     const existing = pointMap.get(d);
-    if (existing) {
+    if (existing && (existing.restingHrBpm != null || d === endDate)) {
       return {
         date: d,
         rawTrimp: existing.rawTrimp,
@@ -282,7 +289,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     const rhr =
       dailyRhr.get(d) ??
       resolveRestingHr(d, rhrMap, sleepByDate.get(d) ?? [], hr) ??
-      computeRollingRhrBaseline(d);
+      endDateRhrBaselineMean;
     const s = calculateDailyStrain(hr, {
       age: profile.age,
       sex: profile.sex,

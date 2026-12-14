@@ -1503,7 +1503,7 @@
         gap: 12px;
         min-width: 0;
       }
-      .nightly-col h4 {
+      .nightly-col h3 {
         margin: 0;
         font-size: 14.5px;
         font-weight: 700;
@@ -1779,11 +1779,11 @@
         </div>
         <div class="nav-actions">
           <button type="button" class="icon-btn" id="themeBtn" aria-label="Toggle theme">
-            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
             </svg>
-            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
           </button>
@@ -1856,11 +1856,11 @@
             href="#start"
             data-umami-event="download-app-hero"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
             <span lang="zh-TW">下載與安裝 App</span><span lang="zh-CN">下载与安装 App</span><span lang="en">Download Mobile App</span>
           </a>
           <a class="btn btn-ghost" href="./demo/" data-demo-base="./demo/" data-umami-event="open-demo-hero">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" /></svg>
             <span lang="zh-TW">立即試玩 Demo</span><span lang="zh-CN">立即试玩 Demo</span><span lang="en">Try live demo</span>
           </a>
         </div>
@@ -1873,21 +1873,21 @@
         <div class="rings">
           <div class="ring">
             <div class="box">
-              <svg viewBox="0 0 110 110"><circle class="track" cx="55" cy="55" r="46" fill="none" stroke-width="10" /><circle class="val" cx="55" cy="55" r="46" fill="none" stroke="var(--emerald)" stroke-width="10" style="--off: 46" /></svg>
+              <svg viewBox="0 0 110 110" aria-hidden="true"><circle class="track" cx="55" cy="55" r="46" fill="none" stroke-width="10" /><circle class="val" cx="55" cy="55" r="46" fill="none" stroke="var(--emerald)" stroke-width="10" style="--off: 46" /></svg>
               <div class="num">84%</div>
             </div>
             <span lang="zh-TW">恢復度</span><span lang="zh-CN">恢复度</span><span lang="en">Recovery</span>
           </div>
           <div class="ring">
             <div class="box">
-              <svg viewBox="0 0 110 110"><circle class="track" cx="55" cy="55" r="46" fill="none" stroke-width="10" /><circle class="val" cx="55" cy="55" r="46" fill="none" stroke="var(--cyan)" stroke-width="10" style="--off: 121" /></svg>
+              <svg viewBox="0 0 110 110" aria-hidden="true"><circle class="track" cx="55" cy="55" r="46" fill="none" stroke-width="10" /><circle class="val" cx="55" cy="55" r="46" fill="none" stroke="var(--cyan)" stroke-width="10" style="--off: 121" /></svg>
               <div class="num">58%</div>
             </div>
             <span lang="zh-TW">運動負荷</span><span lang="zh-CN">运动负荷</span><span lang="en">Strain</span>
           </div>
           <div class="ring">
             <div class="box">
-              <svg viewBox="0 0 110 110"><circle class="track" cx="55" cy="55" r="46" fill="none" stroke-width="10" /><circle class="val" cx="55" cy="55" r="46" fill="none" stroke="var(--indigo)" stroke-width="10" style="--off: 38" /></svg>
+              <svg viewBox="0 0 110 110" aria-hidden="true"><circle class="track" cx="55" cy="55" r="46" fill="none" stroke-width="10" /><circle class="val" cx="55" cy="55" r="46" fill="none" stroke="var(--indigo)" stroke-width="10" style="--off: 38" /></svg>
               <div class="num">87%</div>
             </div>
             <span lang="zh-TW">睡眠</span><span lang="zh-CN">睡眠</span><span lang="en">Sleep</span>
@@ -1934,6 +1934,7 @@
       <script>window.__mpApplyShots&&window.__mpApplyShots(document.documentElement.dataset.lang,document.querySelector('header.hero'));</script>
     </header>
 
+    <main>
     <section id="why">
       <div class="wrap">
         <div class="reveal">
@@ -1980,47 +1981,47 @@
         </div>
         <div class="grid">
           <div class="feat reveal" style="--c: var(--emerald)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg></div>
             <h3><span lang="zh-TW">恢復度 &amp; HRV 狀態</span><span lang="zh-CN">恢复度 &amp; HRV 状态</span><span lang="en">Recovery &amp; HRV Status</span></h3>
             <p><span lang="zh-TW">結合夜間 HRV、靜息心率與睡眠對照 60 天基準，附上 7 日 HRV 平衡帶。</span><span lang="zh-CN">结合夜间 HRV、静息心率与睡眠对照 60 天基线，附上 7 日 HRV 平衡带。</span><span lang="en">Blends overnight HRV, RHR &amp; sleep vs. 60-day baseline, plus 7-day HRV trend.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--rose)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg></div>
             <h3><span lang="zh-TW">身體異常雷達</span><span lang="zh-CN">身体异常雷达</span><span lang="en">Health Monitor Radar</span></h3>
             <p><span lang="zh-TW">監測四項夜間生理訊號提早預警，警示日自動鎖定建議負荷至 0–25%。</span><span lang="zh-CN">监测四项夜间生理信号提前预警，警示日自动锁定建议负荷至 0–25%。</span><span lang="en">Screens 4 overnight vitals for early alerts and caps daily strain at 0–25%.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--cyan)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg></div>
             <h3><span lang="zh-TW">運動負荷與心率步數</span><span lang="zh-CN">运动负荷与心率步数</span><span lang="en">Strain &amp; HR + Steps</span></h3>
             <p><span lang="zh-TW">以 TRIMP 計算全天心血管負荷與建議區間，疊加逐小時步數曲線。</span><span lang="zh-CN">以 TRIMP 计算全天心血管负荷与建议区间，叠加逐小时步数曲线。</span><span lang="en">All-day TRIMP load with recovery-guided target and hourly steps overlay.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--indigo)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></div>
             <h3><span lang="zh-TW">睡眠深度與時差保護</span><span lang="zh-CN">睡眠深度与时差保护</span><span lang="en">Sleep Depth &amp; Jet-Lag Guard</span></h3>
             <p><span lang="zh-TW">追蹤動態需求、入睡耗時、作息規律與呼吸率，跨時區自動防失真。</span><span lang="zh-CN">追踪动态需求、入睡耗时、作息规律与呼吸率，跨时区自动防失真。</span><span lang="en">Dynamic sleep need, latency, regularity &amp; breathing rate with jet-lag guard.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--cyan)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" /><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" /><path d="M12 5v13" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" /><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" /><path d="M12 5v13" /></svg></div>
             <h3><span lang="zh-TW">全天壓力與 HRV 關聯</span><span lang="zh-CN">全天压力与 HRV 关联</span><span lang="en">Daytime Stress &amp; HRV Link</span></h3>
             <p><span lang="zh-TW">呈現全天壓力曲線與恢復平衡，分析高壓日對隔夜 HRV 的影響。</span><span lang="zh-CN">呈现全天压力曲线与恢复平衡，分析高压日对隔夜 HRV 的影响。</span><span lang="en">All-day stress curve &amp; recovery balance, linked to next-night HRV.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--rose)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></svg></div>
             <h3><span lang="zh-TW">VO₂ max 與體能年齡</span><span lang="zh-CN">VO₂ max 与体能年龄</span><span lang="en">VO₂ max &amp; Fitness Age</span></h3>
             <p><span lang="zh-TW">依平地戶外跑走校正 VO₂ max，排除起伏地形並對照 FRIEND 常模。</span><span lang="zh-CN">按平地户外跑走校准 VO₂ max，排除起伏地形并对照 FRIEND 常模。</span><span lang="en">Calibrates VO₂ max from flat runs/walks (hill-filtered) vs. FRIEND norms.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--amber)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></svg></div>
             <h3><span lang="zh-TW">負荷平衡 &amp; 多期對比</span><span lang="zh-CN">负荷平衡 &amp; 多期对比</span><span lang="en">ACWR Load &amp; 7D/30D Compare</span></h3>
-            <p><span lang="zh-TW">7/28 天 ACWR 負荷節奏，搭配「今日 vs. 7 天 vs. 30 天」多期對照。</span><span lang="zh-CN">7/28 天 ACWR 负荷节奏，搭配「今日 vs. 7 天 vs. 30 天」多期对照。</span><span lang="en">7/28-day ACWR training balance plus Today vs. 7D vs. 30D baseline table.</span></p>
+            <p><span lang="zh-TW">7/28 天 EWMA ACWR 負荷節奏，搭配「今日 vs. 7 天 vs. 30 天」多期對照。</span><span lang="zh-CN">7/28 天 EWMA ACWR 负荷节奏，搭配「今日 vs. 7 天 vs. 30 天」多期对照。</span><span lang="en">7/28-day EWMA ACWR training balance plus Today vs. 7D vs. 30D baseline table.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--emerald)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M12 2v3" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M12 2v3" /></svg></div>
             <h3><span lang="zh-TW">運動明細與心率熱量</span><span lang="zh-CN">运动明细与心率热量</span><span lang="en">Workouts &amp; HR Calories</span></h3>
             <p><span lang="zh-TW">展開心率區間、配速、海拔與血氧細項，並以 Flex-HR 估算全天熱量。</span><span lang="zh-CN">展开心率区间、配速、海拔与血氧详情，并以 Flex-HR 估算全天热量。</span><span lang="en">Expandable HR zones, pace, elevation &amp; SpO₂, plus Flex-HR calorie burn.</span></p>
           </div>
           <div class="feat reveal" style="--c: var(--indigo)">
-            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
+            <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
             <h3><span lang="zh-TW">獨立 App · 選配自架</span><span lang="zh-CN">独立 App · 选配自建</span><span lang="en">Mobile App &amp; Optional Docker</span></h3>
             <p><span lang="zh-TW">零伺服器即裝即用；選配 Docker 另支援家庭多帳號與 Apple Health 匯出。</span><span lang="zh-CN">零服务器即装即用；选配 Docker 另支持家庭多账号与 Apple 健康导出。</span><span lang="en">Zero-server APK &amp; iOS IPA; optional Docker adds family accounts &amp; Apple Health.</span></p>
           </div>
@@ -2067,12 +2068,12 @@
             <div class="radar-actions">
               <a
                 class="btn btn-rose btn-sm"
-                href="./demo/?preview=alert"
-                data-demo-base="./demo/"
+                href="./demo/nightly/?preview=alert"
+                data-demo-base="./demo/nightly/"
                 data-demo-query="preview=alert"
                 data-umami-event="open-demo-radar-alert"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3" /></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" /></svg>
                 <span lang="zh-TW">試看異常警示日</span>
                 <span lang="zh-CN">试看异常警示日</span>
                 <span lang="en">Preview alert day</span>
@@ -2104,7 +2105,7 @@
             </div>
           </div>
 
-          <div class="radar-preview" aria-label="Health Monitor alert card preview">
+          <div class="radar-preview" role="region" aria-label="Health Monitor alert card preview">
             <div class="radar-mock">
               <div class="radar-mock-head">
                 <div class="radar-mock-title">
@@ -2332,8 +2333,8 @@
           </div>
           <div class="card reveal">
             <h3><span class="tag" style="--c: var(--amber)">Flex-HR</span><span lang="zh-TW">熱量消耗</span><span lang="zh-CN">热量消耗</span><span lang="en">Calorie burn</span></h3>
-            <p><span lang="zh-TW">高於彈性心率以 Keytel 計算活動消耗，並加上 Mifflin–St Jeor 基礎代謝。</span><span lang="zh-CN">高于弹性心率以 Keytel 计算活动消耗，并加上 Mifflin–St Jeor 基础代谢。</span><span lang="en">Keytel active burn above flex-HR threshold plus Mifflin–St Jeor BMR.</span></p>
-            <div class="formula">flex = RHR + 0.25 · (HR<sub>max</sub> − RHR)</div>
+            <p><span lang="zh-TW">高於 30% 彈性心率以 Keytel 計算並補計低心率步行 NEAT，加上 Mifflin–St Jeor 基礎代謝。</span><span lang="zh-CN">高于 30% 弹性心率以 Keytel 计算并补计低心率步行 NEAT，加上 Mifflin–St Jeor 基础代谢。</span><span lang="en">Keytel active burn above 30% flex-HR plus low-HR walking NEAT &amp; Mifflin–St Jeor BMR.</span></p>
+            <div class="formula">flex = max(95, RHR + 0.30 · (HR<sub>max</sub> − RHR))</div>
             <div class="sci-card-foot">
               <div class="cite">Spurr (1988) · Keytel (2005) · Mifflin–St Jeor</div>
               <a class="wiki-link" lang="zh-TW" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#6-%E6%AF%8F%E6%97%A5%E7%86%B1%E9%87%8F%E6%B6%88%E8%80%97%E6%B4%BB%E5%8B%95%E6%B6%88%E8%80%97%E8%88%87%E5%9F%BA%E7%A4%8E%E4%BB%A3%E8%AC%9D-bmr" target="_blank" rel="noopener">完整公式 →</a>
@@ -2342,11 +2343,11 @@
             </div>
           </div>
           <div class="card reveal">
-            <h3><span class="tag" style="--c: var(--emerald)">7 : 28</span><span lang="zh-TW">負荷平衡</span><span lang="zh-CN">负荷平衡</span><span lang="en">Load balance</span></h3>
-            <p><span lang="zh-TW">7 天與 28 天負荷比值：0.8–1.0× 維持、1.0–1.35× 穩定進步。</span><span lang="zh-CN">7 天与 28 天负荷比值：0.8–1.0× 维持、1.0–1.35× 稳定提升。</span><span lang="en">7- vs. 28-day load ratio: 0.8–1.0× maintains, 1.0–1.35× builds fitness.</span></p>
-            <div class="formula">ratio = acute<sub>7d</sub> / max(8, chronic<sub>28d</sub>)</div>
+            <h3><span class="tag" style="--c: var(--emerald)">EWMA</span><span lang="zh-TW">負荷平衡</span><span lang="zh-CN">负荷平衡</span><span lang="en">Load balance</span></h3>
+            <p><span lang="zh-TW">7 天與 28 天指數加權負荷比值：0.8–1.0× 維持、1.0–1.35× 穩定進步。</span><span lang="zh-CN">7 天与 28 天指数加权负荷比值：0.8–1.0× 维持、1.0–1.35× 稳定提升。</span><span lang="en">7- vs. 28-day EWMA load ratio: 0.8–1.0× maintains, 1.0–1.35× builds fitness.</span></p>
+            <div class="formula">ratio = EWMA<sub>7d</sub> / max(8, EWMA<sub>28d</sub>)</div>
             <div class="sci-card-foot">
-              <div class="cite">Acute:Chronic Workload Ratio</div>
+              <div class="cite">Williams (2017) · EWMA ACWR</div>
               <a class="wiki-link" lang="zh-TW" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#4-%E8%A8%93%E7%B7%B4%E8%B2%A0%E8%8D%B7%E5%B9%B3%E8%A1%A1acwr%E8%88%87%E6%AF%8F%E6%97%A5%E5%BB%BA%E8%AD%B0%E8%B2%A0%E8%8D%B7%E5%8D%80%E9%96%93" target="_blank" rel="noopener">完整公式 →</a>
               <a class="wiki-link" lang="zh-CN" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#4-%E8%A8%93%E7%B7%B4%E8%B2%A0%E8%8D%B7%E5%B9%B3%E8%A1%A1acwr%E8%88%87%E6%AF%8F%E6%97%A5%E5%BB%BA%E8%AD%B0%E8%B2%A0%E8%8D%B7%E5%8D%80%E9%96%93" target="_blank" rel="noopener">完整公式 →</a>
               <a class="wiki-link" lang="en" href="https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#4-training-load-acwr--daily-target-strain" target="_blank" rel="noopener">Full formula →</a>
@@ -2384,12 +2385,12 @@
           <div class="platform-card android reveal" id="android-download">
             <div>
               <div class="platform-head">
-                <h4 class="platform-title">
+                <h3 class="platform-title">
                   <span class="platform-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>
                   </span>
                   <span>Android</span>
-                </h4>
+                </h3>
                 <span class="ver-pill" data-latest-apk-version>__LATEST_APK_VERSION__</span>
               </div>
               <p class="platform-desc">
@@ -2427,7 +2428,7 @@
                   href="__LATEST_APK_URL__"
                   data-umami-event="download-android-apk"
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
                   <span lang="zh-TW">直接下載最新 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
                   <span lang="zh-CN">直接下载最新 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
                   <span lang="en">Download APK (<span data-latest-apk-version>__LATEST_APK_VERSION__</span>)</span>
@@ -2460,12 +2461,12 @@
           <div class="platform-card ios reveal" id="altstore-source">
             <div>
               <div class="platform-head">
-                <h4 class="platform-title">
+                <h3 class="platform-title">
                   <span class="platform-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" /></svg>
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" /></svg>
                   </span>
                   <span>iOS (iPhone)</span>
-                </h4>
+                </h3>
                 <span class="ver-pill" data-latest-ipa-version>__LATEST_IPA_VERSION__</span>
               </div>
               <p class="platform-desc">
@@ -2564,7 +2565,7 @@
               </p>
             </div>
             <span class="nightly-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
             </span>
           </summary>
 
@@ -2572,7 +2573,7 @@
             <!-- Android Nightly -->
             <div class="nightly-col">
               <div>
-                <h4>Android Nightly</h4>
+                <h3>Android Nightly</h3>
                 <p>
                   <span lang="zh-TW">同正式版簽章，Obtainium 可直接無縫覆蓋升級並保留本機資料。</span>
                   <span lang="zh-CN">同正式版签名，Obtainium 可直接无缝覆盖升级并保留本地数据。</span>
@@ -2611,7 +2612,7 @@
             <!-- iOS Nightly -->
             <div class="nightly-col">
               <div>
-                <h4>iOS Nightly (AltStore)</h4>
+                <h3>iOS Nightly (AltStore)</h3>
                 <p>
                   <span lang="zh-TW">加入 Nightly 軟體源後下拉即更新，設定頁標示 <code>-nightly+sha</code>。</span>
                   <span lang="zh-CN">添加 Nightly 软件源后下拉即更新，设置页标示 <code>-nightly+sha</code>。</span>
@@ -2651,7 +2652,7 @@
             <!-- Web Demo Nightly -->
             <div class="nightly-col">
               <div>
-                <h4><span lang="zh-TW">網頁版 Nightly Demo</span><span lang="zh-CN">网页版 Nightly Demo</span><span lang="en">Web Demo Nightly</span></h4>
+                <h3><span lang="zh-TW">網頁版 Nightly Demo</span><span lang="zh-CN">网页版 Nightly Demo</span><span lang="en">Web Demo Nightly</span></h3>
                 <p>
                   <span lang="zh-TW">由最新 <code>main</code> 自動建置，免安裝搶先預覽新介面。</span>
                   <span lang="zh-CN">由最新 <code>main</code> 自动构建，免安装抢先预览新界面。</span>
@@ -2735,7 +2736,7 @@
               <span lang="en">Show docker-compose.yml &amp; quick command</span>
             </summary>
             <div class="code">
-              <div class="head"><span>docker-compose.yml · docker compose up -d</span><button type="button" class="copy" data-copy="compose">Copy</button></div>
+              <div class="head"><span>docker-compose.yml · docker compose up -d</span><button type="button" class="copy" data-copy="compose"><span lang="zh-TW">複製</span><span lang="zh-CN">复制</span><span lang="en">Copy</span></button></div>
 <pre id="compose"><span class="k">services:</span>
   <span class="k">miband-pulse:</span>
     <span class="k">image:</span> <span class="s">ghcr.io/chiehmin/miband-pulse:latest</span>
@@ -2804,6 +2805,7 @@
         </p>
       </div>
     </section>
+    </main>
 
     <footer>
       <div class="wrap">
@@ -2836,25 +2838,34 @@
             htmlLang: 'zh-Hant',
             title: 'MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析',
             copiedSource: '✓ 已複製軟體源網址',
+            copiedCode: '✓ 已複製',
           },
           'zh-CN': {
             htmlLang: 'zh-Hans',
             title: 'MiBand Pulse — 小米手环的恢复度、负荷与睡眠分析',
             copiedSource: '✓ 已复制软件源地址',
+            copiedCode: '✓ 已复制',
           },
           en: {
             htmlLang: 'en',
             title: 'MiBand Pulse — Recovery, Strain & Sleep for Mi Band',
             copiedSource: '✓ Copied source URL',
+            copiedCode: '✓ Copied',
           },
         };
         var langSwitcher = document.getElementById('langSwitcher');
         var langBtn = document.getElementById('langBtn');
+        var langMenu = document.getElementById('langMenu');
         var langOptions = Array.prototype.slice.call(document.querySelectorAll('[data-lang-option]'));
         function setLangMenuOpen(open) {
           if (!langSwitcher || !langBtn) return;
           langSwitcher.classList.toggle('open', open);
           langBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        function focusLangOption(index) {
+          if (!langOptions.length) return;
+          var wrapped = ((index % langOptions.length) + langOptions.length) % langOptions.length;
+          langOptions[wrapped].focus();
         }
         function applyLang(next, persist) {
           var code = LANG_META[next] ? next : 'en';
@@ -2884,6 +2895,31 @@
             e.stopPropagation();
             setLangMenuOpen(!langSwitcher.classList.contains('open'));
           });
+          langBtn.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setLangMenuOpen(true);
+              focusLangOption(e.key === 'ArrowDown' ? 0 : langOptions.length - 1);
+            }
+          });
+        }
+        if (langMenu) {
+          langMenu.addEventListener('keydown', function (e) {
+            var idx = langOptions.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              focusLangOption(idx >= 0 ? idx + 1 : 0);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              focusLangOption(idx >= 0 ? idx - 1 : langOptions.length - 1);
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              focusLangOption(0);
+            } else if (e.key === 'End') {
+              e.preventDefault();
+              focusLangOption(langOptions.length - 1);
+            }
+          });
         }
         langOptions.forEach(function (opt) {
           opt.addEventListener('click', function () {
@@ -2903,15 +2939,19 @@
           }
         });
         document.querySelectorAll('.copy').forEach(function (btn) {
+          var originalHtml = btn.innerHTML;
+          var resetTimer = null;
           btn.addEventListener('click', function () {
             var target = document.getElementById(btn.dataset.copy);
             if (!target || !navigator.clipboard || !navigator.clipboard.writeText) return;
             navigator.clipboard
               .writeText(target.innerText)
               .then(function () {
-                btn.textContent = 'Copied';
-                setTimeout(function () {
-                  btn.textContent = 'Copy';
+                var meta = LANG_META[root.dataset.lang] || LANG_META.en;
+                btn.textContent = meta.copiedCode;
+                if (resetTimer) clearTimeout(resetTimer);
+                resetTimer = setTimeout(function () {
+                  btn.innerHTML = originalHtml;
                 }, 1500);
               })
               .catch(function () {});

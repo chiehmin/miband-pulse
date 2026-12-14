@@ -194,7 +194,6 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'strideLabel',
       'gctLabel',
       'tabActivity',
-      'comparisonColMetric',
       'comparisonColToday',
       'comparisonCol7d',
       'comparisonCol30d',

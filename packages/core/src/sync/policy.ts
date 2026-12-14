@@ -24,7 +24,8 @@ export interface ScheduledSyncDueParams {
 
 /**
  * Determines whether an automatic scheduled sync is currently due for a user/device,
- * respecting `authExpired`, configured sync interval, and exponential failure backoff.
+ * respecting `authExpired`, configured sync interval, initial crash-recovery gap, and
+ * exponential failure backoff.
  */
 export function isScheduledSyncDue(params: ScheduledSyncDueParams): boolean {
   const {
@@ -42,11 +43,22 @@ export function isScheduledSyncDue(params: ScheduledSyncDueParams): boolean {
   const sinceSuccess = lastSyncAt ? nowSec - lastSyncAt : Infinity;
   if (sinceSuccess < intervalSec) return false;
 
-  if (lastSyncStatus === 'error' || consecutiveFailures > 0) {
-    const backoffSec = computeSyncFailureBackoffSec(Math.max(1, consecutiveFailures));
-    const sinceAttempt = lastAttemptAt ? nowSec - lastAttemptAt : Infinity;
-    if (sinceAttempt < backoffSec) return false;
+  const effectiveAttempt = lastAttemptAt ?? lastSyncAt ?? 0;
+  if (
+    consecutiveFailures > 0 &&
+    (lastSyncStatus === 'error' || effectiveAttempt > (lastSyncAt ?? 0))
+  ) {
+    const backoffSec = Math.max(minGapSec, computeSyncFailureBackoffSec(consecutiveFailures));
+    if (effectiveAttempt > 0 && nowSec - effectiveAttempt < backoffSec) return false;
+    return true;
   }
+
+  if (!lastSyncAt) {
+    const initialRetryGap = Math.max(minGapSec, SYNC_FAILURE_BACKOFF_SEC[0]);
+    if (effectiveAttempt > 0 && nowSec - effectiveAttempt < initialRetryGap) return false;
+    return true;
+  }
+
   return true;
 }
 

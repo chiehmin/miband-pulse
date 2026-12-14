@@ -131,6 +131,8 @@ describe('Server SQLite v4 -> v5 Migration, Workout Details & Timezone-Aware Att
           {
             startTime: laSleepStart,
             endTime: laSleepEnd,
+            inBedStart: laSleepStart,
+            inBedEnd: laSleepEnd,
             durationMin: 465,
             deepMin: 100,
             lightMin: 255,
@@ -143,6 +145,7 @@ describe('Server SQLite v4 -> v5 Migration, Workout Details & Timezone-Aware Att
             maxHrvMs: 78,
             hrvAnalysisTimeSec: 22000,
             avgHr: 54,
+            tzIn15Min: -32,
             tzOffsetMin: -480,
           },
         ],

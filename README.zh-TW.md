@@ -70,7 +70,7 @@
 - **四維夜間監測**：靜息心率（`z ≥ +1.5 / +2.0` 且 `+3 / +4 bpm`）、夜間 `ln(HRV)`（`z ≤ -1.0 / -1.5`）、夜間主睡眠血氧中位數（`< 95% / < 94%` 或較個人基準掉 `≥ 2.5%`）與夜間呼吸頻率（`≥ 20 / ≥ 21 次/分` 或顯著升高）。
 - **分級預警 × 自動調降負荷**：依偏離程度分為 `正常` → `留意身體變化（Watch）` → `建議減量休息（Alert）`；一旦進入 `Alert`，系統會自動將當日 **建議負荷目標鎖定在 `0–25%`（`0.0–5.3`）**，提醒優先休息補水。
 - **跨時區飛行保護**：偵測到跨越 `≥ 3 小時` 時區飛行後的生理適應期間，會自動過濾單純 RHR/HRV 的邊界 `Watch` 雜訊，同時完整保留所有 `Alert` 與低血氧／呼吸異常預警。
-- 👉 **[一鍵試看線上 Demo 異常警示日](https://cmwang.dev/miband-pulse/demo/?lang=zh-TW&preview=alert)** · 📖 **[完整雷達判定公式與門檻（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#8-%E8%BA%AB%E9%AB%94%E7%95%B0%E5%B8%B8%E9%9B%B7%E9%81%94health-monitor)**
+- 👉 **[一鍵試看線上 Demo 異常警示日](https://cmwang.dev/miband-pulse/demo/nightly/?lang=zh-TW&preview=alert)** · 📖 **[完整雷達判定公式與門檻（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#8-%E8%BA%AB%E9%AB%94%E7%95%B0%E5%B8%B8%E9%9B%B7%E9%81%94health-monitor)**
 
 > 📖 **完整數學公式、門檻參數與系統架構**：請見 **[GitHub Wiki — 健康指標與演算法詳解](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW)** 與 **[系統架構與自架部署指南](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW)**。
 
@@ -80,7 +80,7 @@
 
 ## 快速開始（獨立手機 App — 零伺服器免自架）
 
-不需要 NAS、Docker 或後端主機，直接在手機安裝即可使用。手機本機 SQLite 會保存近 120 天高頻心率／血氧與一年份睡眠／運動紀錄，小米登入憑證加密存放於 **Android Keystore（AES-256-GCM）／ iOS 僅限本機 Keychain**。
+不需要 NAS、Docker 或後端主機，直接在手機安裝即可使用。手機本機 SQLite 會保存近 155 天高頻心率／血氧／壓力與一年份睡眠／運動紀錄，小米登入憑證加密存放於 **Android Keystore（AES-256-GCM）／ iOS 僅限本機 Keychain**。
 
 ### Android（`.apk`）
 - 👉 **[前往 GitHub Releases 下載最新正式簽章 Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)** · ✨ **[一鍵加入 Obtainium 正式版自動更新](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D)**

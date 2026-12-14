@@ -212,6 +212,7 @@ async function sendOtpTicketForFlag(
   transport: MiHttpTransport,
   flag: OtpFlag,
   captchaCode?: string,
+  deferCaptchaFetch = false,
 ): Promise<
   | { ok: true; flag: OtpFlag; maskedTarget: string }
   | {
@@ -219,7 +220,10 @@ async function sendOtpTicketForFlag(
       needsCaptcha: true;
       flag: OtpFlag;
       maskedTarget: string;
-      captchaImageBase64: string;
+      captchaUrl?: string;
+      referer: string;
+      verifyPageUrl?: string;
+      captchaImageBase64?: string;
       captchaIck?: string;
     }
   | { ok: false; needsCaptcha?: false; unavailable?: boolean; flag: OtpFlag; code: number; desc: string }
@@ -246,14 +250,15 @@ async function sendOtpTicketForFlag(
   }
   const endpoint = `${ACCOUNT_DOMAIN}/identity/auth/send${suffix}Ticket?${sendParams.toString()}`;
 
-  if (captchaCode?.trim() && session.otpCaptchaIck) {
+  const trimmedCaptcha = captchaCode?.trim() ?? '';
+  if (trimmedCaptcha && session.otpCaptchaIck) {
     session.jar.setOverride('ick', session.otpCaptchaIck, '.xiaomi.com');
   }
-  const ick = session.jar.find('ick') ?? '';
+  const ick = trimmedCaptcha ? (session.jar.find('ick') ?? '') : '';
   const form = new URLSearchParams({
     _flag: String(flag),
     retry,
-    icode: captchaCode?.trim() ?? '',
+    icode: trimmedCaptcha,
     _json: 'true',
   });
   if (ick) form.set('ick', ick);
@@ -273,7 +278,9 @@ async function sendOtpTicketForFlag(
 
   if (code === 0) {
     session.otpSendCount = (session.otpSendCount ?? 0) + 1;
+    session.sentFlag = flag;
     session.activeFlag = flag;
+    session.captchaFlag = undefined;
     session.ticketSent = true;
     session.maskedTarget = probe.maskedTarget;
     session.otpCaptchaIck = undefined;
@@ -286,6 +293,17 @@ async function sendOtpTicketForFlag(
     if (!isAllowedXiaomiHost(capUrl)) {
       throw new Error('Blocked unexpected OTP captcha URL host.');
     }
+    if (deferCaptchaFetch) {
+      return {
+        ok: false,
+        needsCaptcha: true,
+        flag,
+        maskedTarget: probe.maskedTarget,
+        captchaUrl: capUrl,
+        referer,
+        verifyPageUrl: session.verifyPageUrl,
+      };
+    }
     const imgRes = await fetchWithJar(transport, session.jar, capUrl, {
       method: 'GET',
       responseType: 'bytes',
@@ -294,13 +312,18 @@ async function sendOtpTicketForFlag(
     const imgBytes = imgRes.bytes ?? new Uint8Array(0);
     const captchaIck = getHeader(imgRes, 'ick') ?? session.jar.find('ick');
     session.otpCaptchaIck = captchaIck;
-    session.activeFlag = flag;
-    session.maskedTarget = probe.maskedTarget;
+    session.captchaFlag = flag;
+    if (!session.ticketSent) {
+      session.activeFlag = flag;
+      session.maskedTarget = probe.maskedTarget;
+    }
     return {
       ok: false,
       needsCaptcha: true,
       flag,
       maskedTarget: probe.maskedTarget,
+      referer,
+      verifyPageUrl: session.verifyPageUrl,
       captchaImageBase64: `data:image/jpeg;base64,${bytesToBase64(imgBytes)}`,
       captchaIck,
     };
@@ -355,19 +378,36 @@ export async function sendEmailOtp(
   } else if (options.allowChannelFallback) {
     candidates = availableFlags;
   } else {
-    candidates = [session.activeFlag ?? availableFlags[0]];
+    const targetFlag =
+      options.captchaCode && session.captchaFlag
+        ? session.captchaFlag
+        : (session.activeFlag ?? availableFlags[0]);
+    candidates = [targetFlag];
   }
 
   let captchaFallback: {
     flag: OtpFlag;
     maskedTarget: string;
-    captchaImageBase64: string;
+    captchaUrl?: string;
+    referer: string;
+    verifyPageUrl?: string;
+    captchaImageBase64?: string;
     captchaIck?: string;
   } | null = null;
   let lastError = 'Failed to send verification code.';
 
-  for (const flag of candidates) {
-    const attempt = await sendOtpTicketForFlag(session, transport, flag, options.captchaCode);
+  for (let i = 0; i < candidates.length; i++) {
+    const flag = candidates[i];
+    const deferCaptchaFetch = Boolean(
+      options.allowChannelFallback && (i < candidates.length - 1 || captchaFallback !== null),
+    );
+    const attempt = await sendOtpTicketForFlag(
+      session,
+      transport,
+      flag,
+      options.captchaCode,
+      deferCaptchaFetch,
+    );
     if (attempt.ok) {
       const remainingFlags = session.availableFlags ?? availableFlags;
       const availableChannels = remainingFlags.map(flagToChannel);
@@ -382,12 +422,15 @@ export async function sendEmailOtp(
     }
 
     if (attempt.needsCaptcha) {
-      // Save the first captcha challenge (including its ick token); if auto-sending with a second
-      // channel available, try the other channel first in case it can send without captcha.
+      // Save the first captcha challenge; defer image download while fallback channels remain
+      // so trying the next channel can never consume/invalidate the first channel's `ick`.
       if (!captchaFallback) {
         captchaFallback = {
           flag: attempt.flag,
           maskedTarget: attempt.maskedTarget,
+          captchaUrl: attempt.captchaUrl,
+          referer: attempt.referer,
+          verifyPageUrl: attempt.verifyPageUrl,
           captchaImageBase64: attempt.captchaImageBase64,
           captchaIck: attempt.captchaIck,
         };
@@ -406,9 +449,27 @@ export async function sendEmailOtp(
   }
 
   if (captchaFallback) {
-    session.activeFlag = captchaFallback.flag;
-    session.maskedTarget = captchaFallback.maskedTarget;
-    session.otpCaptchaIck = captchaFallback.captchaIck;
+    let captchaImageBase64 = captchaFallback.captchaImageBase64;
+    let captchaIck = captchaFallback.captchaIck;
+    if (captchaFallback.verifyPageUrl) {
+      session.verifyPageUrl = captchaFallback.verifyPageUrl;
+    }
+    if (!captchaImageBase64 && captchaFallback.captchaUrl) {
+      const imgRes = await fetchWithJar(transport, session.jar, captchaFallback.captchaUrl, {
+        method: 'GET',
+        responseType: 'bytes',
+        headers: { Referer: captchaFallback.referer },
+      });
+      const imgBytes = imgRes.bytes ?? new Uint8Array(0);
+      captchaIck = getHeader(imgRes, 'ick') ?? session.jar.find('ick');
+      captchaImageBase64 = `data:image/jpeg;base64,${bytesToBase64(imgBytes)}`;
+    }
+    session.captchaFlag = captchaFallback.flag;
+    if (!session.ticketSent) {
+      session.activeFlag = captchaFallback.flag;
+      session.maskedTarget = captchaFallback.maskedTarget;
+    }
+    session.otpCaptchaIck = captchaIck;
     const remainingFlags = session.availableFlags ?? availableFlags;
     const availableChannels = remainingFlags.map(flagToChannel);
     const channel = flagToChannel(captchaFallback.flag);
@@ -417,7 +478,7 @@ export async function sendEmailOtp(
       availableChannels,
       maskedTarget: captchaFallback.maskedTarget,
       sent: false,
-      captchaImageBase64: captchaFallback.captchaImageBase64,
+      captchaImageBase64,
       otpSendNeedsCaptcha: true,
       message: formatOtpCaptchaMessage(channel, captchaFallback.maskedTarget),
     };
@@ -502,13 +563,14 @@ export async function verifyEmailOtp(
   const transport = transportOverride ?? session.transport;
 
   await warmOtpSession(session, transport);
-  if (!session.ticketSent) {
+  const flag: OtpFlag | undefined =
+    session.sentFlag ??
+    (session.ticketSent ? (session.activeFlag ?? session.availableFlags?.[0] ?? 8) : undefined);
+  if (!session.ticketSent || !flag) {
     throw new Error(
       'No verification code has been sent for this session yet. Please click Resend (or complete the captcha to send a code) first.',
     );
   }
-
-  const flag: OtpFlag = session.activeFlag ?? session.availableFlags?.[0] ?? 8;
   const suffix = flagApiSuffix(flag);
   const verifyParams = new URLSearchParams({ _dc: String(Date.now()) });
   if (session.identityContext) {

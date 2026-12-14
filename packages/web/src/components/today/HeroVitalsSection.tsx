@@ -1,6 +1,6 @@
 import { Activity, Footprints, Heart, Wind } from 'lucide-react';
 import { memo } from 'react';
-import { copy, formatMinutes, type Lang } from '../../lib/i18n';
+import { formatMinutes, type Lang, useCopy } from '../../lib/i18n';
 import type { DailyOverview } from '../../lib/types';
 import { recoveryZoneHex } from '../../lib/zones';
 import { GaugeRing } from '../GaugeRing';
@@ -17,7 +17,7 @@ export const HeroVitalsSection = memo(function HeroVitalsSection({
   data,
   loading,
 }: HeroVitalsSectionProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
   const stepGoal = data?.stepGoal && data.stepGoal > 0 ? data.stepGoal : 8000;
 
   const recoveryColor = data ? recoveryZoneHex(data.recovery.zone) : '#71717a';

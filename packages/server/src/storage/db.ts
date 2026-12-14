@@ -235,8 +235,12 @@ export class PulseDatabase implements PulseDataReader {
 
   // --- Mi Credentials ---
 
-  saveMiCredentials(creds: MiCredentials, userId = DEFAULT_USER_ID): void {
-    this.credentials.saveMiCredentials(creds, userId);
+  saveMiCredentials(
+    creds: MiCredentials,
+    userId = DEFAULT_USER_ID,
+    options?: { persistStableDeviceId?: boolean },
+  ): void {
+    this.credentials.saveMiCredentials(creds, userId, options);
   }
 
   hasMiCredentials(userId = DEFAULT_USER_ID): boolean {

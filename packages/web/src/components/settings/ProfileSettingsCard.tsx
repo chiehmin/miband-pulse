@@ -36,6 +36,10 @@ export function ProfileSettingsCard({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const dirtyRef = useRef(false);
+  const hydratedRef = useRef(initialProfile !== null);
   const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -47,7 +51,22 @@ export function ProfileSettingsCard({
   }, []);
 
   useEffect(() => {
-    if (initialProfile) {
+    dirtyRef.current = false;
+    hydratedRef.current = false;
+    setProfileSaving(false);
+    setProfileError(null);
+    setSavedNotice(false);
+  }, [api]);
+
+  useEffect(() => {
+    if (initialProfile === null) {
+      hydratedRef.current = false;
+      dirtyRef.current = false;
+      setProfile(null);
+      return;
+    }
+    if (!dirtyRef.current || !hydratedRef.current) {
+      hydratedRef.current = true;
       setProfile({ ...initialProfile, language: lang });
       setAgeDraft(String(initialProfile.age));
       setSyncIntervalDraft(String(initialProfile.syncIntervalMinutes));
@@ -60,6 +79,7 @@ export function ProfileSettingsCard({
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
+    const activeApi = api;
     if (!profile || profileSaving) return;
     setProfileError(null);
     setProfileSaving(true);
@@ -75,8 +95,10 @@ export function ProfileSettingsCard({
       language: lang,
     };
     try {
-      const res = await api.updateSettings(nextProfile);
-      if (!mountedRef.current) return;
+      const res = await activeApi.updateSettings(nextProfile);
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
+      dirtyRef.current = false;
+      hydratedRef.current = true;
       setProfile({ ...res.profile, language: lang });
       setAgeDraft(String(res.profile.age));
       setSyncIntervalDraft(String(res.profile.syncIntervalMinutes));
@@ -87,13 +109,14 @@ export function ProfileSettingsCard({
       }, 2000);
       onDataChanged();
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       if (err instanceof ApiAuthError) {
         onUnauthorized?.();
       } else {
         setProfileError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (mountedRef.current) setProfileSaving(false);
+      if (mountedRef.current && apiRef.current === activeApi) setProfileSaving(false);
     }
   }
 
@@ -121,15 +144,20 @@ export function ProfileSettingsCard({
 
       <div className="grid grid-cols-2 items-end gap-3">
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-age"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.age}
           </label>
           <input
+            id="profile-age"
             type="number"
             min={10}
             max={110}
             value={ageDraft}
             onChange={(e) => {
+              dirtyRef.current = true;
               const val = e.target.value;
               setAgeDraft(val);
               const n = Number(val);
@@ -150,18 +178,23 @@ export function ProfileSettingsCard({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-sex"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.sex}
           </label>
           <div className="relative">
             <select
+              id="profile-sex"
               value={profile.sex}
-              onChange={(e) =>
+              onChange={(e) => {
+                dirtyRef.current = true;
                 setProfile({
                   ...profile,
                   sex: e.target.value as UserProfileSettings['sex'],
-                })
-              }
+                });
+              }}
               className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
             >
               <option value="male">{t.male}</option>
@@ -175,41 +208,51 @@ export function ProfileSettingsCard({
 
       <div className="grid grid-cols-2 items-end gap-3">
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-height"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.heightCmLabel}
           </label>
           <input
+            id="profile-height"
             type="number"
             min={100}
             max={250}
             step="any"
             value={profile.heightCm ?? ''}
-            onChange={(e) =>
+            onChange={(e) => {
+              dirtyRef.current = true;
               setProfile({
                 ...profile,
                 heightCm: e.target.value ? Number(e.target.value) : null,
-              })
-            }
+              });
+            }}
             placeholder="175 cm"
             className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-weight"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.weightKgLabel}
           </label>
           <input
+            id="profile-weight"
             type="number"
             min={30}
             max={250}
             step="0.1"
             value={profile.weightKg ?? ''}
-            onChange={(e) =>
+            onChange={(e) => {
+              dirtyRef.current = true;
               setProfile({
                 ...profile,
                 weightKg: e.target.value ? Number(e.target.value) : null,
-              })
-            }
+              });
+            }}
             placeholder="70 kg"
             className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
           />
@@ -217,20 +260,25 @@ export function ProfileSettingsCard({
       </div>
 
       <div>
-        <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+        <label
+          htmlFor="profile-max-hr"
+          className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400"
+        >
           {t.customMaxHr}
         </label>
         <input
+          id="profile-max-hr"
           type="number"
           min={120}
           max={230}
           value={profile.customMaxHr ?? ''}
-          onChange={(e) =>
+          onChange={(e) => {
+            dirtyRef.current = true;
             setProfile({
               ...profile,
               customMaxHr: e.target.value ? Number(e.target.value) : null,
-            })
-          }
+            });
+          }}
           placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
           className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
         />
@@ -238,15 +286,20 @@ export function ProfileSettingsCard({
 
       <div className={`grid items-end gap-3 ${IS_DEMO_MODE ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-sleep-need"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.baseSleepNeed}
           </label>
           <div className="relative">
             <select
+              id="profile-sleep-need"
               value={profile.baseSleepNeedMin}
-              onChange={(e) =>
-                setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 })
-              }
+              onChange={(e) => {
+                dirtyRef.current = true;
+                setProfile({ ...profile, baseSleepNeedMin: Number(e.target.value) || 450 });
+              }}
               className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
             >
               {Array.from({ length: 19 }, (_, idx) => 330 + idx * 15).map((min) => (
@@ -260,15 +313,20 @@ export function ProfileSettingsCard({
         </div>
         {!IS_DEMO_MODE && (
           <div>
-            <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+            <label
+              htmlFor="profile-sync-interval"
+              className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+            >
               {t.syncInterval}
             </label>
             <input
+              id="profile-sync-interval"
               type="number"
               min={0}
               max={1440}
               value={syncIntervalDraft}
               onChange={(e) => {
+                dirtyRef.current = true;
                 const val = e.target.value;
                 setSyncIntervalDraft(val);
                 const n = Number(val);
@@ -297,15 +355,20 @@ export function ProfileSettingsCard({
 
       <div className="grid grid-cols-2 items-end gap-3">
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-step-goal"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.stepGoalLabel}
           </label>
           <div className="relative">
             <select
+              id="profile-step-goal"
               value={profile.stepGoal ?? 8000}
-              onChange={(e) =>
-                setProfile({ ...profile, stepGoal: Number(e.target.value) || 8000 })
-              }
+              onChange={(e) => {
+                dirtyRef.current = true;
+                setProfile({ ...profile, stepGoal: Number(e.target.value) || 8000 });
+              }}
               className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
             >
               {Array.from({ length: 35 }, (_, idx) => 3000 + idx * 500).map((n) => (
@@ -318,11 +381,15 @@ export function ProfileSettingsCard({
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">
+          <label
+            htmlFor="profile-language"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
             {t.language}
           </label>
           <div className="relative">
             <select
+              id="profile-language"
               value={lang}
               onChange={(e) => {
                 const next = e.target.value;

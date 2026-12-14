@@ -33,7 +33,11 @@ interface SettingsViewProps {
   onMiConnected?: () => void;
   onChangeLang: (lang: Lang) => void;
   onUserUpdated: (user: AuthUser) => void;
-  onSessionTokenChanged: (newToken: string, updatedUser?: AuthUser) => void;
+  onSessionTokenChanged: (
+    newToken: string,
+    updatedUser?: AuthUser,
+    sourceApi?: PulseApiClient,
+  ) => void;
   onUsersChanged: () => void;
 }
 
@@ -72,23 +76,40 @@ export function SettingsView({
   const [personalToken, setPersonalToken] = useState<string>('');
   const [members, setMembers] = useState<FamilyMemberSummary[]>([]);
   const prevUserIdRef = useRef<string | null>(currentUser?.id ?? null);
+  const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(
     async (isActive: () => boolean = () => true) => {
+      const activeApi = api;
+      const stillValid = () => isActive() && mountedRef.current && apiRef.current === activeApi;
       try {
-        if (IS_MOBILE_BUILD || isStandalone) {
-          const [status, settings] = await Promise.all([api.getMiStatus(), api.getSettings()]);
-          if (!isActive()) return;
+        if (IS_MOBILE_BUILD || IS_DEMO_MODE || isStandalone) {
+          const [status, settings] = await Promise.all([
+            activeApi.getMiStatus(),
+            activeApi.getSettings(),
+          ]);
+          if (!stillValid()) return;
+          setLoadError(null);
           setMiStatus(status);
           setProfile(settings.profile);
           return;
         }
         const [status, settings, account] = await Promise.all([
-          api.getMiStatus(),
-          api.getSettings(),
-          api.getAccount(),
+          activeApi.getMiStatus(),
+          activeApi.getSettings(),
+          activeApi.getAccount(),
         ]);
-        if (!isActive()) return;
+        if (!stillValid()) return;
+        setLoadError(null);
         setMiStatus(status);
         setProfile(settings.profile);
         setAccountUser(account.user);
@@ -98,21 +119,21 @@ export function SettingsView({
         );
         setPersonalToken(account.personalApiToken);
         if (account.user.role === 'admin') {
-          const usersRes = await api.listUsers();
-          if (!isActive()) return;
+          const usersRes = await activeApi.listUsers();
+          if (!stillValid()) return;
           setMembers(usersRes.users);
         } else {
           setMembers([]);
         }
       } catch (err) {
-        if (!isActive()) return;
+        if (!stillValid()) return;
         if (err instanceof ApiAuthError) {
           onUnauthorized?.();
         } else {
           setLoadError(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        if (isActive()) setInitialLoading(false);
+        if (stillValid()) setInitialLoading(false);
       }
     },
     [api, authRequired, isStandalone, onUnauthorized],
@@ -125,6 +146,13 @@ export function SettingsView({
       prevUserIdRef.current = nextUserId;
       setLoadError(null);
       setMembers([]);
+      setPersonalToken('');
+      setAccountUser(currentUser);
+      setNeedsCurrentPassword(false);
+      setMiStatus(null);
+      setProfile(null);
+      setInitialLoading(true);
+      setSyncBusy(false);
     }
     void refresh(() => active);
     return () => {
@@ -134,14 +162,26 @@ export function SettingsView({
 
   useEffect(() => {
     if (!localAdapter?.subscribeDataUpdated) return;
+    let active = true;
+    const activeApi = api;
     setBgSyncing(localAdapter.getSyncState?.().syncing ?? false);
-    return localAdapter.subscribeDataUpdated(() => {
+    const unsub = localAdapter.subscribeDataUpdated(() => {
+      if (!active) return;
       const syncingNow = localAdapter.getSyncState?.().syncing ?? false;
       setBgSyncing(syncingNow);
       if (!syncingNow) {
-        void api.getMiStatus().then(setMiStatus).catch(() => {});
+        void activeApi
+          .getMiStatus()
+          .then((status) => {
+            if (active && apiRef.current === activeApi) setMiStatus(status);
+          })
+          .catch(() => {});
       }
     });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [api, localAdapter]);
 
   const activeUser = accountUser ?? currentUser;
@@ -184,13 +224,15 @@ export function SettingsView({
           needsCurrentPassword={needsCurrentPassword}
           onUnauthorized={onUnauthorized}
           onAccountSaved={(user, opts) => {
-            setAccountUser(user);
-            if (opts.passwordChanged) setNeedsCurrentPassword(true);
-            if (opts.updatedMembers) setMembers(opts.updatedMembers);
-            onUserUpdated(user);
+            if (mountedRef.current && apiRef.current === opts.sourceApi) {
+              setAccountUser(user);
+              if (opts.passwordChanged) setNeedsCurrentPassword(true);
+              if (opts.updatedMembers) setMembers(opts.updatedMembers);
+            }
             if (opts.newToken) {
-              onSessionTokenChanged(opts.newToken, user);
-            } else {
+              onSessionTokenChanged(opts.newToken, user, opts.sourceApi);
+            } else if (apiRef.current === opts.sourceApi) {
+              onUserUpdated(user);
               onUsersChanged();
             }
           }}
@@ -205,10 +247,15 @@ export function SettingsView({
           activeUser={activeUser}
           members={members}
           onMembersUpdated={setMembers}
-          onSelfUpdated={(user, newToken) => {
-            setAccountUser(user);
-            onUserUpdated(user);
-            if (newToken) onSessionTokenChanged(newToken, user);
+          onSelfUpdated={(user, newToken, sourceApi) => {
+            if (mountedRef.current && apiRef.current === sourceApi) {
+              setAccountUser(user);
+            }
+            if (newToken) {
+              onSessionTokenChanged(newToken, user, sourceApi);
+            } else if (apiRef.current === sourceApi) {
+              onUserUpdated(user);
+            }
           }}
           onUsersChanged={onUsersChanged}
           onUnauthorized={onUnauthorized}

@@ -12,18 +12,14 @@ function makeConfig(): AppConfig {
   return {
     port: 0,
     host: '127.0.0.1',
-    dbPath: ':memory:',
-    secretKey: 'test-secret-phase4',
+    dataDir: ':memory:',
+    timeZone: 'Asia/Taipei',
     apiAuthPassword: '',
-    apiAuthToken: '',
+    apiAccessToken: '',
+    appSecret: 'test-secret-phase4',
     corsOrigin: '',
     trustProxy: false,
-    timeZone: 'Asia/Taipei',
     syncIntervalMinutes: 60,
-    telemetryEnabled: false,
-    telemetryUrl: '',
-    telemetryWebsiteId: '',
-    telemetryHost: '',
   };
 }
 

@@ -229,12 +229,12 @@ export function buildMetricUpsertSpecs(multiUser: boolean) {
       `end_ts = CASE WHEN ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.end_ts ELSE sleep_sessions.end_ts END,
        date = CASE WHEN ${SLEEP_UPDATE_CORE_EXPR} AND (excluded.tz_offset_min IS NOT NULL OR sleep_sessions.tz_offset_min IS NULL) THEN excluded.date ELSE sleep_sessions.date END,
        duration_min = CASE WHEN ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.duration_min ELSE sleep_sessions.duration_min END,
-       deep_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND (sleep_sessions.duration_min <= 0 OR (sleep_sessions.deep_min + sleep_sessions.light_min + sleep_sessions.rem_min) = 0 OR excluded.duration_min >= sleep_sessions.duration_min * 0.85) THEN excluded.deep_min ELSE sleep_sessions.deep_min END,
-       light_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND (sleep_sessions.duration_min <= 0 OR (sleep_sessions.deep_min + sleep_sessions.light_min + sleep_sessions.rem_min) = 0 OR excluded.duration_min >= sleep_sessions.duration_min * 0.85) THEN excluded.light_min ELSE sleep_sessions.light_min END,
-       rem_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND (sleep_sessions.duration_min <= 0 OR (sleep_sessions.deep_min + sleep_sessions.light_min + sleep_sessions.rem_min) = 0 OR excluded.duration_min >= sleep_sessions.duration_min * 0.85) THEN excluded.rem_min ELSE sleep_sessions.rem_min END,
-       awake_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND (sleep_sessions.duration_min <= 0 OR (sleep_sessions.deep_min + sleep_sessions.light_min + sleep_sessions.rem_min) = 0 OR excluded.duration_min >= sleep_sessions.duration_min * 0.85) THEN excluded.awake_min ELSE sleep_sessions.awake_min END,
+       deep_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.deep_min ELSE sleep_sessions.deep_min END,
+       light_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.light_min ELSE sleep_sessions.light_min END,
+       rem_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.rem_min ELSE sleep_sessions.rem_min END,
+       awake_min = CASE WHEN (excluded.deep_min + excluded.light_min + excluded.rem_min) > 0 AND ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.awake_min ELSE sleep_sessions.awake_min END,
        efficiency = CASE WHEN excluded.efficiency > 0 AND (${SLEEP_UPDATE_CORE_EXPR} OR sleep_sessions.efficiency <= 0) THEN excluded.efficiency ELSE sleep_sessions.efficiency END,
-       stages_json = CASE WHEN length(excluded.stages_json) > 2 AND (${SLEEP_UPDATE_CORE_EXPR} OR length(sleep_sessions.stages_json) <= 2) THEN excluded.stages_json ELSE sleep_sessions.stages_json END,
+       stages_json = CASE WHEN length(excluded.stages_json) > 2 AND ${SLEEP_UPDATE_CORE_EXPR} THEN excluded.stages_json ELSE sleep_sessions.stages_json END,
        avg_hrv = COALESCE(excluded.avg_hrv, sleep_sessions.avg_hrv),
        min_hrv = COALESCE(excluded.min_hrv, sleep_sessions.min_hrv),
        max_hrv = COALESCE(excluded.max_hrv, sleep_sessions.max_hrv),
@@ -459,11 +459,7 @@ export function mergeSleepRowInMemory(
     incoming.durationMin > 0 &&
     (incomingHasStages || !existingHasStages) &&
     (existing.durationMin <= 0 || incoming.durationMin >= existing.durationMin * 0.85);
-  const shouldUpdateStages =
-    incomingHasStages &&
-    (existing.durationMin <= 0 ||
-      !existingHasStages ||
-      incoming.durationMin >= existing.durationMin * 0.85);
+  const shouldUpdateStages = incomingHasStages && shouldUpdateCore;
   return {
     startTime: incoming.startTime,
     endTime: shouldUpdateCore ? incoming.endTime : existing.endTime,
@@ -481,9 +477,7 @@ export function mergeSleepRowInMemory(
         ? incoming.efficiency
         : existing.efficiency,
     stages:
-      incoming.stages.length > 0 && (shouldUpdateCore || existing.stages.length === 0)
-        ? incoming.stages
-        : existing.stages,
+      incoming.stages.length > 0 && shouldUpdateCore ? incoming.stages : existing.stages,
     avgHrvMs: incoming.avgHrvMs ?? existing.avgHrvMs,
     minHrvMs: incoming.minHrvMs ?? existing.minHrvMs,
     maxHrvMs: incoming.maxHrvMs ?? existing.maxHrvMs,

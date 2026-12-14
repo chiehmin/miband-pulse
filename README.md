@@ -70,7 +70,7 @@ Multi-vital autonomic shifts often appear **1–2 days before** you feel feveris
 - **4 Tracked Overnight Signals:** Resting HR (`z ≥ +1.5 / +2.0` & `+3 / +4 bpm`), overnight `ln(HRV)` (`z ≤ -1.0 / -1.5`), overnight median SpO₂ (`< 95% / < 94%` or `≥ 2.5%` personal drop), and respiratory rate (`≥ 20 / ≥ 21 br/min` or personal spike).
 - **Tiered Alerts & Auto Strain Cap:** Escalates cleanly across `Normal` → `Watch Closely` → `Rest Advised` (`alert`). When `Rest Advised` triggers, today's **Target Strain automatically caps at `0–25%` (`0.0–5.3`)**.
 - **Cross-Timezone Jet-Lag Protection:** During flights crossing `≥ 3 hours` of timezone offset, marginal RHR/HRV-only `Watch` alerts are suppressed while all `Alert`, SpO₂, and respiratory-rate alerts remain active.
-- 👉 **[Preview an Alert Day in the Live Demo](https://cmwang.dev/miband-pulse/demo/?lang=en&preview=alert)** · 📖 **[Full Radar Thresholds & Rules (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#8-health-monitor-body-anomaly-radar)**
+- 👉 **[Preview an Alert Day in the Live Demo](https://cmwang.dev/miband-pulse/demo/nightly/?lang=en&preview=alert)** · 📖 **[Full Radar Thresholds & Rules (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#8-health-monitor-body-anomaly-radar)**
 
 > 📖 **Full Equations, Thresholds & System Architecture:** Read the **[GitHub Wiki — Metrics & Algorithms](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms)** and **[Architecture & Self-Hosting](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting)**.
 
@@ -80,7 +80,7 @@ Multi-vital autonomic shifts often appear **1–2 days before** you feel feveris
 
 ## Quick Start (Standalone Mobile App — Zero Server)
 
-Install MiBand Pulse directly on your phone with **no NAS, Docker, or backend server**. Your 120-day HR/SpO₂ history and 1-year sleep/workout history stay on-device in SQLite, with Xiaomi credentials secured in **Android Keystore (AES-256-GCM) / iOS device-only Keychain**.
+Install MiBand Pulse directly on your phone with **no NAS, Docker, or backend server**. Your 155-day HR/SpO₂/stress history and 1-year sleep/workout history stay on-device in SQLite, with Xiaomi credentials secured in **Android Keystore (AES-256-GCM) / iOS device-only Keychain**.
 
 ### Android (`.apk`)
 - 👉 **[Download Latest Signed Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)** · ✨ **[Add Stable Channel to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D)**

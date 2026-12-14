@@ -530,6 +530,14 @@ export function calculateOvernightHrDip(
   };
 }
 
+export function clipOverlappingDurationMin(rows: StoredSleepRow[]): number {
+  const rawSum = rows.reduce((acc, s) => acc + s.durationMin, 0);
+  const wallUnionMin = Math.round(
+    mergedIntervalSec(rows.map((s) => ({ start: s.startTime, end: s.endTime }))) / 60,
+  );
+  return wallUnionMin > 0 ? Math.min(rawSum, wallUnionMin) : rawSum;
+}
+
 /**
  * Evaluates a night's sleep quality (0–100) from duration vs. sleep need (70%),
  * restorative Deep+REM stage composition against actual staged sleep (20%), and
@@ -569,13 +577,6 @@ export function calculateSleepAnalysis(
   }
 
   const deduped = dedupeStoredSleepRows(sessions);
-  const clipOverlappingDurationMin = (rows: StoredSleepRow[]): number => {
-    const rawSum = rows.reduce((acc, s) => acc + s.durationMin, 0);
-    const wallUnionMin = Math.round(
-      mergedIntervalSec(rows.map((s) => ({ start: s.startTime, end: s.endTime }))) / 60,
-    );
-    return wallUnionMin > 0 ? Math.min(rawSum, wallUnionMin) : rawSum;
-  };
   const durationMin = clipOverlappingDurationMin(deduped);
   const episodes = groupSleepEpisodes(deduped);
   const overnightEpisodes = episodes

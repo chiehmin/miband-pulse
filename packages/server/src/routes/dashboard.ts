@@ -1,5 +1,12 @@
 import type { Hono } from 'hono';
-import { buildDailyOverview, buildTrends, formatDateInTz } from '@miband-pulse/core';
+import {
+  buildDailyOverview,
+  buildTrends,
+  dedupeStoredSleepRows,
+  formatDateInTz,
+  getLocalHourInTz,
+  shiftIsoDate,
+} from '@miband-pulse/core';
 import type { AppEnv, RouteDeps } from '../http/types.js';
 import { isValidIsoCalendarDate, readJsonObject } from '../http/validation.js';
 
@@ -10,20 +17,28 @@ export function registerDashboardAndSettingsRoutes(app: Hono<AppEnv>, deps: Rout
     const userId = c.get('userId');
     const nowSec = Math.floor(Date.now() / 1000);
     const today = formatDateInTz(nowSec, config.timeZone);
-    const hourBucket = Math.floor(nowSec / 3600);
+    const hourBucket = getLocalHourInTz(nowSec, config.timeZone);
     const ver = db.getDataVersion(userId);
     const syncing = scheduler.isSyncing(userId);
     const cacheKey = `today:${userId}:${today}:${hourBucket}:v${ver}:s${syncing ? 1 : 0}`;
     const etag = `W/"${bootNonce}:${cacheKey}"`;
-    return cache.sendCachedJson(c, cacheKey, etag, userId, ver, () => {
-      const overview = buildDailyOverview(db, today, config.timeZone, userId);
-      return {
-        ...overview,
-        miConnected: db.hasMiCredentials(userId),
-        syncStatus: db.getSyncStatus(userId),
-        syncing,
-      };
-    });
+    return cache.sendCachedJson(
+      c,
+      cacheKey,
+      etag,
+      userId,
+      ver,
+      () => {
+        const overview = buildDailyOverview(db, today, config.timeZone, userId);
+        return {
+          ...overview,
+          miConnected: db.hasMiCredentials(userId),
+          syncStatus: db.getSyncStatus(userId),
+          syncing,
+        };
+      },
+      'today',
+    );
   });
 
   app.get('/api/dashboard/day/:date', (c) => {
@@ -34,20 +49,28 @@ export function registerDashboardAndSettingsRoutes(app: Hono<AppEnv>, deps: Rout
     }
     const nowSec = Math.floor(Date.now() / 1000);
     const today = formatDateInTz(nowSec, config.timeZone);
-    const hourBucket = date === today ? Math.floor(nowSec / 3600) : 0;
+    const hourBucket = date === today ? getLocalHourInTz(nowSec, config.timeZone) : 0;
     const ver = db.getDataVersion(userId);
     const syncing = scheduler.isSyncing(userId);
     const cacheKey = `day:${userId}:${date}:${today}:${hourBucket}:v${ver}:s${syncing ? 1 : 0}`;
     const etag = `W/"${bootNonce}:${cacheKey}"`;
-    return cache.sendCachedJson(c, cacheKey, etag, userId, ver, () => {
-      const overview = buildDailyOverview(db, date, config.timeZone, userId);
-      return {
-        ...overview,
-        miConnected: db.hasMiCredentials(userId),
-        syncStatus: db.getSyncStatus(userId),
-        syncing,
-      };
-    });
+    return cache.sendCachedJson(
+      c,
+      cacheKey,
+      etag,
+      userId,
+      ver,
+      () => {
+        const overview = buildDailyOverview(db, date, config.timeZone, userId);
+        return {
+          ...overview,
+          miConnected: db.hasMiCredentials(userId),
+          syncStatus: db.getSyncStatus(userId),
+          syncing,
+        };
+      },
+      `day:${date}`,
+    );
   });
 
   app.get('/api/dashboard/trends', (c) => {
@@ -59,12 +82,18 @@ export function registerDashboardAndSettingsRoutes(app: Hono<AppEnv>, deps: Rout
     );
     const nowSec = Math.floor(Date.now() / 1000);
     const today = formatDateInTz(nowSec, config.timeZone);
-    const hourBucket = Math.floor(nowSec / 3600);
+    const hourBucket = getLocalHourInTz(nowSec, config.timeZone);
     const ver = db.getDataVersion(userId);
     const cacheKey = `trends:${userId}:${days}:${today}:${hourBucket}:v${ver}`;
     const etag = `W/"${bootNonce}:${cacheKey}"`;
-    return cache.sendCachedJson(c, cacheKey, etag, userId, ver, () =>
-      buildTrends(db, days, today, userId, config.timeZone),
+    return cache.sendCachedJson(
+      c,
+      cacheKey,
+      etag,
+      userId,
+      ver,
+      () => buildTrends(db, days, today, userId, config.timeZone),
+      `trends:${days}`,
     );
   });
 
@@ -72,13 +101,26 @@ export function registerDashboardAndSettingsRoutes(app: Hono<AppEnv>, deps: Rout
 
   app.get('/api/export/hrv', (c) => {
     const userId = c.get('userId');
-    const days = Math.min(90, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
-    const endDate = formatDateInTz(Math.floor(Date.now() / 1000), config.timeZone);
-    const startSec = Math.floor(Date.now() / 1000) - days * 86400;
-    const startDate = formatDateInTz(startSec, config.timeZone);
-    const sessions = db.getSleepSessionsByDateRange(startDate, endDate, userId);
+    const rawDays = Number(c.req.query('days') ?? 7);
+    const days = Math.min(90, Math.max(1, Math.round(Number.isFinite(rawDays) && rawDays > 0 ? rawDays : 7)));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const endDate = formatDateInTz(nowSec, config.timeZone);
+    const startDate = shiftIsoDate(endDate, -days);
+    // Pad query window by ±1 calendar day so midnight-straddling overlapping rows merge cleanly
+    // AND eastward-traveling users' completed morning sleep (date = endDate + 1) is not dropped.
+    const sessions = dedupeStoredSleepRows(
+      db.getSleepSessionsByDateRange(shiftIsoDate(startDate, -1), shiftIsoDate(endDate, 1), userId),
+    );
     const samples = sessions
-      .filter((s) => s.avgHrvMs != null)
+      .filter(
+        (s) =>
+          s.date >= startDate &&
+          s.endTime <= nowSec + 3600 &&
+          s.avgHrvMs != null &&
+          Number.isFinite(s.avgHrvMs) &&
+          s.avgHrvMs >= 5 &&
+          s.avgHrvMs <= 300,
+      )
       .map((s) => ({
         date: s.date,
         timestamp: s.hrvAnalysisTimeSec ?? s.endTime,

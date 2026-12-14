@@ -198,7 +198,6 @@ export const zhTW = {
   memberUpdatedMsg: '已更新成員資料',
   changePasswordToggle: '同時修改登入密碼',
   selfPasswordHint: '請於上方「我的帳號」卡片修改自己的密碼。',
-  verifyOnXiaomi: '前往小米驗證',
   otpResentTo: '已重新寄送驗證碼至 {target}。',
   otpResentGeneric: '已重新寄送驗證碼至你的小米信箱。',
   otpResentSmsGeneric: '已重新寄送簡訊驗證碼至你的手機。',
@@ -261,7 +260,8 @@ export const zhTW = {
   totalBurnLabel: '估計總消耗',
   dailyBurnTitle: '今日熱量消耗',
   setBodyMetricsHint: '設定身高體重以心率估算熱量',
-  tipDailyBurn: '活動消耗依全天心率計算（超過「靜息心率 + 25% 心率儲備」的清醒時段皆計入，沒運動也會反映日常走動；若手環紀錄更高則採手環值）。基礎代謝（BMR）依身高體重估算，兩者相加為全日總消耗。',
+  tipDailyBurn:
+    '活動消耗在填寫體重且清醒心率覆蓋 ≥ 2 小時時，依超過 30% 心率儲備門檻的心率與步行日常消耗（NEAT）估算；否則改採手環紀錄。基礎代謝（BMR）依身高體重估算，兩者相加為全日總消耗。',
   caloriesFromHr: '依心率估算',
   caloriesFromDevice: '手環紀錄',
   stepGoalLabel: '每日目標步數',
@@ -280,10 +280,8 @@ export const zhTW = {
   standaloneBadge: '本機 SQLite',
   standaloneStorageSummary: '健康紀錄存於手機本機 SQLite，憑證加密保存於系統 Keychain / Keystore。',
   standaloneStorageHint:
-    '本機 SQLite 保留近 120 天高頻心率／血氧與一年份睡眠／運動紀錄，小米登入憑證加密存放於系統 Keychain / Keystore（僅限本機、不進雲端備份）。開啟 App 或切回前景時會依設定間隔自動同步。',
+    '本機 SQLite 保留近 155 天高頻心率／血氧／壓力與一年份睡眠／運動紀錄，小米登入憑證加密存放於系統 Keychain / Keystore（僅限本機、不進雲端備份）。開啟 App 或切回前景時會依設定間隔自動同步。',
   standaloneDetailsSummary: '查看儲存與同步說明',
-  standaloneSyncHint:
-    '開啟 App 或切回前景時會依同步間隔自動更新，並在切至背景時盡力完成進行中的同步。',
   clearLocalCacheBtn: '清除本機健康快取',
   clearLocalCacheConfirm:
     '確定要清除手機上快取的健康資料嗎？（小米帳號會保持連線，可隨時重新同步）',
@@ -383,8 +381,6 @@ export const zhTW = {
   breathStatusElevated: '偏快',
   breathStatusLow: '偏慢',
   breathStatusWatch: '留意',
-  tipSleepDepth:
-    '顯示睡眠深度細節：入睡耗時（SOL，上床至入睡）、夜醒次數（WASO）、近 7–14 天作息規律（入睡與起床時間標準差及週末社會時差）與夜間呼吸頻率／品質。',
   tipSleepRegularityDetail: '近 {days} 晚作息規律 {score}/100（入睡波動 ±{bed}m、起床波動 ±{wake}m）',
   tipBreathDetail:
     '夜間平均呼吸頻率正常範圍約 12–20 次/分；持續高於個人基準常反映疲勞、壓力或身體不適。',
@@ -451,7 +447,6 @@ export const zhTW = {
   comparisonTitle: '今日 vs. 7 天 vs. 30 天',
   tipComparison:
     '將今日指標與過去 7 天（D-7～D-1）及 30 天（D-30～D-1）個人均值對比（排除今日避免自我稀釋）。極小日常波動維持中性色；今日進行中的累積指標（步數、熱量、負荷）低於全日均值時不標紅字。',
-  comparisonColMetric: '指標',
   comparisonColToday: '今日',
   comparisonCol7d: '7 天均',
   comparisonCol30d: '30 天均',

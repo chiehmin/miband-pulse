@@ -32,17 +32,23 @@ export function registerPublicAuthRoutes(app: Hono<AppEnv>, deps: RouteDeps): vo
     const token = extractBearerFromHeader(c.req.header('Authorization'));
     const authRequired = auth.isAuthRequired();
     const clientKey = resolveClientIpKey(c, Boolean(config.trustProxy));
+    let rawResolved = null;
     if (authRequired && token) {
       const limit = auth.checkBearerRateLimit(clientKey);
       if (!limit.allowed) {
-        c.header('Retry-After', String(limit.retryAfterSec));
-        return c.json(
-          { error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.` },
-          429,
-        );
+        rawResolved = auth.resolveSignedSessionToken(token);
+        if (!rawResolved) {
+          c.header('Retry-After', String(limit.retryAfterSec));
+          return c.json(
+            { error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.` },
+            429,
+          );
+        }
       }
     }
-    const rawResolved = auth.resolveToken(token);
+    if (!rawResolved) {
+      rawResolved = auth.resolveToken(token);
+    }
     // Export-only personal tokens (mpk_*) cannot unlock the dashboard UI.
     const resolved =
       rawResolved && rawResolved.authMethod !== 'personal_token' ? rawResolved : null;
@@ -101,7 +107,7 @@ export function registerPublicAuthRoutes(app: Hono<AppEnv>, deps: RouteDeps): vo
     const clientKey = resolveClientIpKey(c, Boolean(config.trustProxy));
     const targetUserKey = username?.trim().toLowerCase() || DEFAULT_USER_ID;
     const userBucketKey = `${clientKey}:u:${targetUserKey}`;
-    const ipLimit = auth.checkRateLimit(clientKey);
+    const ipLimit = auth.reserveRateLimit(clientKey);
     if (!ipLimit.allowed) {
       c.header('Retry-After', String(ipLimit.retryAfterSec));
       return c.json(
@@ -109,8 +115,9 @@ export function registerPublicAuthRoutes(app: Hono<AppEnv>, deps: RouteDeps): vo
         429,
       );
     }
-    const userLimit = auth.checkRateLimit(userBucketKey);
+    const userLimit = auth.reserveRateLimit(userBucketKey);
     if (!userLimit.allowed) {
+      auth.settleRateLimit(clientKey, 'released');
       c.header('Retry-After', String(userLimit.retryAfterSec));
       return c.json(
         { error: `Too many failed attempts. Retry in ${userLimit.retryAfterSec}s.` },
@@ -118,40 +125,52 @@ export function registerPublicAuthRoutes(app: Hono<AppEnv>, deps: RouteDeps): vo
       );
     }
 
-    // Support direct static access token verification (reject export-only personal mpk_* tokens here)
-    if (tokenInput) {
-      const resolved = auth.resolveToken(tokenInput);
-      if (resolved && resolved.authMethod !== 'personal_token') {
-        auth.clearAttempts(userBucketKey);
-        auth.clearBearerAttempts(clientKey);
-        const userRow = db.getUserById(resolved.userId);
-        return c.json({
-          ok: true,
-          token: tokenInput.trim(),
-          expiresAt: null,
-          user: userRow ? toPublicUser(userRow) : null,
-        });
+    let ipOutcome: 'failed' | 'released' | 'cleared' = 'failed';
+    let userOutcome: 'failed' | 'released' | 'cleared' = 'failed';
+    try {
+      // Support direct static access token or existing session token verification
+      // (reject export-only personal mpk_* tokens here)
+      if (tokenInput) {
+        const resolved = auth.resolveToken(tokenInput);
+        if (resolved && resolved.authMethod !== 'personal_token') {
+          ipOutcome = 'released';
+          userOutcome = 'cleared';
+          if (resolved.authMethod === 'static') {
+            auth.clearBearerAttempts(clientKey);
+          }
+          const userRow = db.getUserById(resolved.userId);
+          return c.json({
+            ok: true,
+            token: tokenInput.trim(),
+            expiresAt: resolved.expiresAt ?? null,
+            user: userRow ? toPublicUser(userRow) : null,
+          });
+        }
       }
-    }
 
-    if (password) {
-      const authenticated = await auth.authenticateUserAsync(username, password);
-      if (authenticated) {
-        auth.clearAttempts(userBucketKey);
-        auth.clearBearerAttempts(clientKey);
-        const issued = auth.issueSessionToken(authenticated);
-        return c.json({
-          ok: true,
-          token: issued.token,
-          expiresAt: issued.expiresAt,
-          user: toPublicUser(authenticated),
-        });
+      if (password) {
+        const authenticated = await auth.authenticateUserAsync(username, password);
+        if (authenticated) {
+          ipOutcome = 'released';
+          userOutcome = 'cleared';
+          if (authenticated.role === 'admin') {
+            auth.clearBearerAttempts(clientKey);
+          }
+          const issued = auth.issueSessionToken(authenticated);
+          return c.json({
+            ok: true,
+            token: issued.token,
+            expiresAt: issued.expiresAt,
+            user: toPublicUser(authenticated),
+          });
+        }
       }
-    }
 
-    auth.recordFailedAttempt(clientKey);
-    auth.recordFailedAttempt(userBucketKey);
-    return c.json({ error: 'Invalid username, password, or access token.' }, 401);
+      return c.json({ error: 'Invalid username, password, or access token.' }, 401);
+    } finally {
+      auth.settleRateLimit(clientKey, ipOutcome);
+      auth.settleRateLimit(userBucketKey, userOutcome);
+    }
   });
 }
 
@@ -172,6 +191,14 @@ export function registerProtectedAuthAndTelemetryRoutes(
     const parsedBody = await readJsonObject(c);
     if (!parsedBody.ok) {
       return c.json({ error: 'Invalid switch payload.' }, 400);
+    }
+    // Re-check after awaiting request body so enabling auth mid-flight can never mint a
+    // post-lockdown session token from an unauthenticated Open-Mode request.
+    if (auth.isAuthRequired()) {
+      return c.json(
+        { error: 'Direct switching is disabled when authentication is enabled. Sign out first.' },
+        403,
+      );
     }
     const raw = parsedBody.data;
     const targetId = asOptionalString(raw.userId)?.trim() ?? '';

@@ -1,6 +1,6 @@
 import { Moon } from 'lucide-react';
 import { memo } from 'react';
-import { copy, formatMinutes, type Lang } from '../../lib/i18n';
+import { formatMinutes, type Lang, useCopy } from '../../lib/i18n';
 import type { SleepAnalysisResult } from '../../lib/types';
 import { InfoTip } from '../InfoTip';
 import { Card } from '../ui';
@@ -32,7 +32,7 @@ export const SleepStagesCard = memo(function SleepStagesCard({
   sleep,
   onGoSettings,
 }: SleepStagesCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
 
   const totalStageMin = sleep.deepMin + sleep.remMin + sleep.lightMin + sleep.awakeMin;
 

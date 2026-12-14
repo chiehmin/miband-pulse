@@ -1,5 +1,6 @@
 import type { Context, Hono } from 'hono';
 import { cancelAuthChallengesForOwner } from '@miband-pulse/core';
+import { extractBearerFromHeader } from '../auth/bearer.js';
 import { hashPasswordAsync, MAX_PASSWORD_LENGTH } from '../auth/password.js';
 import type { AppEnv, RouteDeps } from '../http/types.js';
 import {
@@ -58,7 +59,7 @@ async function validateAndHashPasswordChange(
         (targetUser.id === DEFAULT_USER_ID && auth.hasEnvPassword()));
     if (needsCurrentCheck) {
       const clientKey = `pw:${actorUserId}:${resolveClientIpKey(c, Boolean(config.trustProxy))}`;
-      const limit = auth.checkRateLimit(clientKey);
+      const limit = auth.reserveRateLimit(clientKey);
       if (!limit.allowed) {
         c.header('Retry-After', String(limit.retryAfterSec));
         return {
@@ -67,11 +68,15 @@ async function validateAndHashPasswordChange(
           error: `Too many failed attempts. Retry in ${limit.retryAfterSec}s.`,
         };
       }
-      if (!(await auth.verifyCurrentPasswordForUserAsync(targetUser, currentPassword ?? ''))) {
-        auth.recordFailedAttempt(clientKey);
-        return { ok: false, status: 403, error: wrongCurrentError };
+      let outcome: 'failed' | 'cleared' = 'failed';
+      try {
+        if (!(await auth.verifyCurrentPasswordForUserAsync(targetUser, currentPassword ?? ''))) {
+          return { ok: false, status: 403, error: wrongCurrentError };
+        }
+        outcome = 'cleared';
+      } finally {
+        auth.settleRateLimit(clientKey, outcome);
       }
-      auth.clearAttempts(clientKey);
     }
   } else if (!auth.isAuthRequired()) {
     const adminRow = db.getUserById(actorUserId);
@@ -86,6 +91,34 @@ async function validateAndHashPasswordChange(
   }
 
   return { ok: true, passwordHash: await hashPasswordAsync(newPassword) };
+}
+
+function reverifyCallerAuth(
+  c: Context<AppEnv>,
+  deps: RouteDeps,
+  requireAdmin: boolean,
+):
+  | { ok: true; actor: StoredUserRow | null }
+  | { ok: false; status: 401 | 403; error: string } {
+  const expectedUserId = c.get('userId');
+  const token = extractBearerFromHeader(c.req.header('Authorization'));
+  const rechecked = deps.auth.resolveToken(token);
+  if (
+    !rechecked ||
+    rechecked.userId !== expectedUserId ||
+    rechecked.authMethod === 'personal_token'
+  ) {
+    return { ok: false, status: 401, error: 'Unauthorized. Provide a valid Bearer token.' };
+  }
+  const actor = deps.db.getUserById(expectedUserId);
+  if (!actor && rechecked.authMethod !== 'static') {
+    return { ok: false, status: 401, error: 'Unauthorized. Provide a valid Bearer token.' };
+  }
+  const liveRole = rechecked.authMethod === 'static' ? 'admin' : actor!.role;
+  if (requireAdmin && liveRole !== 'admin') {
+    return { ok: false, status: 403, error: 'Admin permission required.' };
+  }
+  return { ok: true, actor };
 }
 
 export function registerUserRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
@@ -149,6 +182,28 @@ export function registerUserRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
         return c.json({ error: pwRes.error }, pwRes.status);
       }
       nextPasswordHash = pwRes.passwordHash;
+    }
+
+    // Re-verify caller authentication & role after async body/scrypt I/O (closes Open-Mode ->
+    // Lockdown and concurrent-demotion TOCTOU on first-password setup).
+    const verified = reverifyCallerAuth(c, deps, false);
+    if (!verified.ok) {
+      return c.json({ error: verified.error }, verified.status);
+    }
+    const freshUser = verified.actor;
+    if (!freshUser) {
+      return c.json({ error: 'User not found.' }, 404);
+    }
+    if (
+      nextPasswordHash !== undefined &&
+      !auth.isAuthRequired() &&
+      freshUser.role !== 'admin' &&
+      !auth.hasEnvPassword()
+    ) {
+      return c.json(
+        { error: 'An admin account must set the first password to enable authentication.' },
+        400,
+      );
     }
 
     try {
@@ -243,6 +298,15 @@ export function registerUserRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
       passwordHash = pwRes.passwordHash;
     }
 
+    // Re-verify caller token & admin role after async body/scrypt I/O (closes RBAC & revocation TOCTOU)
+    const verified = reverifyCallerAuth(c, deps, true);
+    if (!verified.ok) {
+      return c.json({ error: verified.error }, verified.status);
+    }
+    if (!passwordHash && auth.isAuthRequired()) {
+      return c.json({ error: 'Password must be at least 4 characters.' }, 400);
+    }
+
     try {
       const created = db.createUser({
         username: username ?? '',
@@ -306,9 +370,31 @@ export function registerUserRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
       passwordHash = pwRes.passwordHash;
     }
 
-    if (raw.role === 'member' && auth.isAuthRequired()) {
-      const targetRow = db.getUserById(targetId);
-      if (targetRow && targetRow.role === 'admin') {
+    // Re-verify caller token & live admin role after async body/scrypt I/O (closes RBAC & revocation TOCTOU)
+    const verified = reverifyCallerAuth(c, deps, true);
+    if (!verified.ok) {
+      return c.json({ error: verified.error }, verified.status);
+    }
+
+    const targetRow = db.getUserById(targetId);
+    if (!targetRow) {
+      return c.json({ error: 'User not found.' }, 404);
+    }
+    const effectiveTargetRole: UserRole = (raw.role as UserRole | undefined) ?? targetRow.role;
+    if (
+      passwordHash !== undefined &&
+      !auth.isAuthRequired() &&
+      !auth.hasEnvPassword() &&
+      effectiveTargetRole !== 'admin'
+    ) {
+      return c.json(
+        { error: 'An admin account must set the first password to enable authentication.' },
+        400,
+      );
+    }
+
+    if (raw.role === 'member' && (auth.isAuthRequired() || Boolean(passwordHash))) {
+      if (targetRow.role === 'admin') {
         const hasOtherLoginCapableAdmin = db
           .listUsers()
           .some(
@@ -367,6 +453,7 @@ export function registerUserRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
         return c.json({ error: 'User not found.' }, 404);
       }
       scheduler.invalidateUserSync(targetId);
+      scheduler.updateInterval();
       cache.purgeUser(targetId);
       // Immediately purge any in-memory Xiaomi pending OTP/captcha sessions (including passwordHash)
       cancelAuthChallengesForOwner(targetId, challengeStore);

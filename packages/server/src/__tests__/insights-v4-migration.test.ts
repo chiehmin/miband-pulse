@@ -100,6 +100,8 @@ describe('Server SQLite v3 -> v4 Migration & Stress/Sleep Depth Persistence', ()
           {
             startTime: sleepStart,
             endTime: sleepEnd,
+            inBedStart: sleepStart - 15 * 60,
+            inBedEnd: sleepEnd + 10 * 60,
             inBedStartTs: sleepStart - 15 * 60, // 15m SOL
             inBedEndTs: sleepEnd + 10 * 60,
             durationMin: 435,
@@ -115,6 +117,7 @@ describe('Server SQLite v3 -> v4 Migration & Stress/Sleep Depth Persistence', ()
             avgHr: 51,
             breathRate: 15.1,
             breathQuality: 92,
+            tzIn15Min: 32,
             stages: [],
           },
         ],

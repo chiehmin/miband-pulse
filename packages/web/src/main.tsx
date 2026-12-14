@@ -5,6 +5,7 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { resolveInitialLang } from './lib/connection';
 import { ensureLocaleLoaded } from './lib/i18n';
+import { IS_MOBILE_BUILD } from './lib/localAdapter';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
@@ -29,14 +30,16 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
-// Disable pinch-to-zoom on iOS Safari / standalone PWA via gesture events;
-// Android & modern browsers respect CSS `touch-action: pan-x pan-y` without blocking every scroll frame.
-const preventZoom = (event: Event) => {
-  event.preventDefault();
-};
-document.addEventListener('gesturestart', preventZoom, { passive: false });
-document.addEventListener('gesturechange', preventZoom, { passive: false });
-document.addEventListener('gestureend', preventZoom, { passive: false });
+// Disable pinch-to-zoom only inside the Capacitor native app shell; preserve browser/PWA zoom (WCAG 1.4.4).
+if (IS_MOBILE_BUILD) {
+  document.documentElement.classList.add('native-shell');
+  const preventZoom = (event: Event) => {
+    event.preventDefault();
+  };
+  document.addEventListener('gesturestart', preventZoom, { passive: false });
+  document.addEventListener('gesturechange', preventZoom, { passive: false });
+  document.addEventListener('gestureend', preventZoom, { passive: false });
+}
 
 async function mountApp(): Promise<void> {
   try {

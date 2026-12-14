@@ -48,8 +48,8 @@ import {
 
 const DB_NAME = 'miband_pulse';
 const TARGET_SCHEMA_VERSION = SCHEMA_VERSION;
-/** Keep 120d of dense HR/SpO2/Stress samples so 60D Trends + 60d rolling baselines have full server parity. */
-const SAMPLE_RETENTION_DAYS = 120;
+/** Keep 155d of dense HR/SpO2/Stress samples so 90D Trends + 60d rolling baselines have full server parity. */
+const SAMPLE_RETENTION_DAYS = 155;
 /** Keep 365d of lightweight daily/summary tables (sleep, RHR, workouts, hourly steps/calories). */
 const DAILY_RETENTION_DAYS = 365;
 /** Max SQLite bind parameters per multi-row INSERT statement (SQLite limit is 999). */

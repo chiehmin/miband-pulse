@@ -33,6 +33,7 @@ export const BaselineLineChart = memo(function BaselineLineChart({
   unit,
 }: BaselineLineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const suppressedTouchRef = useRef<{ x: number; y: number } | null>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -108,12 +109,20 @@ export const BaselineLineChart = memo(function BaselineLineChart({
     activePoint?.value != null && Number.isFinite(activePoint.value) ? toY(activePoint.value) : 0;
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>, isTap = false) {
+    if (!isTap && suppressedTouchRef.current) {
+      const dx = Math.abs(e.clientX - suppressedTouchRef.current.x);
+      const dy = Math.abs(e.clientY - suppressedTouchRef.current.y);
+      if (dx < 6 && dy < 6) return;
+      suppressedTouchRef.current = null;
+    }
     const x = pointerToSvgX(e, W);
     const nextIdx = findNearestIndex(x, validIndices, toX);
     if (isTap && e.pointerType !== 'mouse' && activeIdx === nextIdx) {
+      suppressedTouchRef.current = { x: e.clientX, y: e.clientY };
       setActiveIdx(null);
       return;
     }
+    suppressedTouchRef.current = null;
     setActiveIdx(nextIdx);
   }
 
@@ -138,10 +147,16 @@ export const BaselineLineChart = memo(function BaselineLineChart({
         viewBox={`0 0 ${W} ${H + 18}`}
         onPointerMove={(e) => handlePointer(e, false)}
         onPointerDown={(e) => handlePointer(e, true)}
+        onPointerUp={() => {
+          suppressedTouchRef.current = null;
+        }}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={() => setActiveIdx(null)}
+        onPointerCancel={() => {
+          suppressedTouchRef.current = null;
+          setActiveIdx(null);
+        }}
         className="block w-full cursor-crosshair touch-pan-y overflow-visible select-none"
       >
         {ticks.map((tick) => (
@@ -205,9 +220,11 @@ export const BaselineLineChart = memo(function BaselineLineChart({
         <text x={padX} y={H + 14} fill="var(--chart-axis)" fontSize="11">
           {points[0]?.date.slice(5)}
         </text>
-        <text x={W - padR} y={H + 14} fill="var(--chart-axis)" fontSize="11" textAnchor="end">
-          {points[points.length - 1]?.date.slice(5)}
-        </text>
+        {points.length >= 2 && (
+          <text x={W - padR} y={H + 14} fill="var(--chart-axis)" fontSize="11" textAnchor="end">
+            {points[points.length - 1]?.date.slice(5)}
+          </text>
+        )}
       </svg>
     </div>
   );

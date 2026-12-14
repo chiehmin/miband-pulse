@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { copy, formatMinutes, type Lang } from '../../lib/i18n';
+import { formatMinutes, type Lang, useCopy } from '../../lib/i18n';
 import type { DailyOverview } from '../../lib/types';
 import { InfoTip } from '../InfoTip';
 import { Card } from '../ui';
@@ -13,13 +13,26 @@ export const RecoveryBreakdownCard = memo(function RecoveryBreakdownCard({
   lang,
   data,
 }: RecoveryBreakdownCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
+
+  // Mirror packages/core/src/analytics/recovery.ts asymmetric warm-up weighting:
+  // when one physiological baseline is established (>= 3d) and the other is still < 3d,
+  // omit the unestablished placeholder from active weights so percentages match the gauge.
+  const hrvEstablished =
+    data.recovery.hrvComponent != null && (data.recovery.hrvBaseline?.count ?? 0) >= 3;
+  const rhrEstablished =
+    data.recovery.rhrComponent != null && (data.recovery.rhrBaseline?.count ?? 0) >= 3;
+  const includeHrvWeight =
+    data.recovery.hrvComponent != null && (hrvEstablished || !rhrEstablished);
+  const includeRhrWeight =
+    data.recovery.rhrComponent != null && (rhrEstablished || !hrvEstablished);
 
   const rawRows = [
     {
       key: 'hrv',
       label: t.hrvContrib,
       value: data.recovery.hrvComponent,
+      includedInScore: includeHrvWeight,
       rawWeight: 0.45,
       color: 'bg-emerald-500 dark:bg-emerald-400',
       detail:
@@ -51,6 +64,7 @@ export const RecoveryBreakdownCard = memo(function RecoveryBreakdownCard({
       key: 'rhr',
       label: t.rhrContrib,
       value: data.recovery.rhrComponent,
+      includedInScore: includeRhrWeight,
       rawWeight: 0.3,
       color: 'bg-rose-500 dark:bg-rose-400',
       detail:
@@ -84,6 +98,7 @@ export const RecoveryBreakdownCard = memo(function RecoveryBreakdownCard({
       key: 'sleep',
       label: t.sleepContrib,
       value: data.recovery.sleepComponent,
+      includedInScore: data.recovery.sleepComponent != null,
       rawWeight: 0.25,
       color: 'bg-indigo-500 dark:bg-indigo-400',
       detail:
@@ -100,7 +115,10 @@ export const RecoveryBreakdownCard = memo(function RecoveryBreakdownCard({
         ) : null,
     },
   ];
-  const activeWeightSum = rawRows.reduce((sum, r) => sum + (r.value != null ? r.rawWeight : 0), 0);
+  const activeWeightSum = rawRows.reduce(
+    (sum, r) => sum + (r.includedInScore ? r.rawWeight : 0),
+    0,
+  );
 
   return (
     <Card className="flex h-full flex-col justify-between">
@@ -112,7 +130,7 @@ export const RecoveryBreakdownCard = memo(function RecoveryBreakdownCard({
         <div className="mt-3.5 space-y-3.5">
           {rawRows.map((row) => {
             const weightPct =
-              row.value != null && activeWeightSum > 0
+              row.includedInScore && activeWeightSum > 0
                 ? Math.round((row.rawWeight / activeWeightSum) * 100)
                 : null;
             return (
@@ -121,7 +139,7 @@ export const RecoveryBreakdownCard = memo(function RecoveryBreakdownCard({
                   <span className="flex min-w-0 items-baseline gap-1.5 text-zinc-700 dark:text-zinc-300">
                     <span className="truncate">{row.label}</span>
                     {weightPct != null && (
-                      <span className="shrink-0 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                      <span className="shrink-0 text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
                         {t.weightShort}
                         {weightPct}%
                       </span>

@@ -7,6 +7,7 @@ import {
   DailyOverview,
   discoverRegion,
   formatDateInTz,
+  getLocalHourInTz,
   LocalApiAdapter,
   loginWithPassword,
   type MiCredentials,
@@ -143,36 +144,43 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       const timeZone = getTimeZone();
       const nowSec = Math.floor(Date.now() / 1000);
       const today = formatDateInTz(nowSec, timeZone);
-      const hourBucket = Math.floor(nowSec / 3600);
+      const hourBucket = getLocalHourInTz(nowSec, timeZone);
 
       const completeMobileMiLogin = async (creds: MiCredentials) => {
         const region = await discoverRegion(creds, transport);
         const saved: MiCredentials = { ...creds, region };
-        const existingCreds = await credentials.loadCredentials();
-        const prevMiUserId = (await store.getLastMiUserId()) ?? existingCreds?.userId ?? null;
-        const switchedMiAccount = Boolean(
-          prevMiUserId && saved.userId && prevMiUserId !== saved.userId,
-        );
-        syncManager.cancelPending();
-        // Save new credentials BEFORE clearing local data so a Keystore/Keychain write failure
-        // never permanently wipes the prior account's history.
-        await credentials.saveCredentials(saved);
-        if (switchedMiAccount) {
-          try {
-            await syncManager.clearLocalData();
-          } catch (clearErr) {
-            if (existingCreds) {
-              await credentials.saveCredentials(existingCreds).catch(() => undefined);
-            } else {
-              await credentials.clearCredentials().catch(() => undefined);
+        return syncManager.runLoginTransition(async () => {
+          const existingCreds = await credentials.loadCredentials();
+          const prevMiUserId = (await store.getLastMiUserId()) ?? existingCreds?.userId ?? null;
+          const switchedMiAccount = Boolean(
+            prevMiUserId && saved.userId && prevMiUserId !== saved.userId,
+          );
+          syncManager.cancelPending();
+          // Save new credentials BEFORE clearing local data so a Keystore/Keychain write failure
+          // never permanently wipes the prior account's history. Do not re-persist Account A's
+          // deviceId into DEVICE_ID_KEY when switching Mi accounts.
+          await credentials.saveCredentials(saved, { persistStableDeviceId: !switchedMiAccount });
+          if (switchedMiAccount) {
+            try {
+              await syncManager.clearLocalData();
+            } catch (clearErr) {
+              if (existingCreds) {
+                await credentials.saveCredentials(existingCreds).catch(() => undefined);
+              } else {
+                await credentials.clearCredentials().catch(() => undefined);
+                await credentials.clearStableDeviceId().catch(() => undefined);
+              }
+              throw clearErr;
             }
-            throw clearErr;
+            // Clear Account A's stable deviceId AFTER saveCredentials so it is not immediately
+            // re-persisted into Keychain/Keystore for Account B's future logins.
+            await credentials.clearStableDeviceId();
           }
-        }
-        await store.setLastMiUserId(saved.userId);
-        await syncManager.resetAuthStatus();
-        void syncManager.syncInitial();
-        return saved;
+          await store.setLastMiUserId(saved.userId);
+          await syncManager.resetAuthStatus();
+          void syncManager.syncInitial();
+          return saved;
+        });
       };
 
       // --- Dashboard & Analytics ---
@@ -263,7 +271,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         }
         syncManager.cancelPending();
         const updated = { ...creds, region };
-        await credentials.saveCredentials(updated);
+        await credentials.saveCredentials(updated, { persistStableDeviceId: false });
         // Reset incremental cursor so next sync fetches the full window from the new shard.
         await syncManager.resetSyncCursor();
         return {

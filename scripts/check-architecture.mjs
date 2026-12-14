@@ -2,17 +2,17 @@
 /**
  * Architecture boundary & static hygiene checker for MiBand Pulse monorepo.
  *
- * Uses the TypeScript compiler AST (`ts.createSourceFile`) rather than regex stripping
+ * Uses the TypeScript compiler AST (`ts.createSourceFile`) with lexical scope tracking
  * so template literal expressions, ternaries, regex literals, dynamic `import()`,
- * extensionless relative imports, and multi-line exports are analyzed accurately.
+ * extensionless/normalized relative imports, globalThis/self bracket & destructuring
+ * accesses, and quoted SQLite table names are analyzed accurately.
  *
  * Enforces:
- *  1. `packages/mobile/src/native/` never imports `@miband-pulse/web` (or relative `web/`).
- *  2. `packages/core/src/analytics/` and `packages/core/src/storage/` never import `../miclient`.
+ *  1. `packages/mobile/src/native/` never imports `@miband-pulse/web` (or any path inside `packages/web`).
+ *  2. `packages/core/src/analytics/` and `packages/core/src/storage/` never import `packages/core/src/miclient`.
  *  3. `packages/core/src/` never references browser-only DOM globals (`window`, `document`, `localStorage`, `sessionStorage`).
  *  4. `packages/core/src/` has zero circular relative imports (strict DAG).
- *  5. Metric SQLite table DDL (`CREATE TABLE ... heart_rate_samples|...`) lives only in `packages/core/src/storage/schema.ts`
- *     (excluding the legacy v1->v2 migration in `packages/server/src/storage/migrations.ts`).
+ *  5. Metric SQLite table DDL (`CREATE TABLE ... heart_rate_samples|...`) lives only in `packages/core/src/storage/schema.ts`.
  */
 
 import fs from 'node:fs';
@@ -21,11 +21,13 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_PKG_ROOT = path.join(ROOT, 'packages/web');
+const CORE_MICLIENT_ROOT = path.join(ROOT, 'packages/core/src/miclient');
 const BROWSER_GLOBALS = new Set(['window', 'document', 'localStorage', 'sessionStorage']);
-const MOBILE_WEB_SPEC_RE = /^(?:@miband-pulse\/web(?:\/|$)|(?:\.\.\/)+web(?:\/|$))/;
-const CORE_MICLIENT_SPEC_RE = /^(?:\.\.\/)+miclient(?:\/|\.js$|\.ts$|$)/;
+const GLOBAL_OBJECT_IDENTIFIERS = new Set(['globalThis', 'self']);
+const MOBILE_WEB_PKG_RE = /^@miband-pulse\/web(?:\/|$)/;
 const METRIC_TABLE_DDL_RE =
-  /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:heart_rate_samples|resting_hr_daily|sleep_sessions|spo2_samples|stress_samples|steps_hourly|calories_hourly|workouts)\b/i;
+  /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"|`|\[)?(?:heart_rate_samples|resting_hr_daily|sleep_sessions|spo2_samples|stress_samples|steps_hourly|calories_hourly|workouts)(?:"|`|\])?)(?![\w$])/i;
 
 function walkTs(dir) {
   const out = [];
@@ -44,6 +46,29 @@ function walkTs(dir) {
 
 function rel(filePath) {
   return path.relative(ROOT, filePath).replace(/\\/g, '/');
+}
+
+function isPathWithin(targetPath, rootPath) {
+  const normalizedTarget = path.resolve(targetPath);
+  const normalizedRoot = path.resolve(rootPath);
+  return (
+    normalizedTarget === normalizedRoot ||
+    normalizedTarget.startsWith(`${normalizedRoot}${path.sep}`)
+  );
+}
+
+export function isForbiddenMobileWebSpecifier(fromFile, spec, webRoot = WEB_PKG_ROOT) {
+  if (MOBILE_WEB_PKG_RE.test(spec)) return true;
+  if (!spec.startsWith('.')) return false;
+  const resolved = path.resolve(path.dirname(fromFile), spec);
+  return isPathWithin(resolved, webRoot);
+}
+
+export function isForbiddenCoreMiclientSpecifier(fromFile, spec, miclientRoot = CORE_MICLIENT_ROOT) {
+  if (!spec.startsWith('.')) return false;
+  const stripped = spec.replace(/\.(?:[cm]?[jt]sx?)$/, '');
+  const resolved = path.resolve(path.dirname(fromFile), stripped);
+  return isPathWithin(resolved, miclientRoot);
 }
 
 export function parseSourceFile(filePath, text) {
@@ -86,64 +111,302 @@ export function collectModuleSpecifiers(sf) {
   return specs;
 }
 
+function unwrapExpr(expr) {
+  let cur = expr;
+  while (cur) {
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isTypeAssertionExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur)
+    ) {
+      cur = cur.expression;
+    } else {
+      break;
+    }
+  }
+  return cur;
+}
+
+function collectBindingNames(binding, targetSet) {
+  if (!binding) return;
+  if (ts.isIdentifier(binding)) {
+    targetSet.add(binding.text);
+  } else if (ts.isObjectBindingPattern(binding) || ts.isArrayBindingPattern(binding)) {
+    for (const el of binding.elements) {
+      if (ts.isBindingElement(el)) {
+        collectBindingNames(el.name, targetSet);
+      }
+    }
+  }
+}
+
+function isFunctionLikeNode(node) {
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node)
+  );
+}
+
+function collectHoistedVars(rootNode, targetSet) {
+  const walk = (n) => {
+    if (n !== rootNode && isFunctionLikeNode(n)) return;
+    if (ts.isVariableDeclarationList(n) && (n.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
+      for (const decl of n.declarations) {
+        collectBindingNames(decl.name, targetSet);
+      }
+    }
+    ts.forEachChild(n, walk);
+  };
+  walk(rootNode);
+}
+
+function collectStatementsScopeNames(statements, targetSet) {
+  for (const stmt of statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        collectBindingNames(decl.name, targetSet);
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      targetSet.add(stmt.name.text);
+    } else if (ts.isClassDeclaration(stmt) && stmt.name) {
+      targetSet.add(stmt.name.text);
+    } else if (ts.isEnumDeclaration(stmt)) {
+      targetSet.add(stmt.name.text);
+    } else if (ts.isImportDeclaration(stmt) && stmt.importClause) {
+      const clause = stmt.importClause;
+      if (clause.name) targetSet.add(clause.name.text);
+      if (clause.namedBindings) {
+        if (ts.isNamespaceImport(clause.namedBindings)) {
+          targetSet.add(clause.namedBindings.name.text);
+        } else if (ts.isNamedImports(clause.namedBindings)) {
+          for (const spec of clause.namedBindings.elements) {
+            targetSet.add(spec.name.text);
+          }
+        }
+      }
+    }
+  }
+}
+
+function isShadowed(name, scopeStack) {
+  for (let i = scopeStack.length - 1; i >= 0; i--) {
+    if (scopeStack[i].has(name)) return true;
+  }
+  return false;
+}
+
+function isUnshadowedGlobalObject(expr, scopeStack) {
+  const inner = unwrapExpr(expr);
+  return (
+    inner != null &&
+    ts.isIdentifier(inner) &&
+    GLOBAL_OBJECT_IDENTIFIERS.has(inner.text) &&
+    !isShadowed(inner.text, scopeStack)
+  );
+}
+
+function extractPropertyKeyName(propNameNode) {
+  if (!propNameNode) return null;
+  if (ts.isIdentifier(propNameNode) || ts.isStringLiteralLike(propNameNode)) {
+    return propNameNode.text;
+  }
+  if (ts.isComputedPropertyName(propNameNode)) {
+    const inner = unwrapExpr(propNameNode.expression);
+    if (inner && ts.isStringLiteralLike(inner)) return inner.text;
+  }
+  return null;
+}
+
 /**
- * Returns browser-only DOM global identifiers referenced as runtime values in `sf`
- * (including inside template expressions, ternaries, shorthand properties, and `globalThis.window`).
- * Ignores comments, string/regex literals, property keys, type annotations, and member accesses (`obj.window`).
+ * Returns browser-only DOM global identifiers referenced as runtime values in `sf`,
+ * tracking lexical scopes so local parameters/variables named `window` are not flagged,
+ * while catching direct references, `globalThis`/`self` property & bracket reads (even
+ * through parentheses or type assertions), and destructuring from `globalThis`/`self`.
  */
 export function findBrowserGlobalReferences(sf) {
   const found = [];
-  const visit = (node) => {
-    if (ts.isIdentifier(node) && BROWSER_GLOBALS.has(node.text)) {
-      const parent = node.parent;
-      let isNonReference = false;
+  const scopeStack = [];
 
-      if (parent) {
-        if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
-          // `obj.window` is a property read, EXCEPT `globalThis.window` which accesses the global.
-          const isGlobalThis =
-            ts.isIdentifier(parent.expression) && parent.expression.text === 'globalThis';
-          isNonReference = !isGlobalThis;
-        } else if (
-          (ts.isPropertyAssignment(parent) ||
-            ts.isPropertySignature(parent) ||
-            ts.isPropertyDeclaration(parent) ||
-            ts.isMethodDeclaration(parent) ||
-            ts.isMethodSignature(parent) ||
-            ts.isGetAccessorDeclaration(parent) ||
-            ts.isSetAccessorDeclaration(parent) ||
-            ts.isEnumMember(parent) ||
-            ts.isParameter(parent) ||
-            ts.isTypeAliasDeclaration(parent) ||
-            ts.isInterfaceDeclaration(parent) ||
-            ts.isClassDeclaration(parent) ||
-            ts.isFunctionDeclaration(parent) ||
-            ts.isTypeParameterDeclaration(parent) ||
-            ts.isLabeledStatement(parent) ||
-            ts.isBreakOrContinueStatement(parent) ||
-            ts.isJsxAttribute(parent)) &&
-          parent.name === node
-        ) {
-          isNonReference = true;
-        } else if (
-          (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isBindingElement(parent)) &&
-          (parent.propertyName === node || parent.name === node)
-        ) {
-          isNonReference = true;
-        } else if (ts.isTypeReferenceNode(parent) && parent.typeName === node) {
-          isNonReference = true;
-        } else if (ts.isQualifiedName(parent) && parent.right === node) {
-          isNonReference = true;
-        } else if (ts.isVariableDeclaration(parent) && parent.name === node) {
-          isNonReference = true;
+  const pushScope = (names) => scopeStack.push(names);
+  const popScope = () => scopeStack.pop();
+
+  const visit = (node) => {
+    // Skip pure type-level constructs (never execute at runtime)
+    if (
+      ts.isTypeNode(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isImportDeclaration(node) ||
+      ts.isExportDeclaration(node)
+    ) {
+      return;
+    }
+
+    // Track lexical scope boundaries
+    let pushed = false;
+    if (ts.isSourceFile(node)) {
+      const names = new Set();
+      collectStatementsScopeNames(node.statements, names);
+      collectHoistedVars(node, names);
+      pushScope(names);
+      pushed = true;
+    } else if (isFunctionLikeNode(node)) {
+      const names = new Set();
+      if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name) {
+        names.add(node.name.text);
+      }
+      for (const param of node.parameters) {
+        collectBindingNames(param.name, names);
+      }
+      if (node.body) {
+        collectHoistedVars(node.body, names);
+      }
+      pushScope(names);
+      pushed = true;
+    } else if (ts.isBlock(node)) {
+      const names = new Set();
+      collectStatementsScopeNames(node.statements, names);
+      pushScope(names);
+      pushed = true;
+    } else if (ts.isCatchClause(node) && node.variableDeclaration) {
+      const names = new Set();
+      collectBindingNames(node.variableDeclaration.name, names);
+      pushScope(names);
+      pushed = true;
+    } else if (
+      (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.initializer)
+    ) {
+      const names = new Set();
+      for (const decl of node.initializer.declarations) {
+        collectBindingNames(decl.name, names);
+      }
+      pushScope(names);
+      pushed = true;
+    } else if (ts.isClassExpression(node) && node.name) {
+      pushScope(new Set([node.name.text]));
+      pushed = true;
+    }
+
+    try {
+      // 1. Property access on globalThis / self (e.g. `(globalThis as any).window`, `self.document`)
+      if (
+        ts.isPropertyAccessExpression(node) &&
+        BROWSER_GLOBALS.has(node.name.text) &&
+        isUnshadowedGlobalObject(node.expression, scopeStack)
+      ) {
+        found.push(node.name.text);
+      }
+
+      // 2. Bracket access on globalThis / self (e.g. `globalThis['window']`, `(self as any)["localStorage"]`)
+      if (ts.isElementAccessExpression(node) && isUnshadowedGlobalObject(node.expression, scopeStack)) {
+        const arg = unwrapExpr(node.argumentExpression);
+        if (arg && ts.isStringLiteralLike(arg) && BROWSER_GLOBALS.has(arg.text)) {
+          found.push(arg.text);
         }
       }
 
-      if (!isNonReference) {
-        found.push(node.text);
+      // 3. Destructuring from globalThis / self (`const { window: w } = globalThis`, `({ document } = self)`)
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isObjectBindingPattern(node.name) &&
+        node.initializer &&
+        isUnshadowedGlobalObject(node.initializer, scopeStack)
+      ) {
+        for (const el of node.name.elements) {
+          const propName = el.propertyName
+            ? extractPropertyKeyName(el.propertyName)
+            : ts.isIdentifier(el.name)
+              ? el.name.text
+              : null;
+          if (propName && BROWSER_GLOBALS.has(propName)) {
+            found.push(propName);
+          }
+        }
       }
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        isUnshadowedGlobalObject(node.right, scopeStack)
+      ) {
+        const lhs = unwrapExpr(node.left);
+        if (lhs && ts.isObjectLiteralExpression(lhs)) {
+          for (const prop of lhs.properties) {
+            const propName = ts.isShorthandPropertyAssignment(prop)
+              ? prop.name.text
+              : ts.isPropertyAssignment(prop)
+                ? extractPropertyKeyName(prop.name)
+                : null;
+            if (propName && BROWSER_GLOBALS.has(propName)) {
+              found.push(propName);
+            }
+          }
+        }
+      }
+
+      // 4. Direct identifier reference (`window`, `document`, `localStorage`, `sessionStorage`)
+      if (ts.isIdentifier(node) && BROWSER_GLOBALS.has(node.text)) {
+        const parent = node.parent;
+        let isNonReference = false;
+
+        if (parent) {
+          if (ts.isPropertyAccessExpression(parent) && parent.name === node) {
+            // `globalThis.window` & `self.window` are already captured in rule #1 above
+            isNonReference = true;
+          } else if (
+            (ts.isPropertyAssignment(parent) ||
+              ts.isPropertySignature(parent) ||
+              ts.isPropertyDeclaration(parent) ||
+              ts.isMethodDeclaration(parent) ||
+              ts.isMethodSignature(parent) ||
+              ts.isGetAccessorDeclaration(parent) ||
+              ts.isSetAccessorDeclaration(parent) ||
+              ts.isEnumMember(parent) ||
+              ts.isParameter(parent) ||
+              ts.isTypeAliasDeclaration(parent) ||
+              ts.isInterfaceDeclaration(parent) ||
+              ts.isClassDeclaration(parent) ||
+              ts.isClassExpression(parent) ||
+              ts.isFunctionDeclaration(parent) ||
+              ts.isFunctionExpression(parent) ||
+              ts.isTypeParameterDeclaration(parent) ||
+              ts.isLabeledStatement(parent) ||
+              ts.isBreakOrContinueStatement(parent) ||
+              ts.isJsxAttribute(parent)) &&
+            parent.name === node
+          ) {
+            isNonReference = true;
+          } else if (
+            (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isBindingElement(parent)) &&
+            (parent.propertyName === node || parent.name === node)
+          ) {
+            isNonReference = true;
+          } else if (ts.isTypeReferenceNode(parent) && parent.typeName === node) {
+            isNonReference = true;
+          } else if (ts.isQualifiedName(parent) && parent.right === node) {
+            isNonReference = true;
+          } else if (ts.isVariableDeclaration(parent) && parent.name === node) {
+            isNonReference = true;
+          }
+        }
+
+        if (!isNonReference && !isShadowed(node.text, scopeStack)) {
+          found.push(node.text);
+        }
+      }
+
+      ts.forEachChild(node, visit);
+    } finally {
+      if (pushed) popScope();
     }
-    ts.forEachChild(node, visit);
   };
   visit(sf);
   return found;
@@ -195,11 +458,11 @@ export function resolveRelativeTsModule(fromFile, spec, existsSync = fs.existsSy
 export function runArchitectureAudit() {
   const failures = [];
 
-  // 1. Mobile native layer must never import @miband-pulse/web (static, dynamic, or relative)
+  // 1. Mobile native layer must never import @miband-pulse/web (static, dynamic, or normalized relative)
   for (const file of walkTs(path.join(ROOT, 'packages/mobile/src/native'))) {
     const sf = parseSourceFile(file, fs.readFileSync(file, 'utf8'));
     for (const spec of collectModuleSpecifiers(sf)) {
-      if (MOBILE_WEB_SPEC_RE.test(spec)) {
+      if (isForbiddenMobileWebSpecifier(file, spec)) {
         failures.push(`[mobile-boundary] ${rel(file)} imports "${spec}"`);
       }
     }
@@ -210,7 +473,7 @@ export function runArchitectureAudit() {
     for (const file of walkTs(path.join(ROOT, 'packages/core/src', subdir))) {
       const sf = parseSourceFile(file, fs.readFileSync(file, 'utf8'));
       for (const spec of collectModuleSpecifiers(sf)) {
-        if (CORE_MICLIENT_SPEC_RE.test(spec)) {
+        if (isForbiddenCoreMiclientSpecifier(file, spec)) {
           failures.push(`[core-layer] ${rel(file)} imports "${spec}"`);
         }
       }
@@ -262,7 +525,6 @@ export function runArchitectureAudit() {
   for (const pkg of ['packages/server/src', 'packages/mobile/src']) {
     for (const file of walkTs(path.join(ROOT, pkg))) {
       const r = rel(file);
-      if (r === 'packages/server/src/storage/migrations.ts') continue;
       const sf = parseSourceFile(file, fs.readFileSync(file, 'utf8'));
       if (containsMetricTableDdl(sf)) {
         failures.push(`[ddl-drift] ${r} defines metric table DDL outside core/src/storage/schema.ts`);

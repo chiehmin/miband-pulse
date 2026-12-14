@@ -291,10 +291,52 @@ describe('AltStore source manifest generator', () => {
       size: 4_200_000,
       minOSVersion: '15.0',
       downloadURL:
-        'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa?build=89&sha=ee92aef',
+        'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-89-ios-unsigned.ipa?build=89&sha=ee92aef',
     });
     expect(formatAltStoreIsoDate('2026-12-12T04:08:30.999Z')).toBe('2026-12-12T04:08:30Z');
 
+    // Prefers the immutable build-pinned IPA asset when present alongside the rolling alias
+    const parsedPinned = buildNightlyAltStoreSourceFromReleases([
+      {
+        tag_name: 'nightly',
+        name: 'Nightly Preview (v0.2.6-nightly+145 · 1a2b3c4)',
+        draft: false,
+        prerelease: true,
+        published_at: '2026-12-14T12:00:00Z',
+        body: 'Rolling Nightly Preview (`v0.2.6-nightly+145.1a2b3c4`, run #145)',
+        assets: [
+          {
+            name: 'miband-pulse-nightly-ios-unsigned.ipa',
+            size: 3_934_949,
+            updated_at: '2026-12-14T12:00:01Z',
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa',
+          },
+          {
+            name: 'miband-pulse-nightly-144-ios-unsigned.ipa',
+            size: 3_910_000,
+            updated_at: '2026-12-14T11:00:00Z',
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-144-ios-unsigned.ipa',
+          },
+          {
+            name: 'miband-pulse-nightly-145-ios-unsigned.ipa',
+            size: 3_990_123,
+            updated_at: '2026-12-14T12:00:02Z',
+            browser_download_url:
+              'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-145-ios-unsigned.ipa',
+          },
+        ],
+      },
+    ]);
+    expect(parsedPinned).not.toBeNull();
+    expect(parsedPinned.apps[0].buildVersion).toBe('145');
+    expect(parsedPinned.apps[0].size).toBe(3_990_123);
+    expect(parsedPinned.apps[0].downloadURL).toBe(
+      'https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-145-ios-unsigned.ipa?build=145&sha=1a2b3c4',
+    );
+
+    // Falls back gracefully to the legacy rolling asset when no build-pinned IPA exists yet
     const parsed = buildNightlyAltStoreSourceFromReleases([
       {
         tag_name: 'nightly',

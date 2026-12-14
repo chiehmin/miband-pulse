@@ -247,7 +247,7 @@ export function buildAltStoreSource(releases, repo = DEFAULT_REPO) {
     subtitle: 'HRV Recovery, Anomaly Radar, Strain, Stress & VO₂ max',
     localizedDescription:
       'Unlock the full physiology potential of your Xiaomi Mi Band — with zero home server and zero subscriptions.\n\n' +
-      'MiBand Pulse connects directly to Xiaomi Mi Fitness Cloud from your iPhone, stores 120+ days of history in on-device SQLite (credentials encrypted in device-only iOS Keychain), and computes transparent, unit-tested sports-science metrics across 4 dedicated tabs (Today, Trends, Activity, Settings):\n' +
+      'MiBand Pulse connects directly to Xiaomi Mi Fitness Cloud from your iPhone, stores 155+ days of history in on-device SQLite (credentials encrypted in device-only iOS Keychain), and computes transparent, unit-tested sports-science metrics across 4 dedicated tabs (Today, Trends, Activity, Settings):\n' +
       '• Recovery Score (0–100%) & 7-Day HRV Status from overnight ln(HRV), Resting HR, Sleep & SpO₂ vs. your 30–60 day personal baseline\n' +
       '• Health Monitor (Body Anomaly Radar): screens overnight RHR, ln(HRV), median SpO₂ & breath rate for early illness/fatigue alerts, auto-capping daily target strain at 0–25% with cross-timezone jet-lag protection\n' +
       '• Cardiovascular Strain (0–100% & 0–21) via Banister exponential TRIMP, daily target zone & HR curve with hourly steps overlay\n' +
@@ -339,14 +339,16 @@ export function buildAltStoreSource(releases, repo = DEFAULT_REPO) {
 
 /**
  * Builds a dedicated rolling Nightly AltStore source JSON (`altstore-nightly-source.json`)
- * hosted as an asset on the `nightly` GitHub pre-release. Includes `buildVersion` matching
- * `CFBundleVersion` (`GITHUB_RUN_NUMBER`) so AltStore detects every new Nightly build as an
- * update while sharing `dev.cmwang.mibandpulse` for in-place upgrades.
+ * hosted directly on GitHub Pages (`cmwang.dev/miband-pulse/altstore-nightly-source.json`).
+ * Includes `buildVersion` matching `CFBundleVersion` (`GITHUB_RUN_NUMBER`) and points to
+ * the immutable build-pinned IPA (`miband-pulse-nightly-<build>-ios-unsigned.ipa`) so AltStore
+ * never fails with a build-number mismatch across CDN, Pages, or client caches.
  */
 export function buildNightlyAltStoreSource({
   version,
   buildVersion,
   ipaSize,
+  ipaAssetName,
   sha = '',
   refName = 'main',
   date = new Date().toISOString(),
@@ -358,10 +360,13 @@ export function buildNightlyAltStoreSource({
   const shortSha = String(sha ?? '').trim().slice(0, 7);
   const cleanRef = String(refName ?? 'main').trim() || 'main';
   const cleanDate = formatAltStoreIsoDate(date);
+  const assetName =
+    String(ipaAssetName ?? '').trim() ||
+    `miband-pulse-nightly-${normalizedBuild}-ios-unsigned.ipa`;
   const cacheBuster = shortSha
     ? `build=${normalizedBuild}&sha=${shortSha}`
     : `build=${normalizedBuild}`;
-  const downloadURL = `https://github.com/${repo}/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa?${cacheBuster}`;
+  const downloadURL = `https://github.com/${repo}/releases/download/nightly/${assetName}?${cacheBuster}`;
   const sourceURL = sourceUrl || NIGHTLY_SOURCE_URL;
   const releaseUrl = `https://github.com/${repo}/releases/tag/nightly`;
   const localizedDescription = [
@@ -459,8 +464,6 @@ export function buildNightlyAltStoreSourceFromReleases(
   const list = Array.isArray(releases) ? releases : [];
   const nightlyRel = list.find((r) => r && !r.draft && String(r.tag_name ?? '') === 'nightly');
   if (!nightlyRel) return null;
-  const ipa = findIpaAsset(nightlyRel.assets);
-  if (!ipa) return null;
 
   const title = String(nightlyRel.name ?? '');
   const body = String(nightlyRel.body ?? '');
@@ -475,12 +478,30 @@ export function buildNightlyAltStoreSourceFromReleases(
 
   const version = titleVerMatch?.[1] || bodyVerMatch?.[1] || fallbackVersion;
   const buildVersion = titleVerMatch?.[2] || bodyVerMatch?.[2] || runMatch?.[1] || '1';
+
+  const assets = Array.isArray(nightlyRel.assets) ? nightlyRel.assets : [];
+  const isValidIpaAsset = (a) =>
+    Boolean(
+      a &&
+        typeof a.name === 'string' &&
+        a.name.toLowerCase().endsWith('.ipa') &&
+        typeof a.browser_download_url === 'string' &&
+        a.browser_download_url.startsWith('https://github.com/'),
+    );
+  const pinnedAssetName = `miband-pulse-nightly-${buildVersion}-ios-unsigned.ipa`;
+  const ipa =
+    assets.find((a) => isValidIpaAsset(a) && a.name === pinnedAssetName) ??
+    assets.find((a) => isValidIpaAsset(a) && a.name === 'miband-pulse-nightly-ios-unsigned.ipa') ??
+    findIpaAsset(assets);
+  if (!ipa) return null;
+
   const date = ipa.updated_at || nightlyRel.published_at || nightlyRel.created_at || new Date().toISOString();
 
   return buildNightlyAltStoreSource({
     version,
     buildVersion,
     ipaSize: Number(ipa.size) || 0,
+    ipaAssetName: ipa.name,
     sha: shaMatch,
     refName: 'main',
     date,
@@ -664,6 +685,7 @@ if (isCliEntry) {
       version: getFlag('--version') || '0.1.0',
       buildVersion: getFlag('--build-version') || '1',
       ipaSize: Number(getFlag('--ipa-size') || '0'),
+      ipaAssetName: getFlag('--ipa-asset') || undefined,
       sha: getFlag('--sha'),
       refName: getFlag('--ref') || 'main',
       repo: getFlag('--repo') || process.env.ALTSTORE_REPO || DEFAULT_REPO,

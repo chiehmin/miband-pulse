@@ -1,6 +1,6 @@
 import { Brain } from 'lucide-react';
 import { memo } from 'react';
-import { copy, formatMinutes, type Lang } from '../../lib/i18n';
+import { formatMinutes, type Lang, useCopy } from '../../lib/i18n';
 import type { StressAnalysisResult } from '../../lib/types';
 import { StressLineChart } from '../charts/StressLineChart';
 import { InfoTip } from '../InfoTip';
@@ -17,7 +17,7 @@ export const DaytimeStressCard = memo(function DaytimeStressCard({
   stress: st,
   stressSeries,
 }: DaytimeStressCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
 
   const balanceCls =
     st.balanceStatus === 'restorative'

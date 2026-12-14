@@ -15,6 +15,20 @@ function isAbortError(err: unknown): boolean {
   return err instanceof Error && err.name === 'AbortError';
 }
 
+function stripDemoPreviewQueryParam(): void {
+  if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') return;
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('preview')) return;
+    url.searchParams.delete('preview');
+    const nextSearch = url.searchParams.toString();
+    const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  } catch {
+    // Ignore history API errors in restricted webviews
+  }
+}
+
 interface UseDashboardDataOptions {
   api: PulseApiClient | null;
   langRef: React.MutableRefObject<Lang>;
@@ -36,6 +50,8 @@ export function useDashboardData({
   const [loading, setLoading] = useState(false);
   const [trendsLoading, setTrendsLoading] = useState(false);
 
+  const apiRef = useRef<PulseApiClient | null>(api);
+  apiRef.current = api;
   const dashReqIdRef = useRef(0);
   const trendsReqIdRef = useRef(0);
   const dashAbortRef = useRef<AbortController | null>(null);
@@ -81,7 +97,8 @@ export function useDashboardData({
 
   const loadDashboard = useCallback(
     async (dateOverride?: string, options?: { bypassCache?: boolean }) => {
-      if (!api) return;
+      const activeApi = api;
+      if (!activeApi || apiRef.current !== activeApi) return;
       const reqId = ++dashReqIdRef.current;
       dashAbortRef.current?.abort();
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -98,9 +115,9 @@ export function useDashboardData({
 
       try {
         const data = dateOverride
-          ? await api.getDay(dateOverride, controller?.signal)
-          : await api.getToday(controller?.signal);
-        if (reqId !== dashReqIdRef.current) return;
+          ? await activeApi.getDay(dateOverride, controller?.signal)
+          : await activeApi.getToday(controller?.signal);
+        if (reqId !== dashReqIdRef.current || apiRef.current !== activeApi) return;
         onError(null);
         dayCacheRef.current.set(data.date, data);
         if (!dateOverride) {
@@ -109,10 +126,11 @@ export function useDashboardData({
           const pendingPreview = initialDemoPreviewRef.current;
           if (IS_DEMO_MODE && pendingPreview) {
             initialDemoPreviewRef.current = null;
+            stripDemoPreviewQueryParam();
             const previewDate = getDemoPreviewDate(data.date, pendingPreview);
             if (previewDate) {
-              const previewData = await api.getDay(previewDate, controller?.signal);
-              if (reqId !== dashReqIdRef.current) return;
+              const previewData = await activeApi.getDay(previewDate, controller?.signal);
+              if (reqId !== dashReqIdRef.current || apiRef.current !== activeApi) return;
               dayCacheRef.current.set(previewData.date, previewData);
               setSelectedDate(previewData.date);
               setDayData(previewData);
@@ -122,10 +140,16 @@ export function useDashboardData({
           setSelectedDate(data.date);
           if (data.syncStatus?.lastSyncStatus === 'error' && !IS_DEMO_MODE && isAnalyticsEnabled()) {
             const failedStatus = data.syncStatus;
-            void api
+            void activeApi
               .getMiStatus()
-              .then((status) => trackSyncFailure(failedStatus, status.region))
-              .catch(() => trackSyncFailure(failedStatus, null));
+              .then((status) => {
+                if (apiRef.current !== activeApi) return;
+                return trackSyncFailure(failedStatus, status.region);
+              })
+              .catch(() => {
+                if (apiRef.current !== activeApi) return;
+                return trackSyncFailure(failedStatus, null);
+              });
           }
         }
         setDayData((prev) =>
@@ -139,7 +163,9 @@ export function useDashboardData({
             : data,
         );
       } catch (err) {
-        if (reqId !== dashReqIdRef.current || isAbortError(err)) return;
+        if (reqId !== dashReqIdRef.current || apiRef.current !== activeApi || isAbortError(err)) {
+          return;
+        }
         if (err instanceof ApiAuthError) {
           onSessionExpired();
           return;
@@ -154,7 +180,7 @@ export function useDashboardData({
             : copy[langRef.current].serverUnreachableError,
         );
       } finally {
-        if (reqId === dashReqIdRef.current) {
+        if (reqId === dashReqIdRef.current && apiRef.current === activeApi) {
           setLoading(false);
         }
       }
@@ -164,7 +190,8 @@ export function useDashboardData({
 
   const loadTrends = useCallback(
     async (daysCount: number, options?: { bypassCache?: boolean }) => {
-      if (!api) return;
+      const activeApi = api;
+      if (!activeApi || apiRef.current !== activeApi) return;
       // Always advance reqId and cancel any in-flight request before serving cache so an
       // abandoned slower uncached range cannot resolve later and overwrite the cached view.
       const reqId = ++trendsReqIdRef.current;
@@ -184,13 +211,19 @@ export function useDashboardData({
       setTrendsLoading(true);
 
       try {
-        const data = await api.getTrends(daysCount, controller?.signal);
-        if (reqId !== trendsReqIdRef.current) return;
+        const data = await activeApi.getTrends(daysCount, controller?.signal);
+        if (reqId !== trendsReqIdRef.current || apiRef.current !== activeApi) return;
         trendsCacheRef.current.set(daysCount, data);
         trendsRef.current = data;
         setTrends(data);
       } catch (err) {
-        if (reqId !== trendsReqIdRef.current || isAbortError(err)) return;
+        if (
+          reqId !== trendsReqIdRef.current ||
+          apiRef.current !== activeApi ||
+          isAbortError(err)
+        ) {
+          return;
+        }
         if (err instanceof ApiAuthError) {
           onSessionExpired();
           return;
@@ -201,7 +234,7 @@ export function useDashboardData({
             : copy[langRef.current].serverUnreachableError,
         );
       } finally {
-        if (reqId === trendsReqIdRef.current) {
+        if (reqId === trendsReqIdRef.current && apiRef.current === activeApi) {
           setTrendsLoading(false);
         }
       }
@@ -213,18 +246,20 @@ export function useDashboardData({
   // Guard with local-date transitions + a 30-min cooldown so browsers ahead of the server's timezone
   // never thrash caches and refetch every 60s before the server's own midnight.
   useEffect(() => {
-    if (!api) return;
+    const activeApi = api;
+    if (!activeApi) return;
+    let active = true;
     const localIsoNow = () => {
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     };
     let lastLocalIso = localIsoNow();
-    let lastRolloverAttemptAt = 0;
+    let lastRolloverAttemptAt = Date.now();
     const ROLLOVER_COOLDOWN_MS = 30 * 60_000;
 
     const checkRollover = () => {
       const curToday = todayDateRef.current;
-      if (!curToday) return;
+      if (!curToday || apiRef.current !== activeApi) return;
       const nowIso = localIsoNow();
       const localDateChanged = nowIso !== lastLocalIso;
       if (localDateChanged) {
@@ -241,7 +276,18 @@ export function useDashboardData({
       if (wasOnToday) {
         void loadDashboard(undefined, { bypassCache: true });
       } else {
-        setTodayDate(nowIso);
+        // Query the server's authoritative today date instead of blindly trusting a faster browser clock.
+        void activeApi
+          .getToday()
+          .then((todayPayload) => {
+            if (!active || apiRef.current !== activeApi) return;
+            if (todayPayload.date && todayPayload.date > curToday) {
+              dayCacheRef.current.set('__today__', todayPayload);
+              dayCacheRef.current.set(todayPayload.date, todayPayload);
+              setTodayDate(todayPayload.date);
+            }
+          })
+          .catch(() => undefined);
       }
       void loadTrends(trendDaysRef.current, { bypassCache: true });
     };
@@ -253,6 +299,7 @@ export function useDashboardData({
     document.addEventListener('visibilitychange', onVisibility);
     const interval = window.setInterval(checkRollover, 60_000);
     return () => {
+      active = false;
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearInterval(interval);
     };
@@ -262,6 +309,9 @@ export function useDashboardData({
     (isoDate: string) => {
       const curToday = todayDateRef.current;
       if (!isoDate || (curToday && isoDate > curToday)) return;
+      if (IS_DEMO_MODE) {
+        stripDemoPreviewQueryParam();
+      }
       setSelectedDate(isoDate);
       void loadDashboard(isoDate === curToday ? undefined : isoDate);
     },

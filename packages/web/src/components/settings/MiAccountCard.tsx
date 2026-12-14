@@ -86,10 +86,25 @@ export function MiAccountCard({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const prevUserIdRef = useRef<string | null>(userId);
+  const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const prevApiRef = useRef(api);
 
   useEffect(() => {
-    if (prevUserIdRef.current !== userId) {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId || prevApiRef.current !== api) {
       prevUserIdRef.current = userId;
+      prevApiRef.current = api;
+      setBusy(false);
+      setSyncBusy(false);
+      setActiveSyncDays(null);
       setError(null);
       setMessage(null);
       setChallenge(null);
@@ -98,7 +113,7 @@ export function MiAccountCard({
       setOtpSendCaptcha('');
       setConfirmDisconnectMi(false);
     }
-  }, [userId]);
+  }, [api, userId]);
 
   useEffect(() => {
     onSyncBusyChange?.(syncBusy);
@@ -113,24 +128,28 @@ export function MiAccountCard({
   }
 
   async function handleRegionChange(newRegion: string) {
+    const activeApi = api;
     const prevRegion = miStatus?.region ?? null;
     setError(null);
     setMessage(null);
     setBusy(true);
     try {
-      const res = await api.updateMiRegion(newRegion);
+      const res = await activeApi.updateMiRegion(newRegion);
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       void trackMiRegionChanged(prevRegion, res.region);
       setMessage(t.regionUpdatedMsg.replace('{host}', res.healthHost));
       await onRefresh();
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       handleApiError(err);
     } finally {
-      setBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setBusy(false);
     }
   }
 
   async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
+    const activeApi = api;
     if (challenge?.type === 'captcha' && !captchaCode.trim()) return;
     if (challenge?.type === 'otp') {
       if (challenge.otpSendNeedsCaptcha) {
@@ -150,7 +169,8 @@ export function MiAccountCard({
       challenge?.type === 'otp' ? 'otp' : challenge?.type === 'captcha' ? 'captcha' : 'password';
     try {
       if (challenge?.type === 'otp') {
-        const otpRes = await api.verifyMiOtp(challenge.challengeId, otpCode.trim());
+        const otpRes = await activeApi.verifyMiOtp(challenge.challengeId, otpCode.trim());
+        if (!mountedRef.current || apiRef.current !== activeApi) return;
         void trackMiLoginResult({ status: 'success', step: loginStep, region: otpRes.region });
         setPassword('');
         setOtpCode('');
@@ -158,6 +178,7 @@ export function MiAccountCard({
         setChallenge(null);
         setMessage(t.loginSuccessQuickSync);
         await onRefresh();
+        if (!mountedRef.current || apiRef.current !== activeApi) return;
         if (onMiConnected) {
           onMiConnected();
         } else {
@@ -166,11 +187,12 @@ export function MiAccountCard({
         return;
       }
 
-      const res = await api.loginMiPassword(
+      const res = await activeApi.loginMiPassword(
         challenge?.type === 'captcha'
           ? { challengeId: challenge.challengeId, captchaCode: captchaCode.trim() }
           : { email, password },
       );
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       if (res.challenge) {
         void trackMiLoginResult({
           status: 'challenge',
@@ -191,12 +213,14 @@ export function MiAccountCard({
       setChallenge(null);
       setMessage(t.loginSuccessQuickSync);
       await onRefresh();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       if (onMiConnected) {
         onMiConnected();
       } else {
         onDataChanged();
       }
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       void trackMiLoginResult({ status: 'error', step: loginStep, error: err });
       // Server consumes & deletes captcha challengeId on submission; clear stale challenge
       // so the user isn't trapped resubmitting an expired challengeId.
@@ -204,7 +228,8 @@ export function MiAccountCard({
       if (
         challenge?.type === 'captcha' ||
         (challenge?.type === 'otp' &&
-          /verification session expired|sign in again|sign in here again|account\.xiaomi\.com/i.test(
+          !/\(code 2\)|click resend/i.test(errMsg) &&
+          /verification session expired|otp verified, but final login|signing in again|sign in here again|account\.xiaomi\.com/i.test(
             errMsg,
           ))
       ) {
@@ -215,17 +240,19 @@ export function MiAccountCard({
       }
       handleApiError(err);
     } finally {
-      setBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setBusy(false);
     }
   }
 
   async function handleResendOtp(options?: { channel?: 'email' | 'phone'; captchaCode?: string }) {
+    const activeApi = api;
     if (!challenge || challenge.type !== 'otp') return;
     setError(null);
     setMessage(null);
     setBusy(true);
     try {
-      const res = await api.resendMiOtp(challenge.challengeId, options);
+      const res = await activeApi.resendMiOtp(challenge.challengeId, options);
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       const nextChannel = res.channel ?? options?.channel ?? challenge.channel ?? 'email';
       const nextAvailable = res.availableChannels ?? challenge.availableChannels;
       const needsCaptcha = Boolean(res.otpSendNeedsCaptcha && res.captchaImageBase64);
@@ -254,6 +281,7 @@ export function MiAccountCard({
         );
       }
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       const errMsg = err instanceof Error ? err.message : String(err);
       if (/verification session expired|sign in again/i.test(errMsg)) {
         setChallenge(null);
@@ -262,32 +290,38 @@ export function MiAccountCard({
       }
       handleApiError(err);
     } finally {
-      setBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setBusy(false);
     }
   }
 
   async function handleDisconnectMi() {
+    const activeApi = api;
     setConfirmDisconnectMi(false);
     setError(null);
     setBusy(true);
     try {
-      await api.logoutMi();
+      await activeApi.logoutMi();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       await onRefresh();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       onDataChanged();
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       handleApiError(err);
     } finally {
-      setBusy(false);
+      if (mountedRef.current && apiRef.current === activeApi) setBusy(false);
     }
   }
 
   async function handleSync(days: number) {
+    const activeApi = api;
     setError(null);
     setMessage(null);
     setSyncBusy(true);
     setActiveSyncDays(days);
     try {
-      const res = await api.syncNow(days);
+      const res = await activeApi.syncNow(days);
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       const r = res.result;
       setMessage(
         t.syncedSummaryMsg
@@ -298,14 +332,18 @@ export function MiAccountCard({
           .replace('{spo2}', String(r.spo2 ?? 0)),
       );
       await onRefresh();
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       if (!isStandalone) {
         onDataChanged();
       }
     } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
       handleApiError(err);
     } finally {
-      setSyncBusy(false);
-      setActiveSyncDays(null);
+      if (mountedRef.current && apiRef.current === activeApi) {
+        setSyncBusy(false);
+        setActiveSyncDays(null);
+      }
     }
   }
 
@@ -362,11 +400,15 @@ export function MiAccountCard({
               </div>
             )}
             <div className="mt-2">
-              <label className="mb-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
+              <label
+                htmlFor="mi-region-select"
+                className="mb-1 block text-[11px] text-zinc-500 dark:text-zinc-400"
+              >
                 {t.regionOverride}
               </label>
               <div className="relative">
                 <select
+                  id="mi-region-select"
                   value={miStatus.region ?? 'sg'}
                   disabled={busy || syncBusy || bgSyncing}
                   onChange={(e) => void handleRegionChange(e.target.value)}
@@ -492,10 +534,14 @@ export function MiAccountCard({
       ) : (
         <form onSubmit={handlePasswordLogin} className="mt-3 flex flex-1 flex-col gap-3">
           <div>
-            <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+            <label
+              htmlFor="mi-account-email"
+              className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400"
+            >
               {t.emailLabel}
             </label>
             <input
+              id="mi-account-email"
               type="text"
               value={email}
               onChange={(e) => {
@@ -514,11 +560,15 @@ export function MiAccountCard({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400">
+            <label
+              htmlFor="mi-account-password"
+              className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400"
+            >
               {t.miPasswordLabel}
             </label>
             <div className="relative">
               <input
+                id="mi-account-password"
                 type={showMiPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => {
@@ -554,6 +604,7 @@ export function MiAccountCard({
                 type="text"
                 value={captchaCode}
                 onChange={(e) => setCaptchaCode(e.target.value)}
+                aria-label={t.captchaLabel}
                 placeholder={t.captchaLabel}
                 className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-900 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100"
               />
@@ -586,6 +637,7 @@ export function MiAccountCard({
                     type="text"
                     value={otpSendCaptcha}
                     onChange={(e) => setOtpSendCaptcha(e.target.value)}
+                    aria-label={t.captchaLabel}
                     placeholder={t.captchaLabel}
                     className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-emerald-400/60"
                   />
@@ -596,6 +648,13 @@ export function MiAccountCard({
                   inputMode="numeric"
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value)}
+                  aria-label={
+                    challenge.channel === 'phone'
+                      ? t.otpPlaceholderSms
+                      : challenge.channel === 'email'
+                        ? t.otpPlaceholderEmail
+                        : t.otpPlaceholder
+                  }
                   placeholder={
                     challenge.channel === 'phone'
                       ? t.otpPlaceholderSms

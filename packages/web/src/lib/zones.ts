@@ -43,20 +43,3 @@ export function stressZoneTextCls(value: number): string {
   if (value < 80) return 'text-amber-600 dark:text-amber-400';
   return 'text-rose-600 dark:text-rose-400';
 }
-
-/** Five-zone workout heart-rate bar colors (Warmup → Peak). */
-export const HR_ZONE_BAR_CLASSES = [
-  'bg-sky-400 dark:bg-sky-500',
-  'bg-emerald-500 dark:bg-emerald-400',
-  'bg-amber-400 dark:bg-amber-400',
-  'bg-orange-500 dark:bg-orange-400',
-  'bg-rose-500 dark:bg-rose-400',
-] as const;
-
-export const HR_ZONE_TEXT_CLASSES = [
-  'text-sky-600 dark:text-sky-400',
-  'text-emerald-600 dark:text-emerald-400',
-  'text-amber-600 dark:text-amber-400',
-  'text-orange-600 dark:text-orange-400',
-  'text-rose-600 dark:text-rose-400',
-] as const;

@@ -21,11 +21,17 @@ function isNotFoundError(err: unknown): boolean {
   return msg.includes('does not exist') || msg.includes('not found');
 }
 
+export interface SaveCredentialsOptions {
+  /** Whether to persist `creds.deviceId` as the account's reusable stable deviceId (default: `true`). */
+  persistStableDeviceId?: boolean;
+}
+
 export interface MobileCredentialStore {
   loadCredentials(): Promise<MiCredentials | null>;
-  saveCredentials(creds: MiCredentials): Promise<void>;
+  saveCredentials(creds: MiCredentials, options?: SaveCredentialsOptions): Promise<void>;
   clearCredentials(): Promise<void>;
   getStableDeviceId(): Promise<string | null>;
+  clearStableDeviceId(): Promise<void>;
 }
 
 /**
@@ -39,6 +45,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
   private cachedCreds: MiCredentials | null | undefined = undefined;
   private cachedDeviceId: string | null | undefined = undefined;
   private credVersion = 0;
+  private deviceIdVersion = 0;
   private loadCredsInFlight: Promise<MiCredentials | null> | null = null;
   private loadDeviceIdInFlight: Promise<string | null> | null = null;
   private writeChain: Promise<unknown> = Promise.resolve();
@@ -59,7 +66,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
 
   private async getItem(
     key: string,
-    expectedCredVersion?: number,
+    isStale?: () => boolean,
   ): Promise<
     | { status: 'ok'; value: string }
     | { status: 'not_found' }
@@ -92,7 +99,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
           const { value } = await SecureStoragePlugin.get({ key });
           if (value) {
             return await this.enqueueWrite(async () => {
-              if (expectedCredVersion !== undefined && this.credVersion !== expectedCredVersion) {
+              if (isStale?.()) {
                 return { status: 'stale' as const };
               }
               try {
@@ -193,7 +200,7 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
     }
     const startVersion = this.credVersion;
     const run = (async (): Promise<MiCredentials | null> => {
-      const res = await this.getItem(CREDENTIALS_KEY, startVersion);
+      const res = await this.getItem(CREDENTIALS_KEY, () => this.credVersion !== startVersion);
       if (res.status === 'stale' || this.credVersion !== startVersion) {
         return this.cachedCreds ? { ...this.cachedCreds } : null;
       }
@@ -242,12 +249,14 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
     return result ? { ...result } : null;
   }
 
-  async saveCredentials(creds: MiCredentials): Promise<void> {
+  async saveCredentials(creds: MiCredentials, options?: SaveCredentialsOptions): Promise<void> {
+    const persistDeviceId = options?.persistStableDeviceId !== false;
     return this.enqueueWrite(async () => {
       // Persist DEVICE_ID_KEY first so an Android Keystore key regeneration on the first write
       // never wipes a freshly written CREDENTIALS_KEY.
-      if (creds.deviceId) {
+      if (persistDeviceId && creds.deviceId) {
         await this.setItem(DEVICE_ID_KEY, creds.deviceId);
+        this.deviceIdVersion += 1;
         this.cachedDeviceId = creds.deviceId;
       }
       await this.setItem(CREDENTIALS_KEY, JSON.stringify(creds));
@@ -271,13 +280,17 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
     if (this.loadDeviceIdInFlight) {
       return this.loadDeviceIdInFlight;
     }
+    const startVersion = this.deviceIdVersion;
     const run = (async (): Promise<string | null> => {
-      const res = await this.getItem(DEVICE_ID_KEY);
+      const res = await this.getItem(DEVICE_ID_KEY, () => this.deviceIdVersion !== startVersion);
+      if (res.status === 'stale' || this.deviceIdVersion !== startVersion) {
+        return this.cachedDeviceId ?? null;
+      }
       if (res.status === 'error') {
         return null;
       }
       const id = res.status === 'ok' ? res.value : null;
-      if (this.cachedDeviceId === undefined) {
+      if (this.cachedDeviceId === undefined && this.deviceIdVersion === startVersion) {
         this.cachedDeviceId = id;
       }
       return this.cachedDeviceId ?? null;
@@ -290,6 +303,14 @@ export class NativeSecureCredentialStore implements MobileCredentialStore {
     this.loadDeviceIdInFlight = tracked;
     return tracked;
   }
+
+  async clearStableDeviceId(): Promise<void> {
+    return this.enqueueWrite(async () => {
+      await this.removeItem(DEVICE_ID_KEY);
+      this.deviceIdVersion += 1;
+      this.cachedDeviceId = null;
+    });
+  }
 }
 
 export class InMemoryCredentialStore implements MobileCredentialStore {
@@ -300,9 +321,11 @@ export class InMemoryCredentialStore implements MobileCredentialStore {
     return this.creds ? { ...this.creds } : null;
   }
 
-  async saveCredentials(creds: MiCredentials): Promise<void> {
+  async saveCredentials(creds: MiCredentials, options?: SaveCredentialsOptions): Promise<void> {
     this.creds = { ...creds };
-    if (creds.deviceId) this.deviceId = creds.deviceId;
+    if (options?.persistStableDeviceId !== false && creds.deviceId) {
+      this.deviceId = creds.deviceId;
+    }
   }
 
   async clearCredentials(): Promise<void> {
@@ -311,5 +334,9 @@ export class InMemoryCredentialStore implements MobileCredentialStore {
 
   async getStableDeviceId(): Promise<string | null> {
     return this.deviceId;
+  }
+
+  async clearStableDeviceId(): Promise<void> {
+    this.deviceId = null;
   }
 }

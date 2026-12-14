@@ -367,17 +367,16 @@ describe('Audit Wave 1 + Wave 2 Server Security & Reliability Regression Suite',
       host: '127.0.0.1',
       port: 0,
       dataDir: ':memory:',
-      dbPath: ':memory:',
       timeZone: 'Asia/Taipei',
       syncIntervalMinutes: 30,
       apiAuthPassword: '',
       apiAccessToken: 'static_secret_token_123',
+      appSecret: 'test-wave12-secret',
       corsOrigin: '',
       trustProxy: false,
-      webDistDir: '/nonexistent-dist',
     };
     const scheduler = new SyncScheduler(db, config.timeZone, 0);
-    const app = createApp({ config, db, auth, scheduler, serviceVersion: '0.2.6-test' });
+    const app = createApp({ config, db, auth, scheduler });
     for (let i = 0; i < 31; i++) {
       await app.request('/api/auth/ping', {
         headers: { Authorization: 'Bearer wrong_tok' },

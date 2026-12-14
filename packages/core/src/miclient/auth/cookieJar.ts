@@ -137,13 +137,29 @@ export class SimpleCookieJar {
       }
       if (domainRejected) continue;
 
+      const isSingleValuedXiaomiAuth =
+        SimpleCookieJar.SINGLE_VALUED_AUTH_COOKIES.has(name) &&
+        (domain === 'xiaomi.com' || domain.endsWith('.xiaomi.com'));
+
       if (expired) {
-        this.delete(name, domain, hostOnly);
+        if (isSingleValuedXiaomiAuth && !hostOnly) {
+          // Domain-scoped expiration (e.g. `Domain=.xiaomi.com; Max-Age=0`) sweeps any stale
+          // host-only or subdomain entry under `domain`, while a host-only `EXPIRED` on a
+          // subdomain (e.g. `account.xiaomi.com` without `Domain=`) must NOT wipe a parent
+          // `.xiaomi.com` cookie per RFC 6265.
+          for (const [key, entry] of this.cookies.entries()) {
+            if (
+              entry.name === name &&
+              (entry.domain === domain || entry.domain.endsWith(`.${domain}`))
+            ) {
+              this.cookies.delete(key);
+            }
+          }
+        } else {
+          this.delete(name, domain, hostOnly);
+        }
       } else {
-        if (
-          SimpleCookieJar.SINGLE_VALUED_AUTH_COOKIES.has(name) &&
-          (domain === 'xiaomi.com' || domain.endsWith('.xiaomi.com'))
-        ) {
+        if (isSingleValuedXiaomiAuth) {
           for (const [key, entry] of this.cookies.entries()) {
             if (
               entry.name === name &&

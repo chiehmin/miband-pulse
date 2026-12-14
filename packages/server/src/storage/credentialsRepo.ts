@@ -11,11 +11,18 @@ export class CredentialsRepository {
     private readonly onMutate: (userId: string) => void,
   ) {}
 
-  saveMiCredentials(creds: MiCredentials, userId = DEFAULT_USER_ID): void {
+  saveMiCredentials(
+    creds: MiCredentials,
+    userId = DEFAULT_USER_ID,
+    options?: { persistStableDeviceId?: boolean },
+  ): void {
     const encrypted = encryptString(JSON.stringify(creds), this.masterKey);
+    const persistDeviceId = options?.persistStableDeviceId !== false;
     this.kv.runInTransaction(() => {
       this.kv.setUserKv(userId, 'mi_credentials', encrypted);
-      this.kv.setUserKv(userId, 'mi_device_id', creds.deviceId);
+      if (persistDeviceId && creds.deviceId) {
+        this.kv.setUserKv(userId, 'mi_device_id', creds.deviceId);
+      }
       if (creds.userId) {
         this.kv.setUserKv(userId, 'last_mi_user_id', creds.userId);
       }
@@ -23,11 +30,17 @@ export class CredentialsRepository {
     this.onMutate(userId);
   }
 
-  /** Used inside an existing outer transaction (e.g. `commitSyncBatch`). */
-  saveMiCredentialsInTx(creds: MiCredentials, userId: string): void {
+  /** Used inside an existing outer transaction (e.g. `commitSyncBatch` for refreshed session tokens). */
+  saveMiCredentialsInTx(
+    creds: MiCredentials,
+    userId: string,
+    options?: { persistStableDeviceId?: boolean },
+  ): void {
     const encrypted = encryptString(JSON.stringify(creds), this.masterKey);
     this.kv.setUserKv(userId, 'mi_credentials', encrypted);
-    this.kv.setUserKv(userId, 'mi_device_id', creds.deviceId);
+    if (options?.persistStableDeviceId === true && creds.deviceId) {
+      this.kv.setUserKv(userId, 'mi_device_id', creds.deviceId);
+    }
     if (creds.userId) {
       this.kv.setUserKv(userId, 'last_mi_user_id', creds.userId);
     }

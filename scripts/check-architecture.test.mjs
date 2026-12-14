@@ -3,6 +3,8 @@ import {
   collectModuleSpecifiers,
   containsMetricTableDdl,
   findBrowserGlobalReferences,
+  isForbiddenCoreMiclientSpecifier,
+  isForbiddenMobileWebSpecifier,
   parseSourceFile,
   resolveRelativeTsModule,
   runArchitectureAudit,
@@ -35,7 +37,7 @@ describe('AST architecture checker (scripts/check-architecture.mjs)', () => {
     ]);
   });
 
-  it('catches browser globals inside template literals, ternaries, shorthand objects, and globalThis, while ignoring safe property/string/regex uses', () => {
+  it('tracks lexical scopes and catches direct, globalThis/self, bracket, casted, and destructured browser global accesses', () => {
     const unsafe = parseSourceFile(
       'unsafe.ts',
       `
@@ -43,6 +45,11 @@ describe('AST architecture checker (scripts/check-architecture.mjs)', () => {
       const b = cond ? document : null;
       const c = { localStorage };
       const d = globalThis.sessionStorage;
+      const e = self.document;
+      const f = (globalThis as any)['window'];
+      const { localStorage: ls } = globalThis;
+      let doc: unknown;
+      ({ document: doc } = self);
       `,
     );
     expect(findBrowserGlobalReferences(unsafe)).toEqual([
@@ -50,6 +57,10 @@ describe('AST architecture checker (scripts/check-architecture.mjs)', () => {
       'document',
       'localStorage',
       'sessionStorage',
+      'document',
+      'window',
+      'localStorage',
+      'document',
     ]);
 
     const safe = parseSourceFile(
@@ -59,32 +70,20 @@ describe('AST architecture checker (scripts/check-architecture.mjs)', () => {
       const url = 'https://example.com/window/document';
       const re = /'window'/;
       interface Opts { window: number; document?: string }
-      function fn(window: number, obj: { document: string }) {
+      export function fn(window: number, obj: { document: string }) {
         const cfg = { window: 14, localStorage: false };
         return obj.document + cfg.window + window;
       }
-      `,
-    );
-    // Note: parameter usage `window` inside fn body is an identifier in local scope,
-    // while `obj.document`, `cfg.window`, interface keys, strings, regexes, and comments are clean.
-    const safeNoParam = parseSourceFile(
-      'safe2.ts',
-      `
-      // window.location in a comment
-      const url = 'https://example.com/window/document';
-      const re = /'window'/;
-      interface Opts { window: number; document?: string }
-      export function read(obj: Opts) {
-        const cfg = { window: obj.window, document: 'ok' };
-        return cfg.window;
+      export function localVar() {
+        const document = { title: 'ok' };
+        return document.title;
       }
       `,
     );
-    expect(findBrowserGlobalReferences(safeNoParam)).toEqual([]);
-    expect(safe.fileName).toBe('safe.ts');
+    expect(findBrowserGlobalReferences(safe)).toEqual([]);
   });
 
-  it('resolves extensionless relative TypeScript modules and detects DDL only in string/template literals', () => {
+  it('normalizes relative boundary paths and detects quoted SQLite metric table DDL', () => {
     const existing = new Set(['/repo/packages/core/src/foo.ts', '/repo/packages/core/src/bar/index.ts']);
     const exists = (p) => existing.has(p);
     expect(resolveRelativeTsModule('/repo/packages/core/src/a.ts', './foo', exists)).toBe(
@@ -94,10 +93,34 @@ describe('AST architecture checker (scripts/check-architecture.mjs)', () => {
       '/repo/packages/core/src/bar/index.ts',
     );
 
+    expect(
+      isForbiddenMobileWebSpecifier(
+        '/repo/packages/mobile/src/native/bridge.ts',
+        './../../../web/src/lib/api',
+        '/repo/packages/web',
+      ),
+    ).toBe(true);
+    expect(
+      isForbiddenCoreMiclientSpecifier(
+        '/repo/packages/core/src/analytics/sub/helper.ts',
+        './../../miclient/auth.js',
+        '/repo/packages/core/src/miclient',
+      ),
+    ).toBe(true);
+
     const ddlInComment = parseSourceFile('ok.ts', '// CREATE TABLE IF NOT EXISTS workouts (id INT)');
     expect(containsMetricTableDdl(ddlInComment)).toBe(false);
 
+    const ddlV2Migration = parseSourceFile(
+      'migration.ts',
+      'const sql = `CREATE TABLE heart_rate_samples_v2 (ts INTEGER)`;',
+    );
+    expect(containsMetricTableDdl(ddlV2Migration)).toBe(false);
+
     const ddlInTemplate = parseSourceFile('bad.ts', 'const sql = `CREATE TABLE IF NOT EXISTS workouts (id INT)`;');
     expect(containsMetricTableDdl(ddlInTemplate)).toBe(true);
+
+    const ddlQuoted = parseSourceFile('bad2.ts', 'const sql = `CREATE TABLE "workouts" (id INT)`;');
+    expect(containsMetricTableDdl(ddlQuoted)).toBe(true);
   });
 });

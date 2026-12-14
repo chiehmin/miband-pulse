@@ -12,15 +12,15 @@ import {
 } from 'lucide-react';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
 import { IS_DEMO_MODE } from '../../lib/demoMode';
-import { copy, type Lang } from '../../lib/i18n';
+import { copy, type CopyDict, type Lang, useCopy } from '../../lib/i18n';
 import type { Theme } from '../../lib/theme';
 import type { AuthUser, FamilyMemberSummary } from '../../lib/types';
 import { LanguageSwitcher } from '../LanguageSwitcher';
 
 export type AppTab = 'today' | 'trends' | 'activity' | 'settings';
 
-export function buildNavItems(lang: Lang) {
-  const t = copy[lang];
+export function buildNavItems(lang: Lang, dict?: CopyDict) {
+  const t = dict ?? copy[lang];
   return [
     { id: 'today' as const, label: t.tabToday, icon: Activity },
     { id: 'trends' as const, label: t.tabTrends, icon: BarChart3 },
@@ -66,10 +66,10 @@ export function AppHeader({
   onToggleTheme,
   onChangeLang,
 }: AppHeaderProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
   const headerRef = useRef<HTMLElement>(null);
   const switcherRef = useRef<HTMLDivElement>(null);
-  const navItems = buildNavItems(lang);
+  const navItems = buildNavItems(lang, t);
 
   // Toggle pinned header border/shadow via DOM ref so scrolling never re-renders <App>
   useEffect(() => {
@@ -110,7 +110,7 @@ export function AppHeader({
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 ring-1 ring-emerald-500/30 dark:ring-emerald-400/30 sm:h-8 sm:w-8 sm:rounded-xl">
             <Activity className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 sm:h-4 sm:w-4" />
           </div>
-          <span className="truncate whitespace-nowrap text-[14px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-base md:text-lg">
+          <span className="shrink-0 whitespace-nowrap text-[13.5px] font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-base md:text-lg">
             {t.appName}
           </span>
           {IS_DEMO_MODE && (
@@ -140,6 +140,7 @@ export function AppHeader({
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
                 className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-medium transition lg:px-3.5 ${
                   active
@@ -166,13 +167,17 @@ export function AppHeader({
                     onSelectTab('settings');
                   }
                 }}
-                aria-label={t.switchMemberLabel}
+                aria-label={
+                  !authRequired && familyUsers.length > 1
+                    ? t.switchMemberLabel
+                    : `${currentUser.displayName} — ${t.tabSettings}`
+                }
                 aria-haspopup={!authRequired && familyUsers.length > 1 ? 'menu' : undefined}
                 aria-expanded={!authRequired && familyUsers.length > 1 ? switcherOpen : undefined}
                 className="flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-1.5 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800 sm:px-2"
               >
                 <User className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span className="max-w-[40px] truncate sm:max-w-[84px]">
+                <span className="max-w-[36px] truncate sm:max-w-[84px]">
                   {currentUser.displayName}
                 </span>
                 {!authRequired && familyUsers.length > 1 && (
@@ -181,13 +186,19 @@ export function AppHeader({
               </button>
 
               {switcherOpen && !authRequired && familyUsers.length > 1 && (
-                <div className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-zinc-900">
+                <div
+                  role="menu"
+                  aria-label={t.switchMemberLabel}
+                  className="absolute right-0 top-10 z-40 w-44 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-zinc-900"
+                >
                   {familyUsers.map((member) => {
                     const active = member.id === currentUser.id;
                     return (
                       <button
                         key={member.id}
                         type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
                         onClick={() => onSwitchUser(member.id)}
                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                           active

@@ -260,7 +260,7 @@ class CdpClient {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const DOM_INSPECT_EXPRESSION = `(async () => {
+const buildDomInspectExpression = (kind) => `(async () => {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   document.querySelectorAll('.reveal').forEach((el) => el.classList.add('in'));
 
@@ -338,9 +338,11 @@ const DOM_INSPECT_EXPRESSION = `(async () => {
   });
 
   // 4. Measure top-level card heights for cross-locale parity comparison
-  const cardSelector = document.querySelector('main')
-    ? 'main section, main > div > div.rounded-2xl, main > div > section'
-    : '.platform-card, .card, .feat';
+  const cardSelector = ${JSON.stringify(
+    kind === 'app'
+      ? 'main section, main > div > div.rounded-2xl, main > div > section'
+      : '.platform-card, .card, .feat',
+  )};
   const cards = [];
   let idx = 0;
   document.querySelectorAll(cardSelector).forEach((el) => {
@@ -445,7 +447,7 @@ async function main() {
         const evalRes = await cdp.send('Runtime.evaluate', {
           awaitPromise: true,
           returnByValue: true,
-          expression: DOM_INSPECT_EXPRESSION,
+          expression: buildDomInspectExpression(sc.kind),
         });
         const metrics = evalRes.result.value;
         rawResults[sc.id][lang] = metrics;

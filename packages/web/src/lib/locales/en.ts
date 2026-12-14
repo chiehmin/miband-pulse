@@ -207,7 +207,6 @@ export const en: CopyDict = {
   memberUpdatedMsg: 'Member updated',
   changePasswordToggle: 'Also change password',
   selfPasswordHint: 'Use the Account card above to change your own password.',
-  verifyOnXiaomi: 'Verify on Xiaomi',
   otpResentTo: 'Verification code re-sent to {target}.',
   otpResentGeneric: 'Verification code re-sent to your Mi email.',
   otpResentSmsGeneric: 'SMS verification code re-sent to your phone.',
@@ -270,7 +269,8 @@ export const en: CopyDict = {
   totalBurnLabel: 'Est. Total Burn',
   dailyBurnTitle: 'Daily Calorie Burn',
   setBodyMetricsHint: 'Add height & weight for HR-based burn',
-  tipDailyBurn: 'Active Burn is estimated from awake all-day heart rate above Resting HR + 25% reserve (or your band reading if higher), so rest days still reflect everyday movement. BMR uses height & weight; together they form Est. Total Burn.',
+  tipDailyBurn:
+    'Active Burn is estimated from awake heart rate above the 30% HR reserve threshold plus walking NEAT when weight is set and HR covers ≥2h (otherwise falls back to band reading). BMR uses height & weight; together they form Est. Total Burn.',
   caloriesFromHr: 'From heart rate',
   caloriesFromDevice: 'From band',
   stepGoalLabel: 'Step Goal',
@@ -289,10 +289,8 @@ export const en: CopyDict = {
   standaloneBadge: 'SQLite',
   standaloneStorageSummary: 'History stays in local SQLite; tokens stay encrypted in Keychain / Keystore.',
   standaloneStorageHint:
-    'On-device SQLite stores 120 days of high-frequency HR/SpO₂ and 1 year of sleep/workout history locally, with Xiaomi session tokens encrypted in device-only Keychain / Keystore. Syncs automatically on launch and foreground resume.',
+    'On-device SQLite stores 155 days of high-frequency HR/SpO₂/stress and 1 year of sleep/workout history locally, with Xiaomi session tokens encrypted in device-only Keychain / Keystore. Syncs automatically on launch and foreground resume.',
   standaloneDetailsSummary: 'Storage & sync details',
-  standaloneSyncHint:
-    'Syncs automatically on app launch and foreground resume (throttled by your sync interval), and finishes active syncs before backgrounding.',
   clearLocalCacheBtn: 'Clear Local Cache',
   clearLocalCacheConfirm:
     'Clear all locally cached health records on this device? (Your Mi account stays signed in and can re-sync anytime.)',
@@ -397,8 +395,6 @@ export const en: CopyDict = {
   breathStatusElevated: 'High',
   breathStatusLow: 'Low',
   breathStatusWatch: 'Watch',
-  tipSleepDepth:
-    'Sleep depth details: sleep onset latency (SOL), nocturnal awakenings (WASO), 7–14d schedule regularity (bed/wake variability & weekend social jetlag), and overnight respiratory rate/quality.',
   tipSleepRegularityDetail: '{days}-night regularity {score}/100 (bed ±{bed}m, wake ±{wake}m)',
   tipBreathDetail:
     'Typical overnight breathing is 12–20 /min. Sustained spikes above baseline can reflect fatigue, stress, or illness.',
@@ -468,7 +464,6 @@ export const en: CopyDict = {
   comparisonTitle: 'Today vs. 7D vs. 30D',
   tipComparison:
     'Compares today against your prior 7-day (D-7..D-1) and 30-day (D-30..D-1) personal averages (excluding today). Tiny noise deltas stay neutral, and in-progress daily totals (steps, burn, strain) are not penalized mid-day.',
-  comparisonColMetric: 'Metric',
   comparisonColToday: 'Today',
   comparisonCol7d: '7D Avg',
   comparisonCol30d: '30D Avg',

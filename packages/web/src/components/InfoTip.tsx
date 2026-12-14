@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 import { useDismissableOverlay } from '../hooks/useDismissableOverlay';
@@ -17,12 +17,40 @@ interface TipPosition {
 const EDGE_MARGIN = 12;
 const TOP_SAFE = 60;
 const BOTTOM_SAFE = 72;
+const HOVER_CLOSE_DELAY_MS = 120;
 
 export function InfoTip({ text, align = 'center' }: InfoTipProps) {
-  const [open, setOpen] = useState(false);
+  const tipId = useId();
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const open = pinned || hovered;
   const [pos, setPos] = useState<TipPosition | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverClose = useCallback(() => {
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setHovered(false);
+    }, HOVER_CLOSE_DELAY_MS);
+  }, [clearCloseTimer]);
+
+  const dismiss = useCallback(() => {
+    clearCloseTimer();
+    setPinned(false);
+    setHovered(false);
+  }, [clearCloseTimer]);
+
+  useEffect(() => clearCloseTimer, [clearCloseTimer]);
 
   const updatePosition = useCallback(() => {
     const btn = buttonRef.current;
@@ -68,7 +96,7 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
 
   useDismissableOverlay({
     open,
-    onDismiss: () => setOpen(false),
+    onDismiss: dismiss,
     refs: [buttonRef, tipRef],
     dismissOnOutsideScroll: true,
     scrollableRef: tipRef,
@@ -80,14 +108,27 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
     return () => window.removeEventListener('resize', updatePosition);
   }, [open, updatePosition]);
 
+  const handleBlur = (e: React.FocusEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && (buttonRef.current?.contains(next) || tipRef.current?.contains(next))) {
+      return;
+    }
+    dismiss();
+  };
+
   return (
     <span
       className="inline-flex items-center align-middle"
       onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse') setOpen(true);
+        if (e.pointerType === 'mouse') {
+          clearCloseTimer();
+          setHovered(true);
+        }
       }}
       onPointerLeave={(e) => {
-        if (e.pointerType === 'mouse') setOpen(false);
+        if (e.pointerType === 'mouse') {
+          scheduleHoverClose();
+        }
       }}
     >
       <button
@@ -96,13 +137,21 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setOpen((v) => !v);
+          clearCloseTimer();
+          if (pinned) {
+            setPinned(false);
+            setHovered(false);
+          } else {
+            setPinned(true);
+          }
         }}
-        aria-label={text}
+        onBlur={handleBlur}
+        aria-label="Info"
         aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
         className="relative inline-flex h-4 w-4 items-center justify-center rounded-full text-zinc-400 transition before:absolute before:-inset-2.5 before:content-[''] hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:text-zinc-500 dark:hover:text-zinc-200"
       >
-        <Info className="h-3.5 w-3.5" />
+        <Info className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
 
       {open &&
@@ -110,7 +159,21 @@ export function InfoTip({ text, align = 'center' }: InfoTipProps) {
         createPortal(
           <div
             ref={tipRef}
+            id={tipId}
             role="tooltip"
+            tabIndex={-1}
+            onBlur={handleBlur}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') {
+                clearCloseTimer();
+                setHovered(true);
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') {
+                scheduleHoverClose();
+              }
+            }}
             style={
               pos
                 ? { top: pos.top, left: pos.left, width: pos.width }

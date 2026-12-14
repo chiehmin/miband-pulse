@@ -64,6 +64,8 @@ export interface PendingSession {
   sessionWarmed?: boolean;
   availableFlags?: OtpFlag[];
   activeFlag?: OtpFlag;
+  sentFlag?: OtpFlag;
+  captchaFlag?: OtpFlag;
   channelTargets?: Partial<Record<OtpFlag, string>>;
   maskedTarget?: string;
   ticketSent?: boolean;
@@ -84,15 +86,18 @@ export interface AuthChallengeStore {
 }
 
 const DEFAULT_MAX_PENDING_SESSIONS = 256;
+const DEFAULT_MAX_PER_OWNER = 4;
 const DEFAULT_TTL_MS = 15 * 60 * 1000;
 
 export class InMemoryAuthChallengeStore implements AuthChallengeStore {
   private readonly sessions = new Map<string, PendingSession>();
   private readonly maxEntries: number;
+  private readonly maxPerOwner: number;
   private readonly ttlMs: number;
 
-  constructor(options: { maxEntries?: number; ttlMs?: number } = {}) {
+  constructor(options: { maxEntries?: number; maxPerOwner?: number; ttlMs?: number } = {}) {
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_PENDING_SESSIONS;
+    this.maxPerOwner = options.maxPerOwner ?? DEFAULT_MAX_PER_OWNER;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   }
 
@@ -122,6 +127,16 @@ export class InMemoryAuthChallengeStore implements AuthChallengeStore {
   set(challengeId: string, session: PendingSession): void {
     this.prune();
     if (!this.sessions.has(challengeId)) {
+      if (session.ownerId && this.maxPerOwner > 0) {
+        const ownerIds: string[] = [];
+        for (const [id, existing] of this.sessions.entries()) {
+          if (existing.ownerId === session.ownerId) ownerIds.push(id);
+        }
+        while (ownerIds.length >= this.maxPerOwner) {
+          const evictId = ownerIds.shift();
+          if (evictId) this.sessions.delete(evictId);
+        }
+      }
       while (this.sessions.size >= this.maxEntries) {
         const oldestKey = this.sessions.keys().next().value;
         if (!oldestKey) break;

@@ -200,7 +200,6 @@ export const zhCN: CopyDict = {
   memberUpdatedMsg: '已更新成员资料',
   changePasswordToggle: '同时修改登录密码',
   selfPasswordHint: '请在上方「我的账号」卡片中修改自己的密码。',
-  verifyOnXiaomi: '前往小米验证',
   otpResentTo: '已重新发送验证码至 {target}。',
   otpResentGeneric: '已重新发送验证码至你的小米邮箱。',
   otpResentSmsGeneric: '已重新发送短信验证码至你的手机。',
@@ -263,7 +262,8 @@ export const zhCN: CopyDict = {
   totalBurnLabel: '估算总消耗',
   dailyBurnTitle: '今日热量消耗',
   setBodyMetricsHint: '填写身高体重以按心率估算热量',
-  tipDailyBurn: '活动消耗根据全天心率计算（清醒时段高于「静息心率 + 25% 心率储备」均计入，不运动也能反映日常走动；若手环记录更高则采手环值）。基础代谢（BMR）按身高体重估算，两者相加即为全日总消耗。',
+  tipDailyBurn:
+    '活动消耗在填写体重且清醒心率覆盖 ≥ 2 小时时，按超过 30% 心率储备阈值的心率与步行日常消耗（NEAT）估算；否则改采手环记录。基础代谢（BMR）按身高体重估算，两者相加即为全日总消耗。',
   caloriesFromHr: '按心率估算',
   caloriesFromDevice: '手环记录',
   stepGoalLabel: '每日目标步数',
@@ -282,10 +282,8 @@ export const zhCN: CopyDict = {
   standaloneBadge: '本地 SQLite',
   standaloneStorageSummary: '健康记录保存在手机本地 SQLite，登录凭证加密存储于系统 Keychain / Keystore。',
   standaloneStorageHint:
-    '本地 SQLite 保留近 120 天高频心率 / 血氧与一年份睡眠 / 运动记录，小米登录凭证加密存于系统 Keychain / Keystore（仅限本机、不进入云备份）。打开 App 或切回前台时会按设定间隔自动同步。',
+    '本地 SQLite 保留近 155 天高频心率 / 血氧 / 压力与一年份睡眠 / 运动记录，小米登录凭证加密存于系统 Keychain / Keystore（仅限本机、不进入云备份）。打开 App 或切回前台时会按设定间隔自动同步。',
   standaloneDetailsSummary: '查看存储与同步说明',
-  standaloneSyncHint:
-    '打开 App 或切回前台时会按同步间隔自动更新，并在切至后台时尽量完成进行中的同步。',
   clearLocalCacheBtn: '清除本地健康缓存',
   clearLocalCacheConfirm:
     '确定要清除手机上缓存的健康数据吗？（小米账号会保持连接，随时可重新同步）',
@@ -385,8 +383,6 @@ export const zhCN: CopyDict = {
   breathStatusElevated: '偏快',
   breathStatusLow: '偏慢',
   breathStatusWatch: '留意',
-  tipSleepDepth:
-    '显示睡眠深度细节：入睡耗时（SOL，上床至入睡）、夜醒次数（WASO）、近 7–14 天作息规律（入睡与起床时间标准差及周末社会时差）与夜间呼吸频率／质量。',
   tipSleepRegularityDetail: '近 {days} 晚作息规律 {score}/100（入睡波动 ±{bed}m、起床波动 ±{wake}m）',
   tipBreathDetail:
     '夜间平均呼吸频率正常范围约 12–20 次/分；持续高于个人基线常反映疲劳、压力或身体不适。',
@@ -453,7 +449,6 @@ export const zhCN: CopyDict = {
   comparisonTitle: '今日 vs. 7 天 vs. 30 天',
   tipComparison:
     '将今日指标与过去 7 天（D-7～D-1）及 30 天（D-30～D-1）个人均值对比（排除今日避免自我稀释）。极小日常波动维持中性色；今日进行中的累积指标（步数、热量、负荷）低于全日均值时不标红字。',
-  comparisonColMetric: '指标',
   comparisonColToday: '今日',
   comparisonCol7d: '7 天均',
   comparisonCol30d: '30 天均',

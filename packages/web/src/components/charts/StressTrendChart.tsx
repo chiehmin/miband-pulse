@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { formatMinutes } from '../../lib/i18n';
 import type { TrendPoint } from '../../lib/types';
 import { stressZoneHex, stressZoneTextCls } from '../../lib/zones';
 import {
@@ -31,6 +32,7 @@ export const StressTrendChart = memo(function StressTrendChart({
   highTimeLabel,
 }: StressTrendChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const suppressedTouchRef = useRef<{ x: number; y: number } | null>(null);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -41,11 +43,13 @@ export const StressTrendChart = memo(function StressTrendChart({
   const validIndices = useMemo(
     () =>
       points.reduce<number[]>((acc, p, idx) => {
-        if (p.stressAvg != null && p.stressAvg > 0) acc.push(idx);
+        if (p.stressAvg != null && Number.isFinite(p.stressAvg) && p.stressAvg > 0) acc.push(idx);
         return acc;
       }, []),
     [points],
   );
+  const safeAvgStress =
+    avgStress != null && Number.isFinite(avgStress) && avgStress > 0 ? avgStress : null;
 
   const W = useChartWidth(containerRef, points.length > 0 && validIndices.length > 0, 460);
   const H = 148;
@@ -72,18 +76,27 @@ export const StressTrendChart = memo(function StressTrendChart({
 
   const { barW, toX, toY } = geometry;
   const activePoint = activeIdx != null ? points[activeIdx] : null;
-  const activeVal = activePoint?.stressAvg ?? null;
+  const rawActiveVal = activePoint?.stressAvg ?? null;
+  const activeVal = rawActiveVal != null && Number.isFinite(rawActiveVal) ? rawActiveVal : null;
   const ax = activeIdx != null ? toX(activeIdx) : 0;
   const ay = activeVal != null ? toY(activeVal) : 0;
   const activeColor = activeVal != null ? stressZoneHex(activeVal) : '#0ea5e9';
 
   function handlePointer(e: ReactPointerEvent<SVGSVGElement>, isTap = false) {
+    if (!isTap && suppressedTouchRef.current) {
+      const dx = Math.abs(e.clientX - suppressedTouchRef.current.x);
+      const dy = Math.abs(e.clientY - suppressedTouchRef.current.y);
+      if (dx < 6 && dy < 6) return;
+      suppressedTouchRef.current = null;
+    }
     const x = pointerToSvgX(e, W);
     const nextIdx = findNearestIndex(x, validIndices, toX);
     if (isTap && e.pointerType !== 'mouse' && activeIdx === nextIdx) {
+      suppressedTouchRef.current = { x: e.clientX, y: e.clientY };
       setActiveIdx(null);
       return;
     }
+    suppressedTouchRef.current = null;
     setActiveIdx(nextIdx);
   }
 
@@ -96,24 +109,32 @@ export const StressTrendChart = memo(function StressTrendChart({
           <strong className={stressZoneTextCls(activeVal)}>
             {avgLabel} {activeVal}
           </strong>
-          {(activePoint.highStressMin ?? 0) > 0 && (
-            <>
-              <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
-              <span className="text-amber-600 dark:text-amber-400">
-                {highTimeLabel} {activePoint.highStressMin}m
-              </span>
-            </>
-          )}
+          {activePoint.highStressMin != null &&
+            Number.isFinite(activePoint.highStressMin) &&
+            activePoint.highStressMin > 0 && (
+              <>
+                <span className="mx-1.5 text-zinc-300 dark:text-zinc-600">·</span>
+                <span className="text-amber-600 dark:text-amber-400">
+                  {highTimeLabel} {formatMinutes(activePoint.highStressMin)}
+                </span>
+              </>
+            )}
         </div>
       )}
       <svg
         viewBox={`0 0 ${W} ${H + 18}`}
         onPointerMove={(e) => handlePointer(e, false)}
         onPointerDown={(e) => handlePointer(e, true)}
+        onPointerUp={() => {
+          suppressedTouchRef.current = null;
+        }}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setActiveIdx(null);
         }}
-        onPointerCancel={() => setActiveIdx(null)}
+        onPointerCancel={() => {
+          suppressedTouchRef.current = null;
+          setActiveIdx(null);
+        }}
         className="block w-full cursor-crosshair touch-pan-y overflow-visible select-none"
       >
         {[0, 30, 60, 100].map((tick) => (
@@ -132,12 +153,12 @@ export const StressTrendChart = memo(function StressTrendChart({
           </g>
         ))}
 
-        {avgStress != null && avgStress > 0 && (
+        {safeAvgStress != null && (
           <line
             x1={padX}
-            y1={toY(avgStress)}
+            y1={toY(safeAvgStress)}
             x2={W - padR}
-            y2={toY(avgStress)}
+            y2={toY(safeAvgStress)}
             stroke="#0ea5e9"
             strokeOpacity="0.6"
             strokeDasharray="5 4"
@@ -146,7 +167,7 @@ export const StressTrendChart = memo(function StressTrendChart({
 
         {points.map((p, idx) => {
           const val = p.stressAvg;
-          if (val == null || val <= 0) return null;
+          if (val == null || !Number.isFinite(val) || val <= 0) return null;
           const y = toY(val);
           const isActive = idx === activeIdx;
           return (
@@ -182,9 +203,11 @@ export const StressTrendChart = memo(function StressTrendChart({
         <text x={padX} y={H + 14} fill="var(--chart-axis)" fontSize="11">
           {points[0]?.date.slice(5)}
         </text>
-        <text x={W - padR} y={H + 14} fill="var(--chart-axis)" fontSize="11" textAnchor="end">
-          {points[points.length - 1]?.date.slice(5)}
-        </text>
+        {points.length >= 2 && (
+          <text x={W - padR} y={H + 14} fill="var(--chart-axis)" fontSize="11" textAnchor="end">
+            {points[points.length - 1]?.date.slice(5)}
+          </text>
+        )}
       </svg>
     </div>
   );

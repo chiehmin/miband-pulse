@@ -52,8 +52,13 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
-    touch-action: pan-x pan-y;
+    touch-action: manipulation;
     overscroll-behavior-y: contain;
+  }
+
+  html.native-shell,
+  html.native-shell body {
+    touch-action: pan-x pan-y;
   }
 
   html.dark,

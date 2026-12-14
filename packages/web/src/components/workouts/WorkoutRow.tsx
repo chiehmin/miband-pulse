@@ -1,6 +1,6 @@
 import { ChevronDown, Heart, HeartPulse, Mountain, Wind } from 'lucide-react';
 import { memo } from 'react';
-import { copy, type Lang } from '../../lib/i18n';
+import { type Lang, useCopy } from '../../lib/i18n';
 import type { WorkoutSummary } from '../../lib/types';
 import {
   formatDurationSec,
@@ -28,7 +28,7 @@ export const WorkoutRow = memo(function WorkoutRow({
   isExpanded,
   onToggleExpand,
 }: WorkoutRowProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
   const { Icon, badgeCls } = sportVisual(w.sportKey, w.category);
   const sportName = localizeSportName(w.sportKey, w.category, lang);
   const isRide = /(rid|cycl|spin)/i.test(`${w.sportKey} ${w.category}`);
@@ -291,7 +291,7 @@ export const WorkoutRow = memo(function WorkoutRow({
                     </div>
                     <div className="mt-0.5 text-[11px] font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
                       {formatZoneSec(zr.sec)}{' '}
-                      <span className="font-normal text-zinc-400 dark:text-zinc-500">{pct}%</span>
+                      <span className="font-normal text-zinc-500 dark:text-zinc-400">{pct}%</span>
                     </div>
                   </div>
                 );

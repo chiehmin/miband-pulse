@@ -1,6 +1,6 @@
 import { Flame } from 'lucide-react';
 import { memo } from 'react';
-import { copy, type Lang } from '../../lib/i18n';
+import { type Lang, useCopy } from '../../lib/i18n';
 import type { DailyOverview } from '../../lib/types';
 import { InfoTip } from '../InfoTip';
 import { Card } from '../ui';
@@ -16,17 +16,17 @@ export const DailyBurnCard = memo(function DailyBurnCard({
   data,
   onGoSettings,
 }: DailyBurnCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
 
   return (
     <Card>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
           <Flame className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
           <span>{t.dailyBurnTitle}</span>
           <InfoTip text={t.tipDailyBurn} align="left" />
         </h3>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(data.caloriesSource === 'heart_rate' || data.caloriesSource === 'device') && (
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
               {data.caloriesSource === 'heart_rate' ? t.caloriesFromHr : t.caloriesFromDevice}

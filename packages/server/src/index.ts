@@ -49,9 +49,9 @@ function main(): void {
       console.log(
         `[MiBand Pulse] Auth protection: ${auth.isAuthRequired() ? 'ENABLED (Bearer)' : 'DISABLED (set API_AUTH_PASSWORD for remote access)'}`,
       );
-      if (config.host === '0.0.0.0' && !auth.isAuthRequired()) {
+      if ((config.host === '0.0.0.0' || config.host === '::') && !auth.isAuthRequired()) {
         console.warn(
-          '[MiBand Pulse] WARNING: Server is listening on 0.0.0.0 with authentication DISABLED! Set API_AUTH_PASSWORD or bind to 127.0.0.1 before exposing to a network.',
+          `[MiBand Pulse] WARNING: Server is listening on ${config.host} with authentication DISABLED! Set API_AUTH_PASSWORD or bind to 127.0.0.1 before exposing to a network.`,
         );
       }
       if (staticWebDir) {

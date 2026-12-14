@@ -13,6 +13,7 @@ describe('SyncScheduler & stale sync status recovery', () => {
         lastSyncError: null,
         consecutiveFailures: 0,
         authExpired: false,
+        lastCounts: null,
       });
       const u2 = db.createUser({ username: 'member2', displayName: 'Member 2', role: 'member' });
       db.saveSyncStatus(
@@ -22,6 +23,7 @@ describe('SyncScheduler & stale sync status recovery', () => {
           lastSyncError: null,
           consecutiveFailures: 0,
           authExpired: false,
+          lastCounts: null,
         },
         u2.id,
       );
@@ -44,6 +46,7 @@ describe('SyncScheduler & stale sync status recovery', () => {
         lastSyncError: 'Xiaomi session expired',
         consecutiveFailures: 3,
         authExpired: true,
+        lastCounts: null,
       });
       const scheduler = new SyncScheduler(db, 'Asia/Taipei', 60);
       scheduler.resetAuthStatus('default');

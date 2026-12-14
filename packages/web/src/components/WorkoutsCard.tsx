@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Timer } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { copy, type Lang } from '../lib/i18n';
+import { type Lang, useCopy } from '../lib/i18n';
 import type { WorkoutSummary } from '../lib/types';
 import { Card } from './ui';
 import { WorkoutRow } from './workouts/WorkoutRow';
@@ -27,7 +27,7 @@ export const WorkoutsCard = memo(function WorkoutsCard({
   compact = false,
   loading = false,
 }: WorkoutsCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
   const [page, setPage] = useState(1);
   const [sportFilter, setSportFilter] = useState<SportFilterKey>('all');
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});

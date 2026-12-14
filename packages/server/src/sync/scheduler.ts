@@ -1,11 +1,10 @@
 import {
   buildAuthResetSyncStatus,
-  computeSyncFailureBackoffSec,
   createEmptySyncResult,
   DEFAULT_USER_ID,
+  isScheduledSyncDue,
   MiAuthExpiredError,
   pullMiFitnessWithAutoRefresh,
-  SYNC_FAILURE_BACKOFF_SEC,
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
@@ -44,6 +43,7 @@ export class SyncScheduler {
   }
 
   start(): void {
+    if (this.shuttingDown) return;
     if (!this.staleResetDone) {
       this.staleResetDone = true;
       try {
@@ -88,7 +88,7 @@ export class SyncScheduler {
     return this.inFlightByUser.has(userId) || this.initialSyncUsers.has(userId);
   }
 
-  private getCredEpoch(userId: string): number {
+  getCredEpoch(userId: string): number {
     return this.credEpochByUser.get(userId) ?? 0;
   }
 
@@ -112,21 +112,15 @@ export class SyncScheduler {
   }
 
   private isUserDue(status: SyncStatusInfo, intervalMin: number, nowSec: number): boolean {
-    // Pause automatic retries when Xiaomi credentials expired until user signs in again.
-    if (status.authExpired) return false;
-
-    const failures = status.consecutiveFailures ?? 0;
-    const lastAttempt = status.lastAttemptAt ?? status.lastSyncAt ?? 0;
-    if (failures > 0 && (status.lastSyncStatus === 'error' || lastAttempt > (status.lastSyncAt ?? 0))) {
-      const backoffSec = computeSyncFailureBackoffSec(failures);
-      return nowSec - lastAttempt >= backoffSec;
-    }
-
-    if (!status.lastSyncAt) {
-      if (lastAttempt > 0 && nowSec - lastAttempt < SYNC_FAILURE_BACKOFF_SEC[0]) return false;
-      return true;
-    }
-    return nowSec - status.lastSyncAt >= intervalMin * 60;
+    return isScheduledSyncDue({
+      intervalMinutes: intervalMin,
+      lastSyncAt: status.lastSyncAt,
+      lastAttemptAt: status.lastAttemptAt ?? null,
+      lastSyncStatus: status.lastSyncStatus,
+      consecutiveFailures: status.consecutiveFailures ?? 0,
+      authExpired: Boolean(status.authExpired),
+      nowSec,
+    });
   }
 
   private async runDueSyncs(): Promise<void> {
@@ -290,7 +284,7 @@ export class SyncScheduler {
           knownDeviceModel: prevStatus.deviceModel ?? null,
           onCredentialsRefreshed: (refreshed) => {
             if (!isStale()) {
-              this.db.saveMiCredentials(refreshed, userId);
+              this.db.saveMiCredentials(refreshed, userId, { persistStableDeviceId: false });
             }
           },
         },

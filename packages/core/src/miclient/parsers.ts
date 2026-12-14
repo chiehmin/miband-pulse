@@ -147,7 +147,7 @@ export function parseHeartRateSamples(entries: RawFitnessEntry[]): HeartRateSamp
       const bpm = numField(obj, 'bpm', 'hr');
       const ts = numField(obj, 'time') ?? entry.time;
       if (bpm == null || bpm < 25 || bpm > 240 || !isValidEpochSec(ts)) continue;
-      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset);
+      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset) ?? undefined;
       map.set(Math.floor(ts), {
         timestamp: Math.floor(ts),
         bpm: Math.round(bpm),
@@ -172,7 +172,7 @@ export function parseRestingHeartRateSamples(
       const bpm = numField(obj, 'bpm', 'hr');
       const ts = numField(obj, 'date_time', 'time') ?? entry.time;
       if (bpm == null || bpm < 30 || bpm > 130 || !isValidEpochSec(ts)) continue;
-      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset);
+      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset) ?? undefined;
       const date = formatDateWithTzOffset(ts, tzOffsetMin, timeZone);
       const phone = isPhoneStream(entry.sid);
       const existing = byDate.get(date);
@@ -347,7 +347,7 @@ export function parseSleepSessions(entries: RawFitnessEntry[]): SleepSession[] {
           ? Math.round(rawBreathQuality)
           : null;
       const tzIn15Min = numField(obj, 'timezone', 'tz');
-      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset);
+      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset) ?? undefined;
 
       candidates.push({
         session: {
@@ -428,7 +428,7 @@ export function parseSpO2Samples(entries: RawFitnessEntry[]): SpO2Sample[] {
       const val = numField(obj, 'spo2', 'value');
       const ts = numField(obj, 'time') ?? entry.time;
       if (val == null || val < 70 || val > 100 || !isValidEpochSec(ts)) continue;
-      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset);
+      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset) ?? undefined;
       map.set(Math.floor(ts), {
         timestamp: Math.floor(ts),
         value: Math.round(val),
@@ -455,7 +455,7 @@ export function parseStressSamples(entries: RawFitnessEntry[]): StressSample[] {
       if (val == null || val < 1 || val > 100 || !isValidEpochSec(ts)) continue;
       const floored = Math.floor(ts);
       const phone = isPhoneStream(entry.sid);
-      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset);
+      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset) ?? undefined;
       const existing = byTs.get(floored);
       if (!existing || (existing.phone && !phone) || existing.phone === phone) {
         byTs.set(floored, {
@@ -482,16 +482,19 @@ function aggregateHourlyMetric(
   fieldNames: string[],
   timeZone?: string,
 ): Array<{ timestamp: number; total: number; tzOffsetMin?: number }> {
-  // Partition both hardware wearable and phone streams by `sid` per local-hour bucket so
-  // distinct sources never double-count, and an off-wrist `0` heartbeat never wipes phone steps.
-  const buckets = new Map<
-    number,
-    {
-      wearableBySid: Map<string, Map<number, number>>;
-      phoneBySid: Map<string, Map<number, number>>;
-      tzOffsetMin?: number;
-    }
-  >();
+  // Pass 1: parse valid rows and collect wearable timezone observations so phone/default-zero
+  // entries in non-integer-hour timezones (e.g. Asia/Kolkata +5:30, Asia/Kathmandu +5:45)
+  // align to the same local-hour bucket as the wearable instead of splitting and double-counting.
+  interface ParsedHourlyRow {
+    t: number;
+    val: number;
+    phone: boolean;
+    sidKey: string;
+    tzOffsetMin: number | undefined;
+  }
+  const parsed: ParsedHourlyRow[] = [];
+  const wearableAllTz: Array<{ t: number; tz: number }> = [];
+  const wearableNonZeroTz: Array<{ t: number; tz: number }> = [];
 
   for (const entry of entries) {
     try {
@@ -500,27 +503,104 @@ function aggregateHourlyMetric(
       const ts = numField(obj, 'time') ?? entry.time;
       if (val == null || val < 0 || !isValidEpochSec(ts)) continue;
       const t = Math.floor(ts);
-      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset);
-      const hourTs = floorToLocalHourWithOffset(t, tzOffsetMin, timeZone);
-      let bucket = buckets.get(hourTs);
-      if (!bucket) {
-        bucket = { wearableBySid: new Map(), phoneBySid: new Map() };
-        buckets.set(hourTs, bucket);
-      }
-      if (tzOffsetMin != null && bucket.tzOffsetMin == null) {
-        bucket.tzOffsetMin = tzOffsetMin;
-      }
+      const tzOffsetMin = extractEntryTzOffsetMin(obj, entry.zoneOffset) ?? undefined;
+      const phone = isPhoneStream(entry.sid);
       const sidKey = (entry.sid ?? '').trim();
-      const targetMap = isPhoneStream(entry.sid) ? bucket.phoneBySid : bucket.wearableBySid;
-      let stream = targetMap.get(sidKey);
-      if (!stream) {
-        stream = new Map();
-        targetMap.set(sidKey, stream);
+      parsed.push({ t, val: Math.round(val), phone, sidKey, tzOffsetMin });
+      if (!phone && tzOffsetMin != null) {
+        wearableAllTz.push({ t, tz: tzOffsetMin });
+        if (tzOffsetMin !== 0) {
+          wearableNonZeroTz.push({ t, tz: tzOffsetMin });
+        }
       }
-      stream.set(t, Math.max(stream.get(t) ?? 0, Math.round(val)));
     } catch {
       // skip malformed row
     }
+  }
+
+  wearableAllTz.sort((a, b) => a.t - b.t);
+  wearableNonZeroTz.sort((a, b) => a.t - b.t);
+
+  const findNearestTz = (
+    list: Array<{ t: number; tz: number }>,
+    targetT: number,
+    maxDeltaSec: number,
+  ): number | undefined => {
+    if (list.length === 0) return undefined;
+    let lo = 0;
+    let hi = list.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].t < targetT) lo = mid + 1;
+      else hi = mid;
+    }
+    let bestTz: number | undefined;
+    let bestDelta = maxDeltaSec + 1;
+    for (const idx of [lo - 1, lo, lo + 1]) {
+      if (idx < 0 || idx >= list.length) continue;
+      const delta = Math.abs(list[idx].t - targetT);
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        bestTz = list[idx].tz;
+      }
+    }
+    return bestDelta <= maxDeltaSec ? bestTz : undefined;
+  };
+
+  // Pass 2: partition both hardware wearable and phone streams by `sid` per local-hour bucket so
+  // distinct sources never double-count, and an off-wrist `0` heartbeat never wipes phone steps.
+  const buckets = new Map<
+    number,
+    {
+      wearableBySid: Map<string, Map<number, number>>;
+      phoneBySid: Map<string, Map<number, number>>;
+      wearableTzOffsetMin?: number;
+      phoneTzOffsetMin?: number;
+    }
+  >();
+
+  for (const row of parsed) {
+    let effectiveTz = row.tzOffsetMin;
+    if (effectiveTz === 0) {
+      // Prefer a non-zero wearable offset in the same ±1h window (handles default-zero phone
+      // or companion rows); for phone rows without an immediate wearable match, consult the
+      // nearest wearable observation within ±12h (preserving genuine UTC+0 wearable users).
+      const nearbyNonZero = findNearestTz(wearableNonZeroTz, row.t, 3600);
+      if (nearbyNonZero != null) {
+        effectiveTz = nearbyNonZero;
+      } else if (row.phone) {
+        const nearestWearable = findNearestTz(wearableAllTz, row.t, 43_200);
+        if (nearestWearable != null) {
+          effectiveTz = nearestWearable;
+        }
+      }
+    }
+
+    const hourTs = floorToLocalHourWithOffset(row.t, effectiveTz, timeZone);
+    let bucket = buckets.get(hourTs);
+    if (!bucket) {
+      bucket = { wearableBySid: new Map(), phoneBySid: new Map() };
+      buckets.set(hourTs, bucket);
+    }
+    if (effectiveTz != null) {
+      if (row.phone) {
+        if (bucket.phoneTzOffsetMin == null || (bucket.phoneTzOffsetMin === 0 && effectiveTz !== 0)) {
+          bucket.phoneTzOffsetMin = effectiveTz;
+        }
+      } else if (
+        bucket.wearableTzOffsetMin == null ||
+        (bucket.wearableTzOffsetMin === 0 && effectiveTz !== 0)
+      ) {
+        bucket.wearableTzOffsetMin = effectiveTz;
+      }
+    }
+    const targetMap = row.phone ? bucket.phoneBySid : bucket.wearableBySid;
+    let stream = targetMap.get(row.sidKey);
+    if (!stream) {
+      stream = new Map();
+      targetMap.set(row.sidKey, stream);
+    }
+    stream.set(row.t, Math.max(stream.get(row.t) ?? 0, row.val));
   }
 
   const out: Array<{ timestamp: number; total: number; tzOffsetMin?: number }> = [];
@@ -538,10 +618,14 @@ function aggregateHourlyMetric(
       if (sum > bestPhoneTotal) bestPhoneTotal = sum;
     }
     const total = bestWearableTotal > 0 ? bestWearableTotal : bestPhoneTotal;
+    const winningTz =
+      bestWearableTotal > 0
+        ? (bucket.wearableTzOffsetMin ?? bucket.phoneTzOffsetMin)
+        : (bucket.phoneTzOffsetMin ?? bucket.wearableTzOffsetMin);
     out.push({
       timestamp: hourTs,
       total,
-      ...(bucket.tzOffsetMin != null ? { tzOffsetMin: bucket.tzOffsetMin } : {}),
+      ...(winningTz != null ? { tzOffsetMin: winningTz } : {}),
     });
   }
   return out.sort((a, b) => a.timestamp - b.timestamp);

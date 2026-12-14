@@ -1,6 +1,6 @@
 import { Footprints } from 'lucide-react';
 import { memo, useState } from 'react';
-import { copy, type Lang } from '../../lib/i18n';
+import { type Lang, useCopy } from '../../lib/i18n';
 import type { DailyOverview } from '../../lib/types';
 import { HeartRateLineChart } from '../charts/HeartRateLineChart';
 import { InfoTip } from '../InfoTip';
@@ -12,7 +12,7 @@ interface HeartRateCardProps {
 }
 
 export const HeartRateCard = memo(function HeartRateCard({ lang, data }: HeartRateCardProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
   const [showStepsOverlay, setShowStepsOverlay] = useState(true);
 
   const totalZoneMin =

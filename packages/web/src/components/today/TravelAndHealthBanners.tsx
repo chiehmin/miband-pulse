@@ -2,7 +2,7 @@ import { ChevronRight, Plane, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { memo } from 'react';
 import { getDemoHealthAlertDate, getDemoTravelDate, IS_DEMO_MODE } from '../../lib/demoMode';
 import { formatUtcOffsetShort } from '../../lib/format';
-import { copy, type Lang } from '../../lib/i18n';
+import { type Lang, useCopy } from '../../lib/i18n';
 import type {
   DailyOverview,
   HealthMonitorReasonCode,
@@ -27,7 +27,7 @@ export const TravelAndHealthBanners = memo(function TravelAndHealthBanners({
   onSelectDate,
   onGoToday,
 }: TravelAndHealthBannersProps) {
-  const t = copy[lang];
+  const t = useCopy(lang);
 
   const healthReasonMap: Record<HealthMonitorReasonCode, string> = {
     rhr_hrv_strain: t.healthReasonRhrHrv,

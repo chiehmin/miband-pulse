@@ -38,7 +38,7 @@ function createTestConfig(): AppConfig {
 describe('DB query plans, HTTP ETag caching & sync optimizations (#18)', () => {
   it('eliminates TEMP B-TREE sorts on all range queries and uses covering indexes for hourly rollups', () => {
     const db = new PulseDatabase(':memory:', crypto.randomBytes(32));
-    const explain = (sql: string, params: unknown[]) =>
+    const explain = (sql: string, params: Array<string | number | null>) =>
       (db.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>)
         .map((r) => r.detail)
         .join(' | ');
@@ -79,6 +79,8 @@ describe('DB query plans, HTTP ETag caching & sync optimizations (#18)', () => {
         {
           startTime: startTs,
           endTime: startTs + 7 * 3600,
+          inBedStart: startTs,
+          inBedEnd: startTs + 7 * 3600,
           durationMin: 420,
           deepMin: 95,
           lightMin: 225,
@@ -91,6 +93,7 @@ describe('DB query plans, HTTP ETag caching & sync optimizations (#18)', () => {
           maxHrvMs: 80,
           hrvAnalysisTimeSec: startTs + 7 * 3600,
           avgHr: 52,
+          tzIn15Min: null,
         },
       ],
       'Asia/Taipei',
@@ -101,6 +104,8 @@ describe('DB query plans, HTTP ETag caching & sync optimizations (#18)', () => {
         {
           startTime: startTs,
           endTime: startTs + 7 * 3600,
+          inBedStart: startTs,
+          inBedEnd: startTs + 7 * 3600,
           durationMin: 420,
           deepMin: 0,
           lightMin: 0,
@@ -113,6 +118,7 @@ describe('DB query plans, HTTP ETag caching & sync optimizations (#18)', () => {
           maxHrvMs: null,
           hrvAnalysisTimeSec: null,
           avgHr: null,
+          tzIn15Min: null,
         },
       ],
       'Asia/Taipei',
