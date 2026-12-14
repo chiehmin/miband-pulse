@@ -1,8 +1,11 @@
 import {
+  buildAuthResetSyncStatus,
+  computeSyncFailureBackoffSec,
   createEmptySyncResult,
   DEFAULT_USER_ID,
   MiAuthExpiredError,
   pullMiFitnessWithAutoRefresh,
+  SYNC_FAILURE_BACKOFF_SEC,
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
@@ -10,7 +13,6 @@ import { PulseDatabase } from '../storage/db.js';
 
 export type { SyncResult };
 
-const FAILURE_BACKOFF_SEC = [5 * 60, 15 * 60, 60 * 60];
 const MAX_CONCURRENT_USER_SYNCS = 3;
 
 interface ActiveSyncEntry {
@@ -34,16 +36,11 @@ export class SyncScheduler {
     private readonly defaultIntervalMinutes: number,
   ) {}
 
-  private effectiveIntervalMinutes(userId: string): number {
-    if (this.db.hasCustomSyncInterval(userId)) {
-      return this.db.getUserProfile(userId).syncIntervalMinutes;
-    }
-    return this.defaultIntervalMinutes;
-  }
-
   private hasAnyScheduledUsers(): boolean {
     if (this.defaultIntervalMinutes > 0) return true;
-    return this.db.listUsers().some((u) => this.effectiveIntervalMinutes(u.id) > 0);
+    return this.db
+      .listUsersWithSyncMeta(this.defaultIntervalMinutes)
+      .some((u) => u.syncIntervalMinutes > 0);
   }
 
   start(): void {
@@ -111,21 +108,7 @@ export class SyncScheduler {
    */
   resetAuthStatus(userId = DEFAULT_USER_ID): void {
     const prev = this.db.getSyncStatus(userId);
-    this.db.saveSyncStatus(
-      {
-        ...prev,
-        lastSyncStatus:
-          prev.lastSyncStatus === 'error' || prev.lastSyncStatus === 'syncing'
-            ? prev.lastSyncAt
-              ? 'ok'
-              : 'idle'
-            : prev.lastSyncStatus,
-        lastSyncError: null,
-        consecutiveFailures: 0,
-        authExpired: false,
-      },
-      userId,
-    );
+    this.db.saveSyncStatus(buildAuthResetSyncStatus(prev), userId);
   }
 
   private isUserDue(status: SyncStatusInfo, intervalMin: number, nowSec: number): boolean {
@@ -135,13 +118,12 @@ export class SyncScheduler {
     const failures = status.consecutiveFailures ?? 0;
     const lastAttempt = status.lastAttemptAt ?? status.lastSyncAt ?? 0;
     if (failures > 0 && (status.lastSyncStatus === 'error' || lastAttempt > (status.lastSyncAt ?? 0))) {
-      const backoffSec =
-        FAILURE_BACKOFF_SEC[Math.min(failures - 1, FAILURE_BACKOFF_SEC.length - 1)];
+      const backoffSec = computeSyncFailureBackoffSec(failures);
       return nowSec - lastAttempt >= backoffSec;
     }
 
     if (!status.lastSyncAt) {
-      if (lastAttempt > 0 && nowSec - lastAttempt < FAILURE_BACKOFF_SEC[0]) return false;
+      if (lastAttempt > 0 && nowSec - lastAttempt < SYNC_FAILURE_BACKOFF_SEC[0]) return false;
       return true;
     }
     return nowSec - status.lastSyncAt >= intervalMin * 60;
@@ -152,14 +134,14 @@ export class SyncScheduler {
     this.tickBusy = true;
     try {
       const nowSec = Math.floor(Date.now() / 1000);
-      const dueUsers = this.db.listUsers().filter((user) => {
-        if (this.isSyncing(user.id)) return false;
-        const intervalMin = this.effectiveIntervalMinutes(user.id);
-        if (intervalMin <= 0) return false;
-        const status = this.db.getSyncStatus(user.id);
-        if (!this.isUserDue(status, intervalMin, nowSec)) return false;
-        return this.db.hasMiCredentials(user.id);
-      });
+      const dueUsers = this.db
+        .listUsersWithSyncMeta(this.defaultIntervalMinutes)
+        .filter((user) => {
+          if (!user.miConnected) return false;
+          if (this.isSyncing(user.id)) return false;
+          if (user.syncIntervalMinutes <= 0) return false;
+          return this.isUserDue(user.syncStatus, user.syncIntervalMinutes, nowSec);
+        });
 
       let idx = 0;
       await Promise.all(

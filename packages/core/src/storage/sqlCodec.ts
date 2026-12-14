@@ -1,4 +1,4 @@
-import { formatDateWithTzOffset } from '../miclient/parsers.js';
+import { formatDateWithTzOffset } from '../time/index.js';
 import type {
   CaloriesRecord,
   HeartRateSample,
@@ -10,7 +10,7 @@ import type {
   StressSample,
   WorkoutHrZonesSec,
   WorkoutRecord,
-} from '../miclient/types.js';
+} from '../domain/types.js';
 import type { StoredSleepRow, StoredWorkoutRow } from './types.js';
 
 export interface RawSleepSqlRow {

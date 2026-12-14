@@ -24,8 +24,8 @@
       "import": "./dist/analytics/index.js"
     },
     "./sync": {
-      "types": "./dist/sync/engine.d.ts",
-      "import": "./dist/sync/engine.js"
+      "types": "./dist/sync/index.d.ts",
+      "import": "./dist/sync/index.js"
     }
   },
   "scripts": {

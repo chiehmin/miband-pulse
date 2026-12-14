@@ -7,7 +7,7 @@ import {
   StepsRecord,
   StressSample,
   WorkoutRecord,
-} from '../miclient/types.js';
+} from '../domain/types.js';
 
 export const DEFAULT_USER_ID = 'default';
 

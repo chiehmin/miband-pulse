@@ -1,85 +1,63 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  buildLegacyDropIndexStatements,
-  buildMetricSchemaStatements,
-  buildMetricUpsertSpecs,
-  CaloriesRecord,
+  type CaloriesRecord,
   DEFAULT_USER_ID,
   DEFAULT_USER_PROFILE,
-  EMPTY_SYNC_STATUS,
-  encodeCaloriesParams,
-  encodeHeartRateParams,
-  encodeRestingHrParams,
-  encodeSleepParams,
-  encodeSpO2Params,
-  encodeStepsParams,
-  encodeStressParams,
-  encodeWorkoutParams,
-  HeartRateSample,
-  mapSleepRow,
-  mapWorkoutRow,
-  MiCredentials,
-  normalizeUserProfilePatch,
-  PulseDataReader,
-  RawSleepSqlRow,
-  RawWorkoutSqlRow,
-  RestingHrSample,
-  SCHEMA_VERSION,
-  SLEEP_COLUMN_ADDITIONS,
-  SleepSession,
-  SpO2Sample,
-  StepsRecord,
-  StoredSleepRow,
-  StoredWorkoutRow,
-  StressSample,
-  SyncStatusInfo,
-  UserProfileSettings,
-  UserRole,
-  WORKOUT_COLUMN_ADDITIONS,
-  WorkoutRecord,
+  type HeartRateSample,
+  type MiCredentials,
+  type PulseDataReader,
+  type RestingHrSample,
+  type SleepSession,
+  type SpO2Sample,
+  type StepsRecord,
+  type StoredSleepRow,
+  type StoredWorkoutRow,
+  type StressSample,
+  type SyncStatusInfo,
+  type UserProfileSettings,
+  type UserRole,
+  type WorkoutRecord,
 } from '@miband-pulse/core';
-import { decryptString, encryptString } from './secret.js';
+import { CredentialsRepository } from './credentialsRepo.js';
+import { KvRepository } from './kvRepo.js';
+import { MetricsRepository } from './metricsRepo.js';
+import { runServerMigrations } from './migrations.js';
+import {
+  type StoredUserRow,
+  type UserRecord,
+  UserRepository,
+  type UserSyncMetaRow,
+} from './userRepo.js';
 
 export {
   DEFAULT_USER_ID,
   DEFAULT_USER_PROFILE,
   type StoredSleepRow,
+  type StoredUserRow,
   type StoredWorkoutRow,
   type SyncStatusInfo,
   type UserProfileSettings,
+  type UserRecord,
   type UserRole,
+  type UserSyncMetaRow,
 };
 
-export interface UserRecord {
-  id: string;
-  username: string;
-  displayName: string;
-  role: UserRole;
-  createdAt: number;
-  hasPassword: boolean;
-}
-
-export interface StoredUserRow extends UserRecord {
-  passwordHash: string | null;
-}
-
-const USERNAME_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/i;
-const SERVER_METRIC_DDL = buildMetricSchemaStatements({ multiUser: true });
-const SERVER_LEGACY_DROP_INDEXES = buildLegacyDropIndexStatements({ multiUser: true });
-const SERVER_UPSERTS = buildMetricUpsertSpecs(true);
-
+/**
+ * Thin SQLite storage facade composing `KvRepository`, `UserRepository`,
+ * `CredentialsRepository`, and `MetricsRepository` while tracking per-user
+ * `dataVersion` counters for ETag / response-cache invalidation.
+ */
 export class PulseDatabase implements PulseDataReader {
   readonly db: DatabaseSync;
-  private hasAnyPasswordCache: boolean | null = null;
+  readonly kv: KvRepository;
+  readonly users: UserRepository;
+  readonly credentials: CredentialsRepository;
+  readonly metrics: MetricsRepository;
   private readonly userDataVersion = new Map<string, number>();
 
-  constructor(
-    dbPath: string,
-    private readonly masterKey: Buffer,
-  ) {
+  constructor(dbPath: string, masterKey: Buffer) {
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
@@ -88,438 +66,26 @@ export class PulseDatabase implements PulseDataReader {
     this.db.exec('PRAGMA synchronous = NORMAL;');
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA foreign_keys = ON;');
-    this.migrate();
-  }
 
-  private migrate(): void {
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS kv_store (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
+    const bump = (userId: string) => this.bumpDataVersion(userId);
+    const onDeleteUser = (userId: string) => {
+      this.userDataVersion.delete(userId);
+    };
 
-      CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY,
-        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-        display_name TEXT NOT NULL,
-        password_hash TEXT,
-        role TEXT NOT NULL DEFAULT 'member',
-        created_at INTEGER NOT NULL
-      );
-    `);
+    this.kv = new KvRepository(this.db);
+    this.users = new UserRepository(this.db, this.kv, masterKey, bump, onDeleteUser);
+    this.credentials = new CredentialsRepository(this.db, this.kv, masterKey, bump);
+    this.metrics = new MetricsRepository(this.db, this.kv, this.credentials, bump);
 
-    // Ensure default admin account always exists for backward-compatible upgrades
-    this.db
-      .prepare(
-        `INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role, created_at)
-         VALUES (?, 'admin', 'Admin', NULL, 'admin', ?)`,
-      )
-      .run(DEFAULT_USER_ID, Math.floor(Date.now() / 1000));
-
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS user_kv (
-        user_id TEXT NOT NULL,
-        key TEXT NOT NULL,
-        value TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (user_id, key),
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-      );
-      DROP INDEX IF EXISTS idx_user_kv_key_value;
-      CREATE INDEX IF NOT EXISTS idx_user_kv_token_hash
-        ON user_kv(value) WHERE key = 'personal_api_token_hash';
-    `);
-
-    const hrCols = this.db.prepare('PRAGMA table_info(heart_rate_samples)').all() as Array<{
-      name: string;
-    }>;
-
-    if (hrCols.length > 0 && !hrCols.some((c) => c.name === 'user_id')) {
-      this.migrateLegacyV1ToMultiUser();
-    }
-
-    this.db.exec([...SERVER_METRIC_DDL, ...SERVER_LEGACY_DROP_INDEXES].join('\n'));
-
-    // Upgrade existing v2/v3/v4 sleep_sessions and workouts tables with nullable v4/v5 columns
-    const sleepCols = new Set(
-      (
-        this.db.prepare('PRAGMA table_info(sleep_sessions)').all() as Array<{ name: string }>
-      ).map((c) => c.name),
+    runServerMigrations(
+      this.db,
+      (k) => this.kv.getKv(k),
+      (k, v) => this.kv.setKv(k, v),
     );
-    for (const [col, type] of SLEEP_COLUMN_ADDITIONS) {
-      if (!sleepCols.has(col)) {
-        this.db.exec(`ALTER TABLE sleep_sessions ADD COLUMN ${col} ${type};`);
-      }
-    }
-
-    const workoutCols = new Set(
-      (
-        this.db.prepare('PRAGMA table_info(workouts)').all() as Array<{ name: string }>
-      ).map((c) => c.name),
-    );
-    for (const [col, type] of WORKOUT_COLUMN_ADDITIONS) {
-      if (!workoutCols.has(col)) {
-        this.db.exec(`ALTER TABLE workouts ADD COLUMN ${col} ${type};`);
-      }
-    }
-
-    if (this.getKv('schema_version') !== String(SCHEMA_VERSION)) {
-      this.setKv('schema_version', String(SCHEMA_VERSION));
-    }
-  }
-
-  private migrateLegacyV1ToMultiUser(): void {
-    this.db.exec('PRAGMA foreign_keys = OFF;');
-    this.db.exec('BEGIN;');
-    try {
-      this.db.exec(`
-        CREATE TABLE heart_rate_samples_v2 (
-          user_id TEXT NOT NULL DEFAULT 'default',
-          ts INTEGER NOT NULL,
-          date TEXT NOT NULL,
-          bpm INTEGER NOT NULL,
-          source TEXT NOT NULL DEFAULT 'heart_rate',
-          PRIMARY KEY (user_id, ts),
-          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-        INSERT INTO heart_rate_samples_v2 (user_id, ts, date, bpm, source)
-        SELECT 'default', ts, date, bpm, source FROM heart_rate_samples;
-        DROP TABLE heart_rate_samples;
-        ALTER TABLE heart_rate_samples_v2 RENAME TO heart_rate_samples;
-        CREATE INDEX idx_hr_user_date ON heart_rate_samples(user_id, date);
-
-        CREATE TABLE resting_hr_daily_v2 (
-          user_id TEXT NOT NULL DEFAULT 'default',
-          date TEXT NOT NULL,
-          ts INTEGER NOT NULL,
-          bpm INTEGER NOT NULL,
-          PRIMARY KEY (user_id, date),
-          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-        INSERT INTO resting_hr_daily_v2 (user_id, date, ts, bpm)
-        SELECT 'default', date, ts, bpm FROM resting_hr_daily;
-        DROP TABLE resting_hr_daily;
-        ALTER TABLE resting_hr_daily_v2 RENAME TO resting_hr_daily;
-
-        CREATE TABLE sleep_sessions_v2 (
-          user_id TEXT NOT NULL DEFAULT 'default',
-          start_ts INTEGER NOT NULL,
-          end_ts INTEGER NOT NULL,
-          date TEXT NOT NULL,
-          duration_min INTEGER NOT NULL,
-          deep_min INTEGER NOT NULL,
-          light_min INTEGER NOT NULL,
-          rem_min INTEGER NOT NULL,
-          awake_min INTEGER NOT NULL,
-          efficiency INTEGER NOT NULL,
-          stages_json TEXT NOT NULL,
-          avg_hrv REAL,
-          min_hrv REAL,
-          max_hrv REAL,
-          hrv_ts INTEGER,
-          avg_hr INTEGER,
-          PRIMARY KEY (user_id, start_ts),
-          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-        INSERT INTO sleep_sessions_v2 (
-          user_id, start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
-          efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
-        )
-        SELECT 'default', start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
-          efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr
-        FROM sleep_sessions;
-        DROP TABLE sleep_sessions;
-        ALTER TABLE sleep_sessions_v2 RENAME TO sleep_sessions;
-        CREATE INDEX idx_sleep_user_date ON sleep_sessions(user_id, date);
-
-        CREATE TABLE spo2_samples_v2 (
-          user_id TEXT NOT NULL DEFAULT 'default',
-          ts INTEGER NOT NULL,
-          date TEXT NOT NULL,
-          value INTEGER NOT NULL,
-          PRIMARY KEY (user_id, ts),
-          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-        INSERT INTO spo2_samples_v2 (user_id, ts, date, value)
-        SELECT 'default', ts, date, value FROM spo2_samples;
-        DROP TABLE spo2_samples;
-        ALTER TABLE spo2_samples_v2 RENAME TO spo2_samples;
-        CREATE INDEX idx_spo2_user_date ON spo2_samples(user_id, date);
-
-        CREATE TABLE steps_hourly_v2 (
-          user_id TEXT NOT NULL DEFAULT 'default',
-          ts INTEGER NOT NULL,
-          date TEXT NOT NULL,
-          steps INTEGER NOT NULL,
-          PRIMARY KEY (user_id, ts),
-          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        );
-        INSERT INTO steps_hourly_v2 (user_id, ts, date, steps)
-        SELECT 'default', ts, date, steps FROM steps_hourly;
-        DROP TABLE steps_hourly;
-        ALTER TABLE steps_hourly_v2 RENAME TO steps_hourly;
-        CREATE INDEX idx_steps_user_date ON steps_hourly(user_id, date);
-
-        INSERT OR IGNORE INTO user_kv (user_id, key, value, updated_at)
-        SELECT 'default', key, value, updated_at FROM kv_store
-        WHERE key IN ('mi_credentials', 'mi_device_id', 'user_profile', 'sync_status');
-
-        DELETE FROM kv_store
-        WHERE key IN ('mi_credentials', 'mi_device_id', 'user_profile', 'sync_status');
-      `);
-      this.setKv('schema_version', '2');
-      this.db.exec('COMMIT;');
-    } catch (err) {
-      this.db.exec('ROLLBACK;');
-      throw err;
-    } finally {
-      this.db.exec('PRAGMA foreign_keys = ON;');
-    }
   }
 
   close(): void {
     this.db.close();
-  }
-
-  // --- Key-Value helpers (global & per-user) ---
-
-  private setKv(key: string, value: string): void {
-    const stmt = this.db.prepare(
-      `INSERT INTO kv_store (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    );
-    stmt.run(key, value, Math.floor(Date.now() / 1000));
-  }
-
-  private getKv(key: string): string | null {
-    const row = this.db.prepare('SELECT value FROM kv_store WHERE key = ?').get(key) as
-      | { value: string }
-      | undefined;
-    return row?.value ?? null;
-  }
-
-  // --- Anonymous instance identity (opt-out usage analytics) ---
-
-  /**
-   * Returns this deployment's random instance UUID, generating it on first use.
-   * `createdAt` (unix seconds) is the earliest known install time: for upgraded
-   * databases it falls back to the default admin row's creation time.
-   */
-  private runInTransaction<T>(fn: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE;');
-    try {
-      const result = fn();
-      this.db.exec('COMMIT;');
-      return result;
-    } catch (err) {
-      try {
-        this.db.exec('ROLLBACK;');
-      } catch {
-        // ignore rollback error
-      }
-      throw err;
-    }
-  }
-
-  getInstanceInfo(): { id: string; createdAt: number } {
-    let id = this.getKv('instance_id');
-    let createdAt = Number(this.getKv('instance_created_at') ?? 0);
-    if (!id || !Number.isFinite(createdAt) || createdAt <= 0) {
-      return this.runInTransaction(() => {
-        const existingId = this.getKv('instance_id');
-        const existingAt = Number(this.getKv('instance_created_at') ?? 0);
-        if (existingId && Number.isFinite(existingAt) && existingAt > 0) {
-          return { id: existingId, createdAt: existingAt };
-        }
-        const nowSec = Math.floor(Date.now() / 1000);
-        const row = this.db.prepare('SELECT MIN(created_at) AS first FROM users').get() as
-          | { first: number | null }
-          | undefined;
-        const firstUserAt = Number(row?.first ?? 0);
-        const resolvedAt = firstUserAt > 0 && firstUserAt <= nowSec ? firstUserAt : nowSec;
-        const resolvedId = existingId || crypto.randomUUID();
-        this.setKv('instance_id', resolvedId);
-        this.setKv('instance_created_at', String(resolvedAt));
-        // Databases that existed before analytics IDs were introduced are upgrades,
-        // not new installs: pre-claim the one-time install heartbeat for them.
-        if (nowSec - resolvedAt > 86_400 && this.getKv('telemetry_install') === null) {
-          this.setKv('telemetry_install', 'upgraded');
-        }
-        return { id: resolvedId, createdAt: resolvedAt };
-      });
-    }
-    return { id, createdAt };
-  }
-
-  /**
-   * Returns which instance-wide heartbeat periods have not yet been delivered.
-   */
-  getPendingTelemetryPeriods(periods: { day: string; month: string }): {
-    install: boolean;
-    daily: boolean;
-    monthly: boolean;
-  } {
-    this.getInstanceInfo();
-    return {
-      install: this.getKv('telemetry_install') === null,
-      daily: this.getKv('telemetry_daily') !== periods.day,
-      monthly: this.getKv('telemetry_monthly') !== periods.month,
-    };
-  }
-
-  getLastTelemetryVersion(): string | null {
-    this.getInstanceInfo();
-    return this.getKv('telemetry_version');
-  }
-
-  /**
-   * Records delivered instance-wide heartbeat periods after Umami accepts them.
-   */
-  ackTelemetryPeriods(
-    periods: { day: string; month: string },
-    acked: { install?: boolean; daily?: boolean; monthly?: boolean; appVersion?: string },
-  ): void {
-    this.getInstanceInfo();
-    this.db.exec('BEGIN IMMEDIATE;');
-    try {
-      if (acked.install && this.getKv('telemetry_install') === null) {
-        this.setKv('telemetry_install', periods.day);
-      }
-      if (acked.daily) {
-        this.setKv('telemetry_daily', periods.day);
-      }
-      if (acked.monthly) {
-        this.setKv('telemetry_monthly', periods.month);
-      }
-      if (acked.appVersion && acked.appVersion.trim()) {
-        this.setKv('telemetry_version', acked.appVersion.trim().slice(0, 64));
-      }
-      this.db.exec('COMMIT;');
-    } catch (err) {
-      this.db.exec('ROLLBACK;');
-      throw err;
-    }
-  }
-
-  /**
-   * Resets any stale 'syncing' status left behind by a previous process crash or SIGTERM.
-   */
-  resetStaleSyncingStatuses(): void {
-    for (const user of this.listUsers()) {
-      const status = this.getSyncStatus(user.id);
-      if (status.lastSyncStatus === 'syncing') {
-        this.saveSyncStatus(
-          { ...status, lastSyncStatus: status.lastSyncAt ? 'ok' : 'idle' },
-          user.id,
-        );
-      }
-    }
-  }
-
-  private setUserKv(userId: string, key: string, value: string): void {
-    const stmt = this.db.prepare(
-      `INSERT INTO user_kv (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    );
-    stmt.run(userId, key, value, Math.floor(Date.now() / 1000));
-  }
-
-  private getUserKv(userId: string, key: string): string | null {
-    const stmt = this.db.prepare('SELECT value FROM user_kv WHERE user_id = ? AND key = ?');
-    const row = stmt.get(userId, key) as { value: string } | undefined;
-    return row?.value ?? null;
-  }
-
-  private deleteUserKv(userId: string, key: string): void {
-    this.db.prepare('DELETE FROM user_kv WHERE user_id = ? AND key = ?').run(userId, key);
-  }
-
-  // --- User Management ---
-
-  private mapStoredUser(row: {
-    id: string;
-    username: string;
-    display_name: string;
-    password_hash: string | null;
-    role: string;
-    created_at: number;
-  }): StoredUserRow {
-    const role: UserRole = row.role === 'admin' ? 'admin' : 'member';
-    return {
-      id: row.id,
-      username: row.username,
-      displayName: row.display_name,
-      role,
-      createdAt: row.created_at,
-      hasPassword: Boolean(row.password_hash),
-      passwordHash: row.password_hash,
-    };
-  }
-
-  listUsers(): UserRecord[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, username, display_name, password_hash, role, created_at
-         FROM users
-         ORDER BY CASE WHEN id = 'default' THEN 0 ELSE 1 END, created_at ASC`,
-      )
-      .all() as Array<{
-      id: string;
-      username: string;
-      display_name: string;
-      password_hash: string | null;
-      role: string;
-      created_at: number;
-    }>;
-    return rows.map((r) => {
-      const mapped = this.mapStoredUser(r);
-      const { passwordHash: _omit, ...pub } = mapped;
-      return pub;
-    });
-  }
-
-  getUserById(id: string): StoredUserRow | null {
-    const row = this.db
-      .prepare(
-        'SELECT id, username, display_name, password_hash, role, created_at FROM users WHERE id = ?',
-      )
-      .get(id) as
-      | {
-          id: string;
-          username: string;
-          display_name: string;
-          password_hash: string | null;
-          role: string;
-          created_at: number;
-        }
-      | undefined;
-    return row ? this.mapStoredUser(row) : null;
-  }
-
-  getUserByUsername(username: string): StoredUserRow | null {
-    const normalized = username.trim();
-    if (!normalized) return null;
-    const row = this.db
-      .prepare(
-        'SELECT id, username, display_name, password_hash, role, created_at FROM users WHERE username = ?',
-      )
-      .get(normalized) as
-      | {
-          id: string;
-          username: string;
-          display_name: string;
-          password_hash: string | null;
-          role: string;
-          created_at: number;
-        }
-      | undefined;
-    return row ? this.mapStoredUser(row) : null;
-  }
-
-  countUsers(): number {
-    const row = this.db.prepare('SELECT COUNT(*) as cnt FROM users').get() as { cnt: number };
-    return Number(row?.cnt ?? 0);
   }
 
   getDataVersion(userId = DEFAULT_USER_ID): number {
@@ -530,20 +96,59 @@ export class PulseDatabase implements PulseDataReader {
     this.userDataVersion.set(userId, (this.userDataVersion.get(userId) ?? 0) + 1);
   }
 
-  hasAnyUserPassword(): boolean {
-    if (this.hasAnyPasswordCache !== null) return this.hasAnyPasswordCache;
-    const row = this.db
-      .prepare("SELECT 1 as found FROM users WHERE password_hash IS NOT NULL AND password_hash != '' LIMIT 1")
-      .get() as { found: number } | undefined;
-    this.hasAnyPasswordCache = Boolean(row?.found);
-    return this.hasAnyPasswordCache;
+  // --- Anonymous instance identity & telemetry ---
+
+  getInstanceInfo(): { id: string; createdAt: number } {
+    return this.kv.getInstanceInfo();
   }
 
-  private countAdmins(): number {
-    const row = this.db
-      .prepare("SELECT COUNT(*) as cnt FROM users WHERE role = 'admin'")
-      .get() as { cnt: number };
-    return Number(row?.cnt ?? 0);
+  getPendingTelemetryPeriods(periods: { day: string; month: string }): {
+    install: boolean;
+    daily: boolean;
+    monthly: boolean;
+  } {
+    return this.kv.getPendingTelemetryPeriods(periods);
+  }
+
+  getLastTelemetryVersion(): string | null {
+    return this.kv.getLastTelemetryVersion();
+  }
+
+  ackTelemetryPeriods(
+    periods: { day: string; month: string },
+    acked: { install?: boolean; daily?: boolean; monthly?: boolean; appVersion?: string },
+  ): void {
+    this.kv.ackTelemetryPeriods(periods, acked);
+  }
+
+  // --- Users, Profiles & Sync Status ---
+
+  resetStaleSyncingStatuses(): void {
+    this.users.resetStaleSyncingStatuses();
+  }
+
+  listUsers(): UserRecord[] {
+    return this.users.listUsers();
+  }
+
+  listUsersWithSyncMeta(defaultSyncIntervalMinutes?: number): UserSyncMetaRow[] {
+    return this.users.listUsersWithSyncMeta(defaultSyncIntervalMinutes);
+  }
+
+  getUserById(id: string): StoredUserRow | null {
+    return this.users.getUserById(id);
+  }
+
+  getUserByUsername(username: string): StoredUserRow | null {
+    return this.users.getUserByUsername(username);
+  }
+
+  countUsers(): number {
+    return this.users.countUsers();
+  }
+
+  hasAnyUserPassword(): boolean {
+    return this.users.hasAnyUserPassword();
   }
 
   createUser(input: {
@@ -552,35 +157,7 @@ export class PulseDatabase implements PulseDataReader {
     passwordHash?: string | null;
     role?: UserRole;
   }): UserRecord {
-    const username = input.username.trim().toLowerCase();
-    const displayName = input.displayName.trim();
-    if (!USERNAME_RE.test(username)) {
-      throw new Error('Username must be 2–32 characters (letters, digits, _ or -).');
-    }
-    if (!displayName) {
-      throw new Error('Display name is required.');
-    }
-    if (displayName.length > 64) {
-      throw new Error('Display name must be 64 characters or fewer.');
-    }
-    if (this.getUserByUsername(username)) {
-      throw new Error(`Username "${username}" is already taken.`);
-    }
-
-    const id = `usr_${crypto.randomBytes(6).toString('hex')}`;
-    const role: UserRole = input.role === 'admin' ? 'admin' : 'member';
-    const createdAt = Math.floor(Date.now() / 1000);
-    this.db
-      .prepare(
-        `INSERT INTO users (id, username, display_name, password_hash, role, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(id, username, displayName, input.passwordHash ?? null, role, createdAt);
-    this.hasAnyPasswordCache = null;
-
-    const created = this.getUserById(id)!;
-    const { passwordHash: _omit, ...pub } = created;
-    return pub;
+    return this.users.createUser(input);
   }
 
   updateUser(
@@ -592,170 +169,30 @@ export class PulseDatabase implements PulseDataReader {
       role?: UserRole;
     },
   ): UserRecord {
-    const existing = this.getUserById(id);
-    if (!existing) {
-      throw new Error('User not found.');
-    }
-
-    let nextUsername = existing.username;
-    if (patch.username !== undefined) {
-      const normalized = patch.username.trim().toLowerCase();
-      if (!USERNAME_RE.test(normalized)) {
-        throw new Error('Username must be 2–32 characters (letters, digits, _ or -).');
-      }
-      const conflict = this.getUserByUsername(normalized);
-      if (conflict && conflict.id !== id) {
-        throw new Error(`Username "${normalized}" is already taken.`);
-      }
-      nextUsername = normalized;
-    }
-
-    let nextDisplayName = existing.displayName;
-    if (patch.displayName !== undefined) {
-      const trimmed = patch.displayName.trim();
-      if (!trimmed) {
-        throw new Error('Display name cannot be empty.');
-      }
-      if (trimmed.length > 64) {
-        throw new Error('Display name must be 64 characters or fewer.');
-      }
-      nextDisplayName = trimmed;
-    }
-
-    let nextRole = existing.role;
-    if (patch.role !== undefined) {
-      if (patch.role !== 'admin' && patch.role !== 'member') {
-        throw new Error('Role must be either "admin" or "member".');
-      }
-      const candidate: UserRole = patch.role;
-      if (existing.role === 'admin' && candidate !== 'admin' && this.countAdmins() <= 1) {
-        throw new Error('Cannot demote the last admin account.');
-      }
-      nextRole = candidate;
-    }
-
-    const nextPasswordHash =
-      patch.passwordHash !== undefined ? patch.passwordHash : existing.passwordHash;
-
-    this.db
-      .prepare(
-        `UPDATE users
-         SET username = ?, display_name = ?, password_hash = ?, role = ?
-         WHERE id = ?`,
-      )
-      .run(nextUsername, nextDisplayName, nextPasswordHash, nextRole, id);
-    this.hasAnyPasswordCache = null;
-
-    const updated = this.getUserById(id)!;
-    const { passwordHash: _omit, ...pub } = updated;
-    return pub;
+    return this.users.updateUser(id, patch);
   }
 
   deleteUser(id: string): boolean {
-    if (id === DEFAULT_USER_ID) {
-      throw new Error('Cannot delete the primary default admin account.');
-    }
-    const existing = this.getUserById(id);
-    if (!existing) return false;
-    if (existing.role === 'admin' && this.countAdmins() <= 1) {
-      throw new Error('Cannot delete the last admin account.');
-    }
-    const result = this.db.prepare('DELETE FROM users WHERE id = ?').run(id);
-    this.hasAnyPasswordCache = null;
-    this.userDataVersion.delete(id);
-    return Number(result.changes ?? 0) > 0;
+    return this.users.deleteUser(id);
   }
 
-  // --- Per-User Personal API Token (for iOS Shortcuts export) ---
-
   getOrCreatePersonalApiToken(userId = DEFAULT_USER_ID): string {
-    const encrypted = this.getUserKv(userId, 'personal_api_token');
-    if (encrypted) {
-      try {
-        const token = decryptString(encrypted, this.masterKey);
-        if (token) return token;
-      } catch {
-        // Rotate if unreadable
-      }
-    }
-    return this.rotatePersonalApiToken(userId);
+    return this.users.getOrCreatePersonalApiToken(userId);
   }
 
   rotatePersonalApiToken(userId = DEFAULT_USER_ID): string {
-    const token = `mpk_${crypto.randomBytes(16).toString('hex')}`;
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const encrypted = encryptString(token, this.masterKey);
-    this.runInTransaction(() => {
-      this.setUserKv(userId, 'personal_api_token', encrypted);
-      this.setUserKv(userId, 'personal_api_token_hash', tokenHash);
-    });
-    return token;
+    return this.users.rotatePersonalApiToken(userId);
   }
 
   findUserIdByPersonalApiToken(token: string): string | null {
-    const trimmed = token.trim();
-    if (!trimmed) return null;
-    const tokenHash = crypto.createHash('sha256').update(trimmed).digest('hex');
-    const row = this.db
-      .prepare("SELECT user_id FROM user_kv WHERE key = 'personal_api_token_hash' AND value = ?")
-      .get(tokenHash) as { user_id: string } | undefined;
-    return row?.user_id ?? null;
+    return this.users.findUserIdByPersonalApiToken(token);
   }
-
-  // --- Mi Credentials (AES-256-GCM encrypted at rest) ---
-
-  saveMiCredentials(creds: MiCredentials, userId = DEFAULT_USER_ID): void {
-    const encrypted = encryptString(JSON.stringify(creds), this.masterKey);
-    this.runInTransaction(() => {
-      this.setUserKv(userId, 'mi_credentials', encrypted);
-      this.setUserKv(userId, 'mi_device_id', creds.deviceId);
-    });
-    this.bumpDataVersion(userId);
-  }
-
-  hasMiCredentials(userId = DEFAULT_USER_ID): boolean {
-    const row = this.db
-      .prepare("SELECT 1 as found FROM user_kv WHERE user_id = ? AND key = 'mi_credentials' LIMIT 1")
-      .get(userId) as { found: number } | undefined;
-    return Boolean(row?.found);
-  }
-
-  loadMiCredentials(userId = DEFAULT_USER_ID): MiCredentials | null {
-    const encrypted = this.getUserKv(userId, 'mi_credentials');
-    if (!encrypted) return null;
-    try {
-      return JSON.parse(decryptString(encrypted, this.masterKey)) as MiCredentials;
-    } catch {
-      return null;
-    }
-  }
-
-  clearMiCredentials(userId = DEFAULT_USER_ID): void {
-    this.deleteUserKv(userId, 'mi_credentials');
-    this.bumpDataVersion(userId);
-  }
-
-  getStableDeviceId(userId = DEFAULT_USER_ID): string | null {
-    return this.getUserKv(userId, 'mi_device_id');
-  }
-
-  // --- User Profile ---
 
   getUserProfile(
     userId = DEFAULT_USER_ID,
     defaultSyncIntervalMinutes?: number,
   ): UserProfileSettings {
-    const base: UserProfileSettings =
-      defaultSyncIntervalMinutes !== undefined
-        ? { ...DEFAULT_USER_PROFILE, syncIntervalMinutes: defaultSyncIntervalMinutes }
-        : { ...DEFAULT_USER_PROFILE };
-    const raw = this.getUserKv(userId, 'user_profile');
-    if (!raw) return base;
-    try {
-      return { ...base, ...(JSON.parse(raw) as Partial<UserProfileSettings>) };
-    } catch {
-      return base;
-    }
+    return this.users.getUserProfile(userId, defaultSyncIntervalMinutes);
   }
 
   saveUserProfile(
@@ -763,79 +200,47 @@ export class PulseDatabase implements PulseDataReader {
     userId = DEFAULT_USER_ID,
     defaultSyncIntervalMinutes?: number,
   ): UserProfileSettings {
-    const hadCustomInterval = this.hasCustomSyncInterval(userId);
-    const current = this.getUserProfile(userId, defaultSyncIntervalMinutes);
-    const next = normalizeUserProfilePatch(current, partial);
-
-    // Keep env SYNC_INTERVAL_MINUTES active unless the user explicitly overrides it to a distinct value.
-    const explicitInterval =
-      Object.prototype.hasOwnProperty.call(partial, 'syncIntervalMinutes') &&
-      partial.syncIntervalMinutes !== undefined;
-    const shouldPersistInterval =
-      hadCustomInterval ||
-      (explicitInterval &&
-        (defaultSyncIntervalMinutes === undefined ||
-          next.syncIntervalMinutes !== defaultSyncIntervalMinutes));
-
-    if (shouldPersistInterval) {
-      this.setUserKv(userId, 'user_profile', JSON.stringify(next));
-    } else {
-      const { syncIntervalMinutes: _omit, ...withoutInterval } = next;
-      this.setUserKv(userId, 'user_profile', JSON.stringify(withoutInterval));
-    }
-    this.bumpDataVersion(userId);
-    return next;
+    return this.users.saveUserProfile(partial, userId, defaultSyncIntervalMinutes);
   }
 
-  // --- Sync Status ---
-
   getSyncStatus(userId = DEFAULT_USER_ID): SyncStatusInfo {
-    const raw = this.getUserKv(userId, 'sync_status');
-    if (!raw) return { ...EMPTY_SYNC_STATUS };
-    try {
-      return JSON.parse(raw) as SyncStatusInfo;
-    } catch {
-      return { ...EMPTY_SYNC_STATUS };
-    }
+    return this.users.getSyncStatus(userId);
   }
 
   saveSyncStatus(status: SyncStatusInfo, userId = DEFAULT_USER_ID): void {
-    this.setUserKv(userId, 'sync_status', JSON.stringify(status));
-    this.bumpDataVersion(userId);
+    this.users.saveSyncStatus(status, userId);
   }
 
   hasCustomSyncInterval(userId = DEFAULT_USER_ID): boolean {
-    const raw = this.getUserKv(userId, 'user_profile');
-    if (!raw) return false;
-    try {
-      const parsed = JSON.parse(raw) as Partial<UserProfileSettings>;
-      return typeof parsed.syncIntervalMinutes === 'number';
-    } catch {
-      return false;
-    }
+    return this.users.hasCustomSyncInterval(userId);
   }
+
+  // --- Mi Credentials ---
+
+  saveMiCredentials(creds: MiCredentials, userId = DEFAULT_USER_ID): void {
+    this.credentials.saveMiCredentials(creds, userId);
+  }
+
+  hasMiCredentials(userId = DEFAULT_USER_ID): boolean {
+    return this.credentials.hasMiCredentials(userId);
+  }
+
+  loadMiCredentials(userId = DEFAULT_USER_ID): MiCredentials | null {
+    return this.credentials.loadMiCredentials(userId);
+  }
+
+  clearMiCredentials(userId = DEFAULT_USER_ID): void {
+    this.credentials.clearMiCredentials(userId);
+  }
+
+  getStableDeviceId(userId = DEFAULT_USER_ID): string | null {
+    return this.credentials.getStableDeviceId(userId);
+  }
+
+  // --- Metrics Writes & Maintenance ---
 
   getLatestHeartRateTimestamp(userId = DEFAULT_USER_ID): number | null {
-    const row = this.db
-      .prepare('SELECT MAX(ts) AS max_ts FROM heart_rate_samples WHERE user_id = ?')
-      .get(userId) as { max_ts: number | null } | undefined;
-    return row?.max_ts != null ? Number(row.max_ts) : null;
-  }
-
-  // --- Upserts ---
-
-  private upsertTableInTx<T>(
-    sql: string,
-    items: readonly T[],
-    userId: string,
-    encode: (item: T) => unknown[],
-  ): void {
-    if (items.length === 0) return;
-    const stmt = this.db.prepare(sql);
-    for (const item of items) {
-      const params = encode(item) as Array<string | number | null>;
-      stmt.run(userId, ...params);
-    }
+    return this.metrics.getLatestHeartRateTimestamp(userId);
   }
 
   upsertHeartRateSamples(
@@ -843,25 +248,11 @@ export class PulseDatabase implements PulseDataReader {
     timeZone: string,
     userId = DEFAULT_USER_ID,
   ): number {
-    if (samples.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.heartRate.singleRowSql, samples, userId, (s) =>
-        encodeHeartRateParams(s, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return samples.length;
+    return this.metrics.upsertHeartRateSamples(samples, timeZone, userId);
   }
 
   upsertRestingHr(samples: RestingHrSample[], userId = DEFAULT_USER_ID): number {
-    if (samples.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.restingHr.singleRowSql, samples, userId, (s) =>
-        encodeRestingHrParams(s),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return samples.length;
+    return this.metrics.upsertRestingHr(samples, userId);
   }
 
   upsertSleepSessions(
@@ -869,25 +260,11 @@ export class PulseDatabase implements PulseDataReader {
     timeZone: string,
     userId = DEFAULT_USER_ID,
   ): number {
-    if (sessions.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.sleep.singleRowSql, sessions, userId, (s) =>
-        encodeSleepParams(s, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return sessions.length;
+    return this.metrics.upsertSleepSessions(sessions, timeZone, userId);
   }
 
   upsertSpO2(samples: SpO2Sample[], timeZone: string, userId = DEFAULT_USER_ID): number {
-    if (samples.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.spo2.singleRowSql, samples, userId, (s) =>
-        encodeSpO2Params(s, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return samples.length;
+    return this.metrics.upsertSpO2(samples, timeZone, userId);
   }
 
   upsertStressSamples(
@@ -895,53 +272,21 @@ export class PulseDatabase implements PulseDataReader {
     timeZone: string,
     userId = DEFAULT_USER_ID,
   ): number {
-    if (samples.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.stress.singleRowSql, samples, userId, (s) =>
-        encodeStressParams(s, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return samples.length;
+    return this.metrics.upsertStressSamples(samples, timeZone, userId);
   }
 
   upsertSteps(records: StepsRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
-    if (records.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.steps.singleRowSql, records, userId, (r) =>
-        encodeStepsParams(r, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return records.length;
+    return this.metrics.upsertSteps(records, timeZone, userId);
   }
 
   upsertWorkouts(records: WorkoutRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
-    if (records.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.workouts.singleRowSql, records, userId, (w) =>
-        encodeWorkoutParams(w, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return records.length;
+    return this.metrics.upsertWorkouts(records, timeZone, userId);
   }
 
   upsertCalories(records: CaloriesRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
-    if (records.length === 0) return 0;
-    this.runInTransaction(() => {
-      this.upsertTableInTx(SERVER_UPSERTS.calories.singleRowSql, records, userId, (r) =>
-        encodeCaloriesParams(r, timeZone),
-      );
-    });
-    this.bumpDataVersion(userId);
-    return records.length;
+    return this.metrics.upsertCalories(records, timeZone, userId);
   }
 
-  /**
-   * Atomically persists a full synced metric batch + sync status (+ optional refreshed
-   * credentials) in a single SQLite transaction so crashes/SIGTERM never leave partial data.
-   */
   commitSyncBatch(
     batch: {
       heartRate: HeartRateSample[];
@@ -958,53 +303,21 @@ export class PulseDatabase implements PulseDataReader {
     doneStatus: SyncStatusInfo,
     updatedCreds?: MiCredentials,
   ): void {
-    this.runInTransaction(() => {
-      if (updatedCreds) {
-        const encrypted = encryptString(JSON.stringify(updatedCreds), this.masterKey);
-        this.setUserKv(userId, 'mi_credentials', encrypted);
-        this.setUserKv(userId, 'mi_device_id', updatedCreds.deviceId);
-      }
-      this.upsertTableInTx(SERVER_UPSERTS.heartRate.singleRowSql, batch.heartRate, userId, (s) =>
-        encodeHeartRateParams(s, timeZone),
-      );
-      this.upsertTableInTx(SERVER_UPSERTS.restingHr.singleRowSql, batch.restingHr, userId, (s) =>
-        encodeRestingHrParams(s),
-      );
-      this.upsertTableInTx(SERVER_UPSERTS.sleep.singleRowSql, batch.sleep, userId, (s) =>
-        encodeSleepParams(s, timeZone),
-      );
-      this.upsertTableInTx(SERVER_UPSERTS.spo2.singleRowSql, batch.spo2, userId, (s) =>
-        encodeSpO2Params(s, timeZone),
-      );
-      this.upsertTableInTx(
-        SERVER_UPSERTS.stress.singleRowSql,
-        batch.stress ?? [],
-        userId,
-        (s) => encodeStressParams(s, timeZone),
-      );
-      this.upsertTableInTx(SERVER_UPSERTS.steps.singleRowSql, batch.steps, userId, (r) =>
-        encodeStepsParams(r, timeZone),
-      );
-      this.upsertTableInTx(SERVER_UPSERTS.calories.singleRowSql, batch.calories, userId, (r) =>
-        encodeCaloriesParams(r, timeZone),
-      );
-      this.upsertTableInTx(SERVER_UPSERTS.workouts.singleRowSql, batch.workouts, userId, (w) =>
-        encodeWorkoutParams(w, timeZone),
-      );
-      this.setUserKv(userId, 'sync_status', JSON.stringify(doneStatus));
-    });
-    this.bumpDataVersion(userId);
+    this.metrics.commitSyncBatch(batch, timeZone, userId, doneStatus, updatedCreds);
   }
 
-  // --- Queries ---
+  clearHealthMetrics(userId = DEFAULT_USER_ID): void {
+    this.metrics.clearHealthMetrics(userId);
+  }
+
+  pruneOldMetrics(cutoffDate: string, userId = DEFAULT_USER_ID): number {
+    return this.metrics.pruneOldMetrics(cutoffDate, userId);
+  }
+
+  // --- Metrics Queries (`PulseDataReader`) ---
 
   getHeartRateByDate(date: string, userId = DEFAULT_USER_ID): HeartRateSample[] {
-    const rows = this.db
-      .prepare(
-        'SELECT ts, bpm, source FROM heart_rate_samples WHERE user_id = ? AND date = ? ORDER BY ts ASC',
-      )
-      .all(userId, date) as Array<{ ts: number; bpm: number; source: string }>;
-    return rows.map((r) => ({ timestamp: r.ts, bpm: r.bpm, source: r.source }));
+    return this.metrics.getHeartRateByDate(date, userId);
   }
 
   getHeartRateByDateRange(
@@ -1012,26 +325,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, HeartRateSample[]> {
-    const rows = this.db
-      .prepare(
-        'SELECT ts, date, bpm, source FROM heart_rate_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
-      )
-      .all(userId, startDate, endDate) as Array<{
-      ts: number;
-      date: string;
-      bpm: number;
-      source: string;
-    }>;
-    const map = new Map<string, HeartRateSample[]>();
-    for (const r of rows) {
-      let arr = map.get(r.date);
-      if (!arr) {
-        arr = [];
-        map.set(r.date, arr);
-      }
-      arr.push({ timestamp: r.ts, bpm: r.bpm, source: r.source });
-    }
-    return map;
+    return this.metrics.getHeartRateByDateRange(startDate, endDate, userId);
   }
 
   getRestingHrRange(
@@ -1039,14 +333,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, number> {
-    const rows = this.db
-      .prepare(
-        'SELECT date, bpm FROM resting_hr_daily WHERE user_id = ? AND date >= ? AND date <= ?',
-      )
-      .all(userId, startDate, endDate) as Array<{ date: string; bpm: number }>;
-    const map = new Map<string, number>();
-    for (const r of rows) map.set(r.date, r.bpm);
-    return map;
+    return this.metrics.getRestingHrRange(startDate, endDate, userId);
   }
 
   getSleepSessionsByDateRange(
@@ -1054,15 +341,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): StoredSleepRow[] {
-    const rows = this.db
-      .prepare(
-        `SELECT start_ts, end_ts, date, duration_min, deep_min, light_min, rem_min, awake_min,
-                efficiency, stages_json, avg_hrv, min_hrv, max_hrv, hrv_ts, avg_hr,
-                in_bed_start_ts, in_bed_end_ts, breath_rate, breath_quality, tz_offset_min
-         FROM sleep_sessions WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, start_ts ASC`,
-      )
-      .all(userId, startDate, endDate) as unknown as RawSleepSqlRow[];
-    return rows.map(mapSleepRow);
+    return this.metrics.getSleepSessionsByDateRange(startDate, endDate, userId);
   }
 
   getSpO2ByDateRange(
@@ -1070,21 +349,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, number[]> {
-    const rows = this.db
-      .prepare(
-        'SELECT date, value FROM spo2_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
-      )
-      .all(userId, startDate, endDate) as Array<{ date: string; value: number }>;
-    const map = new Map<string, number[]>();
-    for (const r of rows) {
-      let arr = map.get(r.date);
-      if (!arr) {
-        arr = [];
-        map.set(r.date, arr);
-      }
-      arr.push(r.value);
-    }
-    return map;
+    return this.metrics.getSpO2ByDateRange(startDate, endDate, userId);
   }
 
   getStressByDateRange(
@@ -1092,26 +357,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, StressSample[]> {
-    const rows = this.db
-      .prepare(
-        'SELECT ts, date, value, source FROM stress_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
-      )
-      .all(userId, startDate, endDate) as Array<{
-      ts: number;
-      date: string;
-      value: number;
-      source: string;
-    }>;
-    const map = new Map<string, StressSample[]>();
-    for (const r of rows) {
-      let arr = map.get(r.date);
-      if (!arr) {
-        arr = [];
-        map.set(r.date, arr);
-      }
-      arr.push({ timestamp: r.ts, value: r.value, source: r.source });
-    }
-    return map;
+    return this.metrics.getStressByDateRange(startDate, endDate, userId);
   }
 
   getStepsByDateRange(
@@ -1119,14 +365,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, number> {
-    const rows = this.db
-      .prepare(
-        'SELECT date, SUM(steps) as total FROM steps_hourly WHERE user_id = ? AND date >= ? AND date <= ? GROUP BY date',
-      )
-      .all(userId, startDate, endDate) as Array<{ date: string; total: number }>;
-    const map = new Map<string, number>();
-    for (const r of rows) map.set(r.date, Number(r.total ?? 0));
-    return map;
+    return this.metrics.getStepsByDateRange(startDate, endDate, userId);
   }
 
   getHourlyStepsByDateRange(
@@ -1134,21 +373,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, Array<{ ts: number; steps: number }>> {
-    const rows = this.db
-      .prepare(
-        'SELECT date, ts, steps FROM steps_hourly WHERE user_id = ? AND date >= ? AND date <= ? AND steps > 0 ORDER BY date ASC, ts ASC',
-      )
-      .all(userId, startDate, endDate) as Array<{ date: string; ts: number; steps: number }>;
-    const map = new Map<string, Array<{ ts: number; steps: number }>>();
-    for (const r of rows) {
-      let arr = map.get(r.date);
-      if (!arr) {
-        arr = [];
-        map.set(r.date, arr);
-      }
-      arr.push({ ts: Number(r.ts), steps: Number(r.steps) });
-    }
-    return map;
+    return this.metrics.getHourlyStepsByDateRange(startDate, endDate, userId);
   }
 
   getWorkoutsByDateRange(
@@ -1156,19 +381,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): StoredWorkoutRow[] {
-    const rows = this.db
-      .prepare(
-        `SELECT start_ts, end_ts, date, sport_key, category, sport_type,
-                duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
-                avg_pace, max_speed, steps, avg_cadence, zones_json,
-                elevation_gain_m, elevation_loss_m, aerobic_effect, anaerobic_effect,
-                recovery_time_hours, avg_stride_cm, avg_ground_contact_ms, tz_offset_min
-         FROM workouts
-         WHERE user_id = ? AND date >= ? AND date <= ?
-         ORDER BY date DESC, start_ts DESC`,
-      )
-      .all(userId, startDate, endDate) as unknown as RawWorkoutSqlRow[];
-    return rows.map(mapWorkoutRow);
+    return this.metrics.getWorkoutsByDateRange(startDate, endDate, userId);
   }
 
   getSpO2SamplesByTimestampRange(
@@ -1176,12 +389,7 @@ export class PulseDatabase implements PulseDataReader {
     endTs: number,
     userId = DEFAULT_USER_ID,
   ): number[] {
-    const rows = this.db
-      .prepare(
-        'SELECT value FROM spo2_samples WHERE user_id = ? AND ts >= ? AND ts <= ? ORDER BY ts ASC',
-      )
-      .all(userId, Math.floor(startTs), Math.floor(endTs)) as Array<{ value: number }>;
-    return rows.map((r) => r.value);
+    return this.metrics.getSpO2SamplesByTimestampRange(startTs, endTs, userId);
   }
 
   getSpO2SamplesWithTimestampsByDateRange(
@@ -1189,20 +397,7 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): SpO2Sample[] {
-    const rows = this.db
-      .prepare(
-        'SELECT ts, value FROM spo2_samples WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, ts ASC',
-      )
-      .all(userId, startDate, endDate) as Array<{ ts: number; value: number }>;
-    const samples = rows.map((r) => ({ timestamp: r.ts, value: r.value }));
-    // Ensure monotonic timestamp order even across rare timezone offset changes
-    for (let i = 1; i < samples.length; i++) {
-      if (samples[i].timestamp < samples[i - 1].timestamp) {
-        samples.sort((a, b) => a.timestamp - b.timestamp);
-        break;
-      }
-    }
-    return samples;
+    return this.metrics.getSpO2SamplesWithTimestampsByDateRange(startDate, endDate, userId);
   }
 
   getCaloriesByDateRange(
@@ -1210,13 +405,6 @@ export class PulseDatabase implements PulseDataReader {
     endDate: string,
     userId = DEFAULT_USER_ID,
   ): Map<string, number> {
-    const rows = this.db
-      .prepare(
-        'SELECT date, SUM(calories) as total FROM calories_hourly WHERE user_id = ? AND date >= ? AND date <= ? GROUP BY date',
-      )
-      .all(userId, startDate, endDate) as Array<{ date: string; total: number }>;
-    const map = new Map<string, number>();
-    for (const r of rows) map.set(r.date, Number(r.total ?? 0));
-    return map;
+    return this.metrics.getCaloriesByDateRange(startDate, endDate, userId);
   }
 }

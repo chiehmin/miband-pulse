@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { BackgroundTask } from '@capawesome/capacitor-background-task';
 import {
+  computeSyncFailureBackoffSec,
   createEmptySyncResult,
   EMPTY_SYNC_STATUS,
   formatDateInTz,
@@ -10,6 +11,7 @@ import {
   MobileSyncPhase,
   MobileSyncState,
   pullMiFitnessWithAutoRefresh,
+  recoverStaleSyncStatus,
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
@@ -17,7 +19,6 @@ import type { MobileCredentialStore } from './secureCredentials';
 import type { MobileHealthStore } from './sqliteStore';
 
 const MIN_AUTO_SYNC_GAP_SEC = 5 * 60;
-const FAILURE_BACKOFF_SEC = [5 * 60, 15 * 60, 60 * 60];
 const BG_TASK_SAFE_TIMEOUT_MS = 24_000;
 
 export class MobileSyncManager {
@@ -80,18 +81,12 @@ export class MobileSyncManager {
       let status = rawStatus;
       // Recover stale 'syncing' status left on disk if the OS killed the app mid-sync.
       if (status.lastSyncStatus === 'syncing' && !this.inFlight) {
-        const recovered: SyncStatusInfo = {
-          ...status,
-          lastSyncStatus: status.lastSyncAt ? 'ok' : 'idle',
-        };
+        const recovered = recoverStaleSyncStatus(status);
         await this.enqueueDbOp(async () => {
           if (this.inFlight) return;
           const latest = await this.store.getSyncStatus();
           if (latest.lastSyncStatus === 'syncing') {
-            await this.store.saveSyncStatus({
-              ...latest,
-              lastSyncStatus: latest.lastSyncAt ? 'ok' : 'idle',
-            });
+            await this.store.saveSyncStatus(recoverStaleSyncStatus(latest));
           }
         });
         status = recovered;
@@ -553,8 +548,7 @@ export class MobileSyncManager {
     const failures = status.consecutiveFailures ?? 0;
     const lastAttempt = status.lastAttemptAt ?? status.lastSyncAt ?? 0;
     if (failures > 0 && (status.lastSyncStatus === 'error' || lastAttempt > (status.lastSyncAt ?? 0))) {
-      const backoffSec =
-        FAILURE_BACKOFF_SEC[Math.min(failures - 1, FAILURE_BACKOFF_SEC.length - 1)];
+      const backoffSec = computeSyncFailureBackoffSec(failures);
       return nowSec - lastAttempt >= Math.max(MIN_AUTO_SYNC_GAP_SEC, backoffSec);
     }
 
