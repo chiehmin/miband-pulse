@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAnalyticsEnabled, trackSyncFailure } from '../lib/analytics';
 import { ApiAuthError, type PulseApiClient } from '../lib/api';
-import { IS_DEMO_MODE } from '../lib/demoMode';
+import {
+  type DemoPreviewPreset,
+  getDemoPreviewDate,
+  IS_DEMO_MODE,
+  parseDemoPreviewParam,
+} from '../lib/demoMode';
 import { shiftIsoDate } from '../lib/format';
 import { copy, type Lang } from '../lib/i18n';
 import type { DailyOverview, RecoveryResult, TrendsResponse } from '../lib/types';
@@ -37,6 +42,9 @@ export function useDashboardData({
   const trendsAbortRef = useRef<AbortController | null>(null);
   const dayCacheRef = useRef<Map<string, DailyOverview>>(new Map());
   const trendsCacheRef = useRef<Map<number, TrendsResponse>>(new Map());
+  const initialDemoPreviewRef = useRef<DemoPreviewPreset | null>(
+    typeof window !== 'undefined' ? parseDemoPreviewParam(window.location.search) : null,
+  );
   const dayDataRef = useRef<DailyOverview | null>(dayData);
   dayDataRef.current = dayData;
   const trendsRef = useRef<TrendsResponse | null>(trends);
@@ -97,6 +105,28 @@ export function useDashboardData({
         dayCacheRef.current.set(data.date, data);
         if (!dateOverride) {
           dayCacheRef.current.set('__today__', data);
+          setTodayDate(data.date);
+          const pendingPreview = initialDemoPreviewRef.current;
+          if (IS_DEMO_MODE && pendingPreview) {
+            initialDemoPreviewRef.current = null;
+            const previewDate = getDemoPreviewDate(data.date, pendingPreview);
+            if (previewDate) {
+              const previewData = await api.getDay(previewDate, controller?.signal);
+              if (reqId !== dashReqIdRef.current) return;
+              dayCacheRef.current.set(previewData.date, previewData);
+              setSelectedDate(previewData.date);
+              setDayData(previewData);
+              return;
+            }
+          }
+          setSelectedDate(data.date);
+          if (data.syncStatus?.lastSyncStatus === 'error' && !IS_DEMO_MODE && isAnalyticsEnabled()) {
+            const failedStatus = data.syncStatus;
+            void api
+              .getMiStatus()
+              .then((status) => trackSyncFailure(failedStatus, status.region))
+              .catch(() => trackSyncFailure(failedStatus, null));
+          }
         }
         setDayData((prev) =>
           dateOverride
@@ -108,17 +138,6 @@ export function useDashboardData({
               }
             : data,
         );
-        if (!dateOverride) {
-          setTodayDate(data.date);
-          setSelectedDate(data.date);
-          if (data.syncStatus?.lastSyncStatus === 'error' && !IS_DEMO_MODE && isAnalyticsEnabled()) {
-            const failedStatus = data.syncStatus;
-            void api
-              .getMiStatus()
-              .then((status) => trackSyncFailure(failedStatus, status.region))
-              .catch(() => trackSyncFailure(failedStatus, null));
-          }
-        }
       } catch (err) {
         if (reqId !== dashReqIdRef.current || isAbortError(err)) return;
         if (err instanceof ApiAuthError) {
