@@ -1,4 +1,5 @@
 import {
+  createEmptySyncResult,
   DEFAULT_USER_ID,
   MiAuthExpiredError,
   pullMiFitnessWithAutoRefresh,
@@ -215,34 +216,20 @@ export class SyncScheduler {
     }
   }
 
-  private emptySyncResult(): SyncResult {
-    return {
-      heartRate: 0,
-      restingHr: 0,
-      sleep: 0,
-      spo2: 0,
-      steps: 0,
-      calories: 0,
-      workouts: 0,
-      stress: 0,
-      hrvSessionsFound: 0,
-    };
-  }
-
   async syncNow(
     days = 7,
     userId = DEFAULT_USER_ID,
     options: { incremental?: boolean } = {},
   ): Promise<SyncResult> {
     if (this.shuttingDown) {
-      return this.emptySyncResult();
+      return createEmptySyncResult();
     }
     const clampedDays = Math.min(90, Math.max(1, Math.round(days)));
     const incremental = Boolean(options.incremental);
     const expectedEpoch = this.getCredEpoch(userId);
     while (true) {
       if (this.shuttingDown || this.getCredEpoch(userId) !== expectedEpoch) {
-        return this.emptySyncResult();
+        return createEmptySyncResult();
       }
       const existing = this.inFlightByUser.get(userId);
       if (!existing) break;
@@ -259,7 +246,7 @@ export class SyncScheduler {
     }
 
     if (this.shuttingDown || this.getCredEpoch(userId) !== expectedEpoch) {
-      return this.emptySyncResult();
+      return createEmptySyncResult();
     }
     const promise = this.executeSync(clampedDays, userId, { incremental }, expectedEpoch).finally(() => {
       const current = this.inFlightByUser.get(userId);

@@ -35,8 +35,8 @@ function makeSleepRow(date: string, hrv: number, startSec: number, endSec: numbe
     maxHrvMs: hrv + 12,
     hrvTimestamp: startSec + 3600,
     avgHr: 54,
-    inBedStartTime: startSec - 600,
-    inBedEndTime: endSec + 300,
+    inBedStartTs: startSec - 600,
+    inBedEndTs: endSec + 300,
     breathRate: 14.5,
     breathQuality: 90,
     tzOffsetMin: 480,
@@ -94,8 +94,8 @@ describe('Phase 1 correctness & parity regressions', () => {
       avgPaceSecPerKm: 369,
       maxSpeedKmh: 12.5,
       steps: 6800,
-      avgCadenceSpm: 170,
-      hrZonesSec: { warmUp: 120, fatBurning: 300, aerobic: 1500, anaerobic: 480, extreme: 0 },
+      avgCadence: 170,
+      zonesSec: { warmup: 120, fatBurn: 300, aerobic: 1500, anaerobic: 480, extreme: 0 },
       elevationGainM: 12,
       elevationLossM: 10,
       tzOffsetMin: 480,
@@ -192,8 +192,8 @@ describe('Phase 1 correctness & parity regressions', () => {
       avgPaceSecPerKm: null,
       maxSpeedKmh: null,
       steps: null,
-      avgCadenceSpm: null,
-      hrZonesSec: { warmUp: 0, fatBurning: 0, aerobic: 0, anaerobic: 0, extreme: 0 },
+      avgCadence: null,
+      zonesSec: { warmup: 0, fatBurn: 0, aerobic: 0, anaerobic: 0, extreme: 0 },
     };
 
     const makeReader = (workouts: StoredWorkoutRow[]): PulseDataReader => ({

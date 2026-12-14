@@ -2,15 +2,17 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { BackgroundTask } from '@capawesome/capacitor-background-task';
 import {
+  createEmptySyncResult,
   EMPTY_SYNC_STATUS,
   formatDateInTz,
   MiAuthExpiredError,
   MiHttpTransport,
+  MobileSyncPhase,
+  MobileSyncState,
   pullMiFitnessWithAutoRefresh,
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
-import type { MobileSyncPhase, MobileSyncState } from '@miband-pulse/web';
 import type { MobileCredentialStore } from './secureCredentials';
 import type { MobileHealthStore } from './sqliteStore';
 
@@ -248,16 +250,7 @@ export class MobileSyncManager {
       }
       await this.inFlight.catch(() => undefined);
       if (this.generation !== expectedGen) {
-        return {
-          heartRate: 0,
-          restingHr: 0,
-          sleep: 0,
-          hrvSessionsFound: 0,
-          spo2: 0,
-          steps: 0,
-          calories: 0,
-          workouts: 0,
-        };
+        return createEmptySyncResult();
       }
     }
 

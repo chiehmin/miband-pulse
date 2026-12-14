@@ -1,27 +1,11 @@
-import type { PingResult } from './api';
-import type { Theme } from './theme';
+import type { LocalApiAdapter } from '@miband-pulse/core/contracts';
 
-export type MobilePlatform = 'android' | 'ios' | 'web';
-
-export type MobileSyncPhase = 'quick' | 'backfill' | 'manual' | 'auto';
-
-export interface MobileSyncState {
-  syncing: boolean;
-  phase: MobileSyncPhase | null;
-  days: number | null;
-}
-
-export interface LocalApiAdapter {
-  mode: 'mobile';
-  platform: MobilePlatform;
-  ping(): Promise<PingResult>;
-  request<T>(path: string, init?: RequestInit): Promise<T>;
-  onThemeChange?(theme: Theme): void;
-  subscribeDataUpdated?(listener: () => void): () => void;
-  getSyncState?(): MobileSyncState;
-  getAppVersion?(): Promise<string>;
-  clearLocalData?(): Promise<void>;
-}
+export type {
+  LocalApiAdapter,
+  MobilePlatform,
+  MobileSyncPhase,
+  MobileSyncState,
+} from '@miband-pulse/core/contracts';
 
 let activeAdapter: LocalApiAdapter | null = null;
 
