@@ -61,7 +61,7 @@ export const STANDALONE_SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
     date TEXT NOT NULL,
     steps INTEGER NOT NULL
   );`,
-  `CREATE INDEX IF NOT EXISTS idx_steps_date_val ON steps_hourly(date, steps);`,
+  `CREATE INDEX IF NOT EXISTS idx_steps_date_ts_val ON steps_hourly(date, ts, steps);`,
   `CREATE TABLE IF NOT EXISTS calories_hourly (
     ts INTEGER PRIMARY KEY,
     date TEXT NOT NULL,

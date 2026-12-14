@@ -652,8 +652,8 @@ export function calculateOvernightHrDip(
   if (bins.size < 4) return null;
 
   const binIndices = [...bins.keys()].sort((a, b) => a - b);
-  const coveredSpanSec = (binIndices[binIndices.length - 1] - binIndices[0] + 1) * BIN_SEC;
-  if (coveredSpanSec < spanSec * 0.5) return null;
+  const occupiedSec = bins.size * BIN_SEC;
+  if (occupiedSec < spanSec * 0.5) return null;
 
   const medianOf = (vals: number[]): number => {
     const sorted = [...vals].sort((a, b) => a - b);

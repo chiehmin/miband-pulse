@@ -22,6 +22,7 @@ interface ActiveSyncEntry {
 export class SyncScheduler {
   private timer: NodeJS.Timeout | null = null;
   private readonly inFlightByUser = new Map<string, ActiveSyncEntry>();
+  private readonly initialSyncUsers = new Set<string>();
   private readonly credEpochByUser = new Map<string, number>();
   private tickBusy = false;
   private staleResetDone = false;
@@ -77,6 +78,7 @@ export class SyncScheduler {
       this.credEpochByUser.set(userId, this.getCredEpoch(userId) + 1);
     }
     this.inFlightByUser.clear();
+    this.initialSyncUsers.clear();
   }
 
   updateInterval(_minutes?: number): void {
@@ -85,7 +87,7 @@ export class SyncScheduler {
   }
 
   isSyncing(userId = DEFAULT_USER_ID): boolean {
-    return this.inFlightByUser.has(userId);
+    return this.inFlightByUser.has(userId) || this.initialSyncUsers.has(userId);
   }
 
   private getCredEpoch(userId: string): number {
@@ -99,6 +101,30 @@ export class SyncScheduler {
   invalidateUserSync(userId = DEFAULT_USER_ID): void {
     this.credEpochByUser.set(userId, this.getCredEpoch(userId) + 1);
     this.inFlightByUser.delete(userId);
+    this.initialSyncUsers.delete(userId);
+  }
+
+  /**
+   * Clears persisted authExpired/error flags right after a successful re-login so an
+   * interrupted post-login sync can never leave scheduled auto-sync permanently paused.
+   */
+  resetAuthStatus(userId = DEFAULT_USER_ID): void {
+    const prev = this.db.getSyncStatus(userId);
+    this.db.saveSyncStatus(
+      {
+        ...prev,
+        lastSyncStatus:
+          prev.lastSyncStatus === 'error' || prev.lastSyncStatus === 'syncing'
+            ? prev.lastSyncAt
+              ? 'ok'
+              : 'idle'
+            : prev.lastSyncStatus,
+        lastSyncError: null,
+        consecutiveFailures: 0,
+        authExpired: false,
+      },
+      userId,
+    );
   }
 
   private isUserDue(status: SyncStatusInfo, intervalMin: number, nowSec: number): boolean {
@@ -166,20 +192,41 @@ export class SyncScheduler {
   async syncInitial(userId = DEFAULT_USER_ID): Promise<void> {
     if (this.shuttingDown) return;
     const expectedEpoch = this.getCredEpoch(userId);
+    this.initialSyncUsers.add(userId);
     try {
-      await this.syncNow(3, userId, { incremental: false });
-    } catch (err) {
-      console.error('[MiBand Pulse] Quick initial sync failed:', (err as Error).message);
-      return;
+      try {
+        await this.syncNow(3, userId, { incremental: false });
+      } catch (err) {
+        console.error('[MiBand Pulse] Quick initial sync failed:', (err as Error).message);
+        return;
+      }
+      if (this.shuttingDown || this.getCredEpoch(userId) !== expectedEpoch || !this.db.hasMiCredentials(userId)) {
+        return;
+      }
+      try {
+        await this.syncNow(60, userId, { incremental: false });
+      } catch (err) {
+        console.error('[MiBand Pulse] 60-day background backfill failed:', (err as Error).message);
+      }
+    } finally {
+      if (this.getCredEpoch(userId) === expectedEpoch) {
+        this.initialSyncUsers.delete(userId);
+      }
     }
-    if (this.shuttingDown || this.getCredEpoch(userId) !== expectedEpoch || !this.db.hasMiCredentials(userId)) {
-      return;
-    }
-    try {
-      await this.syncNow(60, userId, { incremental: false });
-    } catch (err) {
-      console.error('[MiBand Pulse] 60-day background backfill failed:', (err as Error).message);
-    }
+  }
+
+  private emptySyncResult(): SyncResult {
+    return {
+      heartRate: 0,
+      restingHr: 0,
+      sleep: 0,
+      spo2: 0,
+      steps: 0,
+      calories: 0,
+      workouts: 0,
+      stress: 0,
+      hrvSessionsFound: 0,
+    };
   }
 
   async syncNow(
@@ -188,28 +235,21 @@ export class SyncScheduler {
     options: { incremental?: boolean } = {},
   ): Promise<SyncResult> {
     if (this.shuttingDown) {
-      return {
-        heartRate: 0,
-        restingHr: 0,
-        sleep: 0,
-        spo2: 0,
-        steps: 0,
-        calories: 0,
-        workouts: 0,
-        stress: 0,
-        hrvSessionsFound: 0,
-      };
+      return this.emptySyncResult();
     }
     const clampedDays = Math.min(90, Math.max(1, Math.round(days)));
     const incremental = Boolean(options.incremental);
+    const expectedEpoch = this.getCredEpoch(userId);
     while (true) {
+      if (this.shuttingDown || this.getCredEpoch(userId) !== expectedEpoch) {
+        return this.emptySyncResult();
+      }
       const existing = this.inFlightByUser.get(userId);
       if (!existing) break;
-      const currentEpoch = this.getCredEpoch(userId);
       // Only coalesce if the in-flight sync belongs to the same credential epoch and covers the scope;
-      // otherwise wait for it to finish and re-check the map before launching a broader/full sync.
+      // otherwise wait for it to finish and re-check shutdown/epoch before launching a broader/full sync.
       const existingCoversScope =
-        existing.epoch === currentEpoch &&
+        existing.epoch === expectedEpoch &&
         existing.days >= clampedDays &&
         (!existing.incremental || incremental);
       if (existingCoversScope) {
@@ -218,14 +258,16 @@ export class SyncScheduler {
       await existing.promise.catch(() => undefined);
     }
 
-    const epoch = this.getCredEpoch(userId);
-    const promise = this.executeSync(clampedDays, userId, { incremental }, epoch).finally(() => {
+    if (this.shuttingDown || this.getCredEpoch(userId) !== expectedEpoch) {
+      return this.emptySyncResult();
+    }
+    const promise = this.executeSync(clampedDays, userId, { incremental }, expectedEpoch).finally(() => {
       const current = this.inFlightByUser.get(userId);
       if (current?.promise === promise) {
         this.inFlightByUser.delete(userId);
       }
     });
-    this.inFlightByUser.set(userId, { promise, days: clampedDays, incremental, epoch });
+    this.inFlightByUser.set(userId, { promise, days: clampedDays, incremental, epoch: expectedEpoch });
     return promise;
   }
 

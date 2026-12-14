@@ -28,7 +28,7 @@ import {
 } from '@miband-pulse/core';
 
 const DB_NAME = 'miband_pulse';
-const TARGET_SCHEMA_VERSION = 5;
+const TARGET_SCHEMA_VERSION = 6;
 /** Keep 120d of dense HR/SpO2/Stress samples so 60D Trends + 60d rolling baselines have full server parity. */
 const SAMPLE_RETENTION_DAYS = 120;
 /** Keep 365d of lightweight daily/summary tables (sleep, RHR, workouts, hourly steps/calories). */
@@ -165,76 +165,88 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
     }
 
     if (!Number.isFinite(currentVer) || currentVer < TARGET_SCHEMA_VERSION) {
-      await conn.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
-      // On upgrades (or unversioned pre-existing DBs), add nullable v4/v5 columns to existing
-      // sleep_sessions & workouts tables. MUST inspect columns via `conn.query('PRAGMA table_info(...)')`
-      // (never `conn.execute()` on Android), wrapped defensively so PRAGMA quirks never block boot.
-      if (!Number.isFinite(currentVer) || currentVer < TARGET_SCHEMA_VERSION) {
+      // Detect whether sleep_sessions/workouts already existed before CREATE TABLE IF NOT EXISTS.
+      // Brand-new empty DBs already receive all columns from STANDALONE_SQLITE_SCHEMA_STATEMENTS,
+      // whereas upgrades (including unversioned legacy DBs) MUST inspect & alter existing tables
+      // without silently swallowing errors and falsely marking schema_version as current.
+      let needsColumnMigration = Number.isFinite(currentVer) && currentVer > 0;
+      if (!needsColumnMigration) {
         try {
-          const sleepInfoRes = await conn.query('PRAGMA table_info(sleep_sessions);', []);
-          const existingSleepCols = new Set(
-            ((sleepInfoRes.values ?? []) as Array<{ name?: string }>)
-              .map((r) => r.name)
-              .filter((n): n is string => typeof n === 'string'),
+          const existingRes = await conn.query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('sleep_sessions', 'workouts');",
+            [],
           );
-          const sleepAdditions: Array<[string, string]> = [
-            ['in_bed_start_ts', 'INTEGER'],
-            ['in_bed_end_ts', 'INTEGER'],
-            ['breath_rate', 'REAL'],
-            ['breath_quality', 'INTEGER'],
-            ['tz_offset_min', 'INTEGER'],
-          ];
-
-          const workoutInfoRes = await conn.query('PRAGMA table_info(workouts);', []);
-          const existingWorkoutCols = new Set(
-            ((workoutInfoRes.values ?? []) as Array<{ name?: string }>)
-              .map((r) => r.name)
-              .filter((n): n is string => typeof n === 'string'),
-          );
-          const workoutAdditions: Array<[string, string]> = [
-            ['elevation_gain_m', 'REAL'],
-            ['elevation_loss_m', 'REAL'],
-            ['aerobic_effect', 'REAL'],
-            ['anaerobic_effect', 'REAL'],
-            ['recovery_time_hours', 'INTEGER'],
-            ['avg_stride_cm', 'INTEGER'],
-            ['avg_ground_contact_ms', 'INTEGER'],
-            ['tz_offset_min', 'INTEGER'],
-          ];
-
-          const alterStmts = [
-            ...(existingSleepCols.size > 0
-              ? sleepAdditions
-                  .filter(([col]) => !existingSleepCols.has(col))
-                  .map(([col, type]) => `ALTER TABLE sleep_sessions ADD COLUMN ${col} ${type};`)
-              : []),
-            ...(existingWorkoutCols.size > 0
-              ? workoutAdditions
-                  .filter(([col]) => !existingWorkoutCols.has(col))
-                  .map(([col, type]) => `ALTER TABLE workouts ADD COLUMN ${col} ${type};`)
-              : []),
-          ];
-          if (alterStmts.length > 0) {
-            await conn.execute(alterStmts.join('\n'));
-          }
+          const names = ((existingRes.values ?? []) as Array<{ name?: string }>)
+            .map((r) => r.name)
+            .filter((n): n is string => n === 'sleep_sessions' || n === 'workouts');
+          needsColumnMigration = names.length > 0;
         } catch {
-          // Fresh DBs already include all columns from CREATE TABLE IF NOT EXISTS above
+          // Only possible on fresh/restricted mocks; fresh DBs get full columns below.
+          needsColumnMigration = false;
         }
       }
+
+      await conn.execute(STANDALONE_SQLITE_SCHEMA_STATEMENTS.join('\n'));
+
+      if (needsColumnMigration) {
+        // MUST inspect columns via `conn.query('PRAGMA table_info(...)')` (never `conn.execute()` on Android).
+        const sleepInfoRes = await conn.query('PRAGMA table_info(sleep_sessions);', []);
+        const existingSleepCols = new Set(
+          ((sleepInfoRes.values ?? []) as Array<{ name?: string }>)
+            .map((r) => r.name)
+            .filter((n): n is string => typeof n === 'string'),
+        );
+        const sleepAdditions: Array<[string, string]> = [
+          ['in_bed_start_ts', 'INTEGER'],
+          ['in_bed_end_ts', 'INTEGER'],
+          ['breath_rate', 'REAL'],
+          ['breath_quality', 'INTEGER'],
+          ['tz_offset_min', 'INTEGER'],
+        ];
+
+        const workoutInfoRes = await conn.query('PRAGMA table_info(workouts);', []);
+        const existingWorkoutCols = new Set(
+          ((workoutInfoRes.values ?? []) as Array<{ name?: string }>)
+            .map((r) => r.name)
+            .filter((n): n is string => typeof n === 'string'),
+        );
+        const workoutAdditions: Array<[string, string]> = [
+          ['elevation_gain_m', 'REAL'],
+          ['elevation_loss_m', 'REAL'],
+          ['aerobic_effect', 'REAL'],
+          ['anaerobic_effect', 'REAL'],
+          ['recovery_time_hours', 'INTEGER'],
+          ['avg_stride_cm', 'INTEGER'],
+          ['avg_ground_contact_ms', 'INTEGER'],
+          ['tz_offset_min', 'INTEGER'],
+        ];
+
+        const alterStmts = [
+          ...(existingSleepCols.size > 0
+            ? sleepAdditions
+                .filter(([col]) => !existingSleepCols.has(col))
+                .map(([col, type]) => `ALTER TABLE sleep_sessions ADD COLUMN ${col} ${type};`)
+            : []),
+          ...(existingWorkoutCols.size > 0
+            ? workoutAdditions
+                .filter(([col]) => !existingWorkoutCols.has(col))
+                .map(([col, type]) => `ALTER TABLE workouts ADD COLUMN ${col} ${type};`)
+            : []),
+        ];
+        if (alterStmts.length > 0) {
+          await conn.execute(alterStmts.join('\n'));
+        }
+      }
+
+      // Drop superseded legacy single-column / non-covering indexes
       await conn.execute(
         [
-          'CREATE INDEX IF NOT EXISTS idx_hr_date_ts ON heart_rate_samples(date, ts);',
-          'CREATE INDEX IF NOT EXISTS idx_sleep_date_ts ON sleep_sessions(date, start_ts);',
-          'CREATE INDEX IF NOT EXISTS idx_spo2_date_ts ON spo2_samples(date, ts);',
-          'CREATE INDEX IF NOT EXISTS idx_stress_date_ts ON stress_samples(date, ts);',
-          'CREATE INDEX IF NOT EXISTS idx_workouts_date_ts ON workouts(date, start_ts);',
-          'CREATE INDEX IF NOT EXISTS idx_steps_date_val ON steps_hourly(date, steps);',
-          'CREATE INDEX IF NOT EXISTS idx_calories_date_val ON calories_hourly(date, calories);',
           'DROP INDEX IF EXISTS idx_hr_date;',
           'DROP INDEX IF EXISTS idx_sleep_date;',
           'DROP INDEX IF EXISTS idx_spo2_date;',
           'DROP INDEX IF EXISTS idx_workouts_date;',
           'DROP INDEX IF EXISTS idx_steps_date;',
+          'DROP INDEX IF EXISTS idx_steps_date_val;',
           'DROP INDEX IF EXISTS idx_calories_date;',
         ].join('\n'),
       );

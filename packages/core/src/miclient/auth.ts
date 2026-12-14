@@ -422,6 +422,9 @@ async function followStsRedirects(
     const location = getHeader(res, 'location');
     if (res.status >= 300 && res.status < 400 && location) {
       const nextUrl = new URL(location, currentUrl).toString();
+      if (!isAllowedXiaomiHost(nextUrl)) {
+        throw new Error(`Blocked unexpected STS redirect host: ${new URL(nextUrl).hostname}`);
+      }
       const locRegion = extractRegionFromUrl(nextUrl);
       if (locRegion) region = locRegion;
       if (stopOnServiceToken && serviceToken) break;
@@ -790,7 +793,14 @@ async function sendOtpTicketForFlag(
   captchaCode?: string,
 ): Promise<
   | { ok: true; flag: OtpFlag; maskedTarget: string }
-  | { ok: false; needsCaptcha: true; flag: OtpFlag; maskedTarget: string; captchaImageBase64: string }
+  | {
+      ok: false;
+      needsCaptcha: true;
+      flag: OtpFlag;
+      maskedTarget: string;
+      captchaImageBase64: string;
+      captchaIck?: string;
+    }
   | { ok: false; needsCaptcha?: false; unavailable?: boolean; flag: OtpFlag; code: number; desc: string }
 > {
   const probe = await probeOtpChannel(session, transport, flag);
@@ -858,7 +868,8 @@ async function sendOtpTicketForFlag(
       headers: { Referer: referer },
     });
     const imgBytes = imgRes.bytes ?? new Uint8Array(0);
-    session.otpCaptchaIck = getHeader(imgRes, 'ick') ?? session.jar.find('ick');
+    const captchaIck = getHeader(imgRes, 'ick') ?? session.jar.find('ick');
+    session.otpCaptchaIck = captchaIck;
     session.activeFlag = flag;
     session.maskedTarget = probe.maskedTarget;
     return {
@@ -867,6 +878,7 @@ async function sendOtpTicketForFlag(
       flag,
       maskedTarget: probe.maskedTarget,
       captchaImageBase64: `data:image/jpeg;base64,${bytesToBase64(imgBytes)}`,
+      captchaIck,
     };
   }
 
@@ -922,6 +934,7 @@ export async function sendEmailOtp(
     flag: OtpFlag;
     maskedTarget: string;
     captchaImageBase64: string;
+    captchaIck?: string;
   } | null = null;
   let lastError = 'Failed to send verification code.';
 
@@ -941,13 +954,14 @@ export async function sendEmailOtp(
     }
 
     if (attempt.needsCaptcha) {
-      // Save the first captcha challenge; if auto-sending with a second channel available,
-      // try the other channel first in case it can send without captcha.
+      // Save the first captcha challenge (including its ick token); if auto-sending with a second
+      // channel available, try the other channel first in case it can send without captcha.
       if (!captchaFallback) {
         captchaFallback = {
           flag: attempt.flag,
           maskedTarget: attempt.maskedTarget,
           captchaImageBase64: attempt.captchaImageBase64,
+          captchaIck: attempt.captchaIck,
         };
       }
       if (!options.allowChannelFallback) {
@@ -966,6 +980,7 @@ export async function sendEmailOtp(
   if (captchaFallback) {
     session.activeFlag = captchaFallback.flag;
     session.maskedTarget = captchaFallback.maskedTarget;
+    session.otpCaptchaIck = captchaFallback.captchaIck;
     const remainingFlags = session.availableFlags ?? availableFlags;
     const availableChannels = remainingFlags.map(flagToChannel);
     const channel = flagToChannel(captchaFallback.flag);

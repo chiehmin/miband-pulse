@@ -194,7 +194,7 @@ export class PulseDatabase implements PulseDataReader {
         PRIMARY KEY (user_id, ts),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
-      CREATE INDEX IF NOT EXISTS idx_steps_user_date_val ON steps_hourly(user_id, date, steps);
+      CREATE INDEX IF NOT EXISTS idx_steps_user_date_ts_val ON steps_hourly(user_id, date, ts, steps);
 
       CREATE TABLE IF NOT EXISTS workouts (
         user_id TEXT NOT NULL DEFAULT 'default',
@@ -242,6 +242,7 @@ export class PulseDatabase implements PulseDataReader {
       CREATE INDEX IF NOT EXISTS idx_stress_user_date_ts ON stress_samples(user_id, date, ts);
       CREATE INDEX IF NOT EXISTS idx_workouts_user_date_ts ON workouts(user_id, date, start_ts);
       DROP INDEX IF EXISTS idx_steps_user_date;
+      DROP INDEX IF EXISTS idx_steps_user_date_val;
       DROP INDEX IF EXISTS idx_calories_user_date;
       DROP INDEX IF EXISTS idx_hr_user_date;
       DROP INDEX IF EXISTS idx_sleep_user_date;
@@ -289,8 +290,8 @@ export class PulseDatabase implements PulseDataReader {
       }
     }
 
-    if (this.getKv('schema_version') !== '5') {
-      this.setKv('schema_version', '5');
+    if (this.getKv('schema_version') !== '6') {
+      this.setKv('schema_version', '6');
     }
   }
 
@@ -534,7 +535,10 @@ export class PulseDatabase implements PulseDataReader {
     for (const user of this.listUsers()) {
       const status = this.getSyncStatus(user.id);
       if (status.lastSyncStatus === 'syncing') {
-        this.saveSyncStatus({ ...status, lastSyncStatus: 'idle' }, user.id);
+        this.saveSyncStatus(
+          { ...status, lastSyncStatus: status.lastSyncAt ? 'ok' : 'idle' },
+          user.id,
+        );
       }
     }
   }

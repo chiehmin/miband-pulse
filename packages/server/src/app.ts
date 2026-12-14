@@ -1016,6 +1016,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       auth.clearAttempts(miLimitKey);
       scheduler.invalidateUserSync(userId);
       db.saveMiCredentials(saved, userId);
+      scheduler.resetAuthStatus(userId);
       void scheduler.syncInitial(userId);
       return c.json({
         ok: true,
@@ -1068,6 +1069,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
       const saved = { ...creds, region };
       scheduler.invalidateUserSync(userId);
       db.saveMiCredentials(saved, userId);
+      scheduler.resetAuthStatus(userId);
       void scheduler.syncInitial(userId);
       return c.json({
         ok: true,

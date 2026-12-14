@@ -617,6 +617,8 @@ export class MobileSyncManager {
     }
   }
 
+  private appListenerHandles: Array<Promise<{ remove: () => Promise<void> }>> = [];
+
   /**
    * Hooks Capacitor native App lifecycle:
    * - Foreground launch, resume & periodic 60s foreground check: triggers throttled auto-sync.
@@ -641,63 +643,103 @@ export class MobileSyncManager {
       return;
     }
 
-    void App.addListener('resume', () => {
-      // Release any active OS background task immediately when returning to the foreground.
-      this.activeBgFinish?.();
-      void this.maybeAutoSync(7);
-    });
+    this.appListenerHandles.push(
+      App.addListener('resume', () => {
+        // Release any active OS background task immediately when returning to the foreground.
+        this.activeBgFinish?.();
+        void this.maybeAutoSync(7);
+      }),
+    );
 
     // Listen to `pause` (true backgrounding, not Control Center / Notification Center resignActive)
-    void App.addListener('pause', () => {
-      if (this.activeBgTask) return;
-      const shouldClaim = this.isInitialSyncing() || this.isProbablyDueFromCache();
-      if (!shouldClaim) return;
+    this.appListenerHandles.push(
+      App.addListener('pause', () => {
+        if (this.activeBgTask) return;
+        const shouldClaim = this.isInitialSyncing() || this.isProbablyDueFromCache();
+        if (!shouldClaim) return;
 
-      this.activeBgTask = true;
-      let taskId: string | null = null;
-      let finishRequested = false;
+        this.activeBgTask = true;
+        let taskId: string | null = null;
+        let finishRequested = false;
+        let settled = false;
 
-      const finishTask = () => {
-        finishRequested = true;
-        if (this.activeBgFinish === finishTask) {
-          this.activeBgFinish = null;
-        }
-        if (taskId) {
-          const id = taskId;
-          taskId = null;
+        const clearLock = () => {
           this.activeBgTask = false;
-          BackgroundTask.finish({ taskId: id });
-        }
-      };
-      this.activeBgFinish = finishTask;
+          if (this.activeBgFinish === finishTask) {
+            this.activeBgFinish = null;
+          }
+        };
 
-      void BackgroundTask.beforeExit(async () => {
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        try {
-          const activeWork = this.initialSyncPromise ?? this.inFlight;
-          const work = activeWork
-            ? activeWork.catch(() => undefined)
-            : this.maybeAutoSync(7).catch(() => undefined);
-          await Promise.race([
-            work,
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, BG_TASK_SAFE_TIMEOUT_MS);
-            }),
-          ]);
-        } finally {
-          if (timer) clearTimeout(timer);
-          finishTask();
-        }
-      })
-        .then((id) => {
-          taskId = id;
-          if (finishRequested) {
+        const finishTask = () => {
+          finishRequested = true;
+          if (this.activeBgFinish === finishTask) {
+            this.activeBgFinish = null;
+          }
+          if (taskId) {
+            const id = taskId;
+            taskId = null;
+            this.activeBgTask = false;
+            try {
+              BackgroundTask.finish({ taskId: id });
+            } catch {
+              // ignore OS finish errors
+            }
+          } else if (settled) {
+            this.activeBgTask = false;
+          }
+        };
+        this.activeBgFinish = finishTask;
+
+        void BackgroundTask.beforeExit(async () => {
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          try {
+            const activeWork = this.initialSyncPromise ?? this.inFlight;
+            const work = activeWork
+              ? activeWork.catch(() => undefined)
+              : this.maybeAutoSync(7).catch(() => undefined);
+            await Promise.race([
+              work,
+              new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, BG_TASK_SAFE_TIMEOUT_MS);
+              }),
+            ]);
+          } finally {
+            if (timer) clearTimeout(timer);
             finishTask();
           }
         })
-        .catch(() => {
-          this.activeBgTask = false;
-        });
-    });
+          .then((id) => {
+            settled = true;
+            if (!id) {
+              clearLock();
+              return;
+            }
+            taskId = id;
+            if (finishRequested) {
+              finishTask();
+            }
+          })
+          .catch(() => {
+            settled = true;
+            clearLock();
+          });
+      }),
+    );
+  }
+
+  /** Tears down timers, native lifecycle listeners, and any active background task lock. */
+  async dispose(): Promise<void> {
+    if (this.fgTimer) {
+      clearInterval(this.fgTimer);
+      this.fgTimer = null;
+    }
+    this.activeBgFinish?.();
+    this.activeBgFinish = null;
+    this.activeBgTask = false;
+    const handles = this.appListenerHandles.splice(0);
+    this.lifecycleAttached = false;
+    await Promise.all(
+      handles.map((h) => h.then((listener) => listener.remove()).catch(() => undefined)),
+    );
   }
 }

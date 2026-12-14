@@ -18,6 +18,7 @@ import { calculateHealthMonitor, HealthMonitorResult } from './healthMonitor.js'
 import {
   calculateHrvStatus,
   calculateRecovery,
+  computeStats,
   HrvStatusResult,
   RecoveryResult,
 } from './recovery.js';
@@ -503,16 +504,17 @@ function resolveActiveCalories(
     dailySteps,
     nonStepIntervals,
   );
+  const extraUnmonitored = dayWorkouts ? unmonitoredWorkoutCalories(hr, dayWorkouts) : 0;
   if (est && est.coverageMinutes >= 120) {
-    const extraUnmonitored = dayWorkouts ? unmonitoredWorkoutCalories(hr, dayWorkouts) : 0;
     return { kcal: Math.round(est.activeKcal + extraUnmonitored), source: 'heart_rate' };
   }
-  if (est && est.coverageMinutes >= 30 && est.activeKcal >= deviceKcal) {
-    return { kcal: est.activeKcal, source: 'heart_rate' };
+  const combinedHrKcal = est ? Math.round(est.activeKcal + extraUnmonitored) : 0;
+  if (est && est.coverageMinutes >= 30 && combinedHrKcal >= deviceKcal) {
+    return { kcal: combinedHrKcal, source: 'heart_rate' };
   }
   if (deviceKcal > 0) return { kcal: Math.round(deviceKcal), source: 'device' };
   if (est && est.coverageMinutes >= 30) {
-    return { kcal: est.activeKcal, source: 'heart_rate' };
+    return { kcal: combinedHrKcal, source: 'heart_rate' };
   }
   return { kcal: 0, source: 'none' };
 }
@@ -625,6 +627,8 @@ interface DailySnapshot {
   hrByDate: Map<string, HeartRateSample[]>;
   spo2Map: Map<string, number[]>;
   overnightSpo2Vals: number[];
+  /** When timestamped SpO2 is available, maps each baseline date to its overnight sleep-window SpO2 values. */
+  baselineOvernightSpo2ByDate?: Map<string, number[]>;
   todayStressSamples: StressSample[];
   stepsMap: Map<string, number>;
   todayHourlySteps: Array<{ ts: number; steps: number }>;
@@ -646,6 +650,7 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     hrByDate,
     spo2Map,
     overnightSpo2Vals,
+    baselineOvernightSpo2ByDate,
     todayStressSamples,
     stepsMap,
     todayHourlySteps,
@@ -674,7 +679,11 @@ function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     if (hrv != null) baselineHrvValues.push(hrv);
     const breath = extractOvernightBreathRate(sessions);
     if (breath != null) baselineBreathRates.push(breath);
-    const daySpo2Med = medianRecoverySpo2(spo2Map.get(date) ?? []);
+    const daySpo2Samples =
+      baselineOvernightSpo2ByDate != null
+        ? (baselineOvernightSpo2ByDate.get(date) ?? [])
+        : (spo2Map.get(date) ?? []);
+    const daySpo2Med = medianRecoverySpo2(daySpo2Samples);
     if (daySpo2Med != null) baselineSpo2Values.push(daySpo2Med);
     const rhr = resolveRestingHr(date, rhrMap, sessions, hrByDate.get(date) ?? []);
     dailyRhrCache.set(date, rhr);
@@ -1000,8 +1009,9 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
         vals.push(val);
       }
     }
-    return vals.length > 0
-      ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10
+    const stats = computeStats(vals, 2.5);
+    return stats
+      ? Math.round(stats.mean * 10) / 10
       : (dailyRhr.get(targetDate) ?? null);
   };
 
@@ -1098,7 +1108,7 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
           sex: profile.sex,
           customMaxHr: profile.customMaxHr,
           weightKg: profile.weightKg,
-          restingHrBaseline: dayRhrBaseline ?? restingHrBpm,
+          restingHrBaseline: recovery.rhrBaseline?.mean ?? restingHrBpm,
           workouts: dayWorkouts,
         });
         if (
@@ -1113,10 +1123,9 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     const daySleepIntervals = extractSleepIntervalsForDate(d, sleepByDate);
     const dayStress = calculateDailyStress(stressByDate.get(d) ?? [], daySleepIntervals);
     const daySpo2Vals = spo2Map.get(d) ?? [];
+    // Prefer overnight sleep-window SpO2 (matching TodayView), falling back to calendar day readings.
     const spo2Avg =
-      daySpo2Vals.length > 0
-        ? Math.round((daySpo2Vals.reduce((a, b) => a + b, 0) / daySpo2Vals.length) * 10) / 10
-        : null;
+      overnightSpo2.length > 0 ? averageSpo2(overnightSpo2) : averageSpo2(daySpo2Vals);
     prevStrain = strain;
     prevBaseSleep = calculateSleepAnalysis(sess, profile.baseSleepNeedMin);
 
@@ -1198,42 +1207,41 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
 
   const hrvList = points.map((p) => p.hrvMs).filter((v): v is number => v != null);
   const rhrList = points.map((p) => p.restingHrBpm).filter((v): v is number => v != null);
-  const meanOf = (arr: number[]) =>
-    arr.length > 0 ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : null;
-  const geoMeanOf = (arr: number[]) => {
-    const valid = arr.filter((v) => Number.isFinite(v) && v >= 5 && v <= 300);
-    if (valid.length === 0) return null;
-    const lnMean = valid.reduce((sum, v) => sum + Math.log(v), 0) / valid.length;
-    return Math.round(Math.exp(lnMean) * 10) / 10;
-  };
-  const stdOf = (arr: number[], m: number | null) => {
-    if (arr.length < 2 || m == null) return null;
-    const v = arr.reduce((a, x) => a + (x - m) ** 2, 0) / (arr.length - 1);
-    return Math.round(Math.sqrt(v) * 10) / 10;
-  };
 
-  // Anchor HRV/RHR baseline summary to the 60-day baseline ending on endDate (matching
-  // DailyOverview.recovery) using geometric mean for HRV so baselines stay consistent across
-  // Today and Trends and don't jump when toggling 7D / 30D / 60D.
-  const hrvBaseline60d: number[] = [];
+  // Anchor HRV/RHR baseline summary strictly to the prior 60 days [endDate-60 .. endDate-1]
+  // using the exact same MAD-Winsorized computeStats math as recovery.ts & hrvStatus, so
+  // baselines match Today 100% and never jump when toggling 7D / 30D / 60D.
   const hrvBaselinePrior60d: number[] = [];
   const hrvRecent7d: number[] = [];
-  const rhrBaseline60d: number[] = [];
+  const rhrBaselinePrior60d: number[] = [];
   const recent7dStart = shiftIsoDate(endDate, -6);
   for (const [bd, val] of dailyHrv.entries()) {
-    if (bd >= fitnessWindowStart && bd <= endDate) hrvBaseline60d.push(val);
     if (bd >= fitnessWindowStart && bd < endDate) hrvBaselinePrior60d.push(val);
     if (bd >= recent7dStart && bd <= endDate) hrvRecent7d.push(val);
   }
   for (const [bd, val] of dailyRhr.entries()) {
-    if (bd >= fitnessWindowStart && bd <= endDate) rhrBaseline60d.push(val);
+    if (bd >= fitnessWindowStart && bd < endDate) rhrBaselinePrior60d.push(val);
   }
-  const effectiveHrvBase = hrvBaseline60d.length > 0 ? hrvBaseline60d : hrvList;
-  const effectiveRhrBase = rhrBaseline60d.length > 0 ? rhrBaseline60d : rhrList;
-  const hrvBaselineMean = geoMeanOf(effectiveHrvBase);
-  const rhrBaselineMean = meanOf(effectiveRhrBase);
+  const effectiveHrvBase = (hrvBaselinePrior60d.length > 0 ? hrvBaselinePrior60d : hrvList).filter(
+    (v) => Number.isFinite(v) && v >= 5 && v <= 300,
+  );
+  const effectiveRhrBase = (rhrBaselinePrior60d.length > 0 ? rhrBaselinePrior60d : rhrList).filter(
+    (v) => Number.isFinite(v) && v >= 30 && v <= 130,
+  );
+  const lnHrvStats = computeStats(
+    effectiveHrvBase.map((v) => Math.log(v)),
+    0.12,
+  );
+  const rawHrvStats = computeStats(effectiveHrvBase, 5);
+  const rhrStats = computeStats(effectiveRhrBase, 2.5);
+  const hrvBaselineMean = lnHrvStats ? Math.round(Math.exp(lnHrvStats.mean) * 10) / 10 : null;
+  const hrvBaselineStd =
+    rawHrvStats && effectiveHrvBase.length >= 2 ? Math.round(rawHrvStats.std * 10) / 10 : null;
+  const rhrBaselineMean = rhrStats ? Math.round(rhrStats.mean * 10) / 10 : null;
+  const rhrBaselineStd =
+    rhrStats && effectiveRhrBase.length >= 2 ? Math.round(rhrStats.std * 10) / 10 : null;
   const hrvStatus =
-    hrvBaseline60d.length > 0 || hrvRecent7d.length > 0
+    hrvBaselinePrior60d.length > 0 || hrvRecent7d.length > 0
       ? calculateHrvStatus(hrvRecent7d, hrvBaselinePrior60d)
       : null;
 
@@ -1254,10 +1262,10 @@ function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   return {
     days: clampedDays,
     hrvBaselineMean,
-    hrvBaselineStd: stdOf(effectiveHrvBase, hrvBaselineMean),
+    hrvBaselineStd,
     hrvStatus,
     rhrBaselineMean,
-    rhrBaselineStd: stdOf(effectiveRhrBase, rhrBaselineMean),
+    rhrBaselineStd,
     trainingLoad,
     cardioFitness,
     avgActiveCalories,
@@ -1320,18 +1328,31 @@ export function buildDailyOverview(
   const primaryOvernightEp = getPrimaryOvernightEpisode(sleepByDate.get(effectiveDate) ?? []);
   const overnightWindow = primaryOvernightEp ? getEpisodeWindow(primaryOvernightEp) : null;
   const rawTodayWorkouts = allRecentWorkouts.filter((w) => w.date === effectiveDate);
+  const baselineDates = buildDateList(shiftIsoDate(effectiveDate, -1), 60);
 
   let overnightSpo2Vals: number[];
+  let baselineOvernightSpo2ByDate: Map<string, number[]> | undefined;
   let todayWorkouts: WorkoutSummary[];
-  if (db.getSpO2SamplesWithTimestampsByDateRange && (overnightWindow || rawTodayWorkouts.length > 0)) {
+  if (db.getSpO2SamplesWithTimestampsByDateRange) {
     const batchedSpo2 = db.getSpO2SamplesWithTimestampsByDateRange(
-      shiftIsoDate(effectiveDate, -1),
+      shiftIsoDate(baselineStart, -1),
       shiftIsoDate(effectiveDate, 1),
       userId,
     );
     overnightSpo2Vals = overnightWindow
       ? sliceSpO2ByTimestampRange(batchedSpo2, overnightWindow.startTime, overnightWindow.endTime)
       : [];
+    baselineOvernightSpo2ByDate = new Map<string, number[]>();
+    for (const d of baselineDates) {
+      const ep = getPrimaryOvernightEpisode(sleepByDate.get(d) ?? []);
+      if (ep) {
+        const win = getEpisodeWindow(ep);
+        baselineOvernightSpo2ByDate.set(
+          d,
+          sliceSpO2ByTimestampRange(batchedSpo2, win.startTime, win.endTime),
+        );
+      }
+    }
     todayWorkouts = rawTodayWorkouts.map((w) =>
       summarizeWorkoutSpO2(w, sliceSpO2ByTimestampRange(batchedSpo2, w.startTime - 1800, w.endTime + 1800)),
     );
@@ -1364,6 +1385,7 @@ export function buildDailyOverview(
     hrByDate,
     spo2Map,
     overnightSpo2Vals,
+    baselineOvernightSpo2ByDate,
     todayStressSamples: stressMap.get(effectiveDate) ?? [],
     stepsMap,
     todayHourlySteps: hourlyStepsMap.get(effectiveDate) ?? [],
@@ -1418,8 +1440,9 @@ export async function buildDailyOverviewAsync(
   const allRecentWorkouts = dedupeStoredWorkouts(rawAllRecentWorkouts);
 
   const sleepByDate = groupSleepRowsByDate(sleepRows);
+  const baselineDates = buildDateList(shiftIsoDate(effectiveDate, -1), 60);
   const missingRhrSpans = findMissingRhrDateSpans(
-    buildDateList(shiftIsoDate(effectiveDate, -1), 60),
+    baselineDates,
     loadStart,
     rhrMap,
     sleepByDate,
@@ -1440,16 +1463,28 @@ export async function buildDailyOverviewAsync(
   const rawTodayWorkouts = allRecentWorkouts.filter((w) => w.date === effectiveDate);
 
   let overnightSpo2Vals: number[];
+  let baselineOvernightSpo2ByDate: Map<string, number[]> | undefined;
   let todayWorkouts: WorkoutSummary[];
-  if (db.getSpO2SamplesWithTimestampsByDateRange && (overnightWindow || rawTodayWorkouts.length > 0)) {
+  if (db.getSpO2SamplesWithTimestampsByDateRange) {
     const batchedSpo2 = await db.getSpO2SamplesWithTimestampsByDateRange(
-      shiftIsoDate(effectiveDate, -1),
+      shiftIsoDate(baselineStart, -1),
       shiftIsoDate(effectiveDate, 1),
       userId,
     );
     overnightSpo2Vals = overnightWindow
       ? sliceSpO2ByTimestampRange(batchedSpo2, overnightWindow.startTime, overnightWindow.endTime)
       : [];
+    baselineOvernightSpo2ByDate = new Map<string, number[]>();
+    for (const d of baselineDates) {
+      const ep = getPrimaryOvernightEpisode(sleepByDate.get(d) ?? []);
+      if (ep) {
+        const win = getEpisodeWindow(ep);
+        baselineOvernightSpo2ByDate.set(
+          d,
+          sliceSpO2ByTimestampRange(batchedSpo2, win.startTime, win.endTime),
+        );
+      }
+    }
     todayWorkouts = rawTodayWorkouts.map((w) =>
       summarizeWorkoutSpO2(w, sliceSpO2ByTimestampRange(batchedSpo2, w.startTime - 1800, w.endTime + 1800)),
     );
@@ -1485,6 +1520,7 @@ export async function buildDailyOverviewAsync(
     hrByDate,
     spo2Map,
     overnightSpo2Vals,
+    baselineOvernightSpo2ByDate,
     todayStressSamples: stressMap.get(effectiveDate) ?? [],
     stepsMap,
     todayHourlySteps: hourlyStepsMap.get(effectiveDate) ?? [],
