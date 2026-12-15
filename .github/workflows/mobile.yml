@@ -419,9 +419,13 @@ jobs:
           name: miband-pulse-ios-ipa
           path: nightly-raw
 
-      - name: Stage nightly asset filenames (immutable build IPA + stable download aliases)
+      - name: Stage nightly asset filenames (immutable build IPA + aliases & legacy AltStore manifest)
         env:
           APP_VERSION_CODE: ${{ needs.ios.outputs.version_code }}
+          IOS_MARKETING_VERSION: ${{ needs.ios.outputs.ios_marketing_version }}
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p nightly-assets
           APK_SRC="$(ls nightly-raw/*.apk | head -n 1)"
@@ -432,6 +436,19 @@ jobs:
           # and a stable alias for direct manual downloads.
           cp "${IPA_SRC}" "nightly-assets/miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa"
           cp "${IPA_SRC}" "nightly-assets/miband-pulse-nightly-ios-unsigned.ipa"
+          IPA_SIZE="$(wc -c < "nightly-assets/miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa" | tr -d '[:space:]')"
+          # Keep altstore-nightly-source.json mirrored on the nightly GitHub Release for backward
+          # compatibility: AltStore pins each subscribed source to its original URL forever and
+          # ignores JSON `sourceURL`, so early subscribers on the pre-Pages Release URL would
+          # otherwise hit HTTP 404 ("Unable to Refresh") if this asset were missing.
+          node scripts/generate-altstore-source.mjs --nightly nightly-assets/altstore-nightly-source.json \
+            --version "${IOS_MARKETING_VERSION}" \
+            --build-version "${APP_VERSION_CODE}" \
+            --ipa-size "${IPA_SIZE}" \
+            --ipa-asset "miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa" \
+            --sha "${SHA}" \
+            --ref "${REF_NAME}" \
+            --repo "${REPO}"
           ls -lh nightly-assets
 
       - name: Update rolling nightly tag & pre-release
@@ -467,19 +484,21 @@ jobs:
             # Best-effort tag pointer update (GitHub forbids GITHUB_TOKEN from moving refs onto commits
             # that modify .github/workflows/*, which does not affect release metadata or asset uploads).
             gh api --method PATCH "repos/${REPO}/git/refs/tags/nightly" -f sha="${SHA}" -F force=true >/dev/null 2>&1 || true
-            # Upload binaries BEFORE editing release title/notes so release-edited Pages deploys
-            # always read the new build-pinned IPA alongside the updated version title.
+            # Upload binaries BEFORE publishing altstore-nightly-source.json and editing release
+            # metadata so neither legacy Release subscribers nor Pages deploys can ever observe a
+            # manifest pointing at a not-yet-uploaded IPA.
             gh release upload nightly --repo "${REPO}" --clobber \
               nightly-assets/miband-pulse-nightly-android.apk \
               "${VERSIONED_IPA}" \
               nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
+            gh release upload nightly --repo "${REPO}" --clobber \
+              nightly-assets/altstore-nightly-source.json
             gh release edit nightly --repo "${REPO}" \
               --title "${RELEASE_TITLE}" \
               --notes "${NOTES}" \
               --prerelease
             # Prune older versioned nightly IPAs (keep latest 5 builds as a grace window for
-            # AltStore clients that have not pulled-to-refresh yet) and remove any legacy
-            # altstore-nightly-source.json release asset (hosted on GitHub Pages instead).
+            # AltStore clients that have not pulled-to-refresh yet).
             gh release view nightly --repo "${REPO}" --json assets --jq '.assets[].name' \
               | grep -E '^miband-pulse-nightly-[0-9]+-ios-unsigned\.ipa$' \
               | sort -t'-' -k4,4nr \
@@ -488,7 +507,6 @@ jobs:
                   [ -n "${stale_asset}" ] && [ "${stale_asset}" != "miband-pulse-nightly-${APP_VERSION_CODE}-ios-unsigned.ipa" ] \
                     && gh release delete-asset nightly "${stale_asset}" --repo "${REPO}" --yes || true
                 done
-            gh release delete-asset nightly altstore-nightly-source.json --repo "${REPO}" --yes >/dev/null 2>&1 || true
           else
             # Target default branch on initial creation so GITHUB_TOKEN never hits workflow-file ref guards.
             gh release create nightly --repo "${REPO}" \
@@ -498,6 +516,7 @@ jobs:
               --prerelease \
               nightly-assets/miband-pulse-nightly-android.apk \
               "${VERSIONED_IPA}" \
-              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa
+              nightly-assets/miband-pulse-nightly-ios-unsigned.ipa \
+              nightly-assets/altstore-nightly-source.json
             gh api --method PATCH "repos/${REPO}/git/refs/tags/nightly" -f sha="${SHA}" -F force=true >/dev/null 2>&1 || true
           fi
