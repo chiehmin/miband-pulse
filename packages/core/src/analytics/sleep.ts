@@ -1,12 +1,23 @@
 import { dedupeSleepRecords, mergedIntervalSec } from '../domain/dedupe.js';
 import type { HeartRateSample } from '../domain/types.js';
 import type { StoredSleepRow } from '../storage/types.js';
-import { getLocalMinutesWithOffset } from '../time/index.js';
+import { getLocalMinutesWithOffset, isValidTzOffsetMin } from '../time/index.js';
 import { computeStats } from './recovery.js';
 
 export type BreathStatus = 'normal' | 'elevated' | 'low' | 'watch';
 export type SleepRegularityStatus = 'consistent' | 'moderate' | 'irregular';
 export type OvernightHrDipStatus = 'early' | 'mid' | 'late';
+
+export interface SleepNapSummary {
+  /** Epoch seconds when this daytime/secondary nap began. */
+  startTime: number;
+  /** Epoch seconds when this daytime/secondary nap ended. */
+  endTime: number;
+  /** Asleep duration of this nap in minutes. */
+  durationMin: number;
+  /** Recorded UTC offset in minutes when reported by wearable/cloud. */
+  tzOffsetMin?: number | null;
+}
 
 export interface OvernightHrDipResult {
   /** Lowest 15-minute smoothed heart rate reached during the primary overnight sleep window (bpm). */
@@ -43,6 +54,20 @@ export interface SleepAnalysisResult {
   score: number | null;
   hasOvernight: boolean;
   durationMin: number;
+  /** Primary overnight asleep duration in minutes (0 on nap-only days). */
+  primaryDurationMin?: number;
+  /** Total daytime/secondary nap duration in minutes (0 when none). */
+  napMin?: number;
+  /** Effective sleep-debt credit contributed by naps (~35% of `napMin`, in minutes). */
+  napCreditMin?: number;
+  /** Chronological list of secondary/daytime nap episodes on this day. */
+  naps?: SleepNapSummary[];
+  /** Primary overnight sleep onset timestamp (epoch seconds) when `hasOvernight` is true. */
+  bedtimeTs?: number | null;
+  /** Primary overnight wake-up timestamp (epoch seconds) when `hasOvernight` is true. */
+  wakeTimeTs?: number | null;
+  /** Recorded UTC offset in minutes for local wall-clock sleep/nap display across timezones. */
+  tzOffsetMin?: number | null;
   baseSleepNeedMin: number;
   sleepNeedMin: number;
   efficiency: number;
@@ -538,6 +563,34 @@ export function clipOverlappingDurationMin(rows: StoredSleepRow[]): number {
   return wallUnionMin > 0 ? Math.min(rawSum, wallUnionMin) : rawSum;
 }
 
+function extractLatestTzOffset(rows: StoredSleepRow[]): number | null {
+  if (rows.length === 0) return null;
+  const ordered = [...rows].sort((a, b) => a.endTime - b.endTime);
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const tz = ordered[i].tzOffsetMin;
+    if (isValidTzOffsetMin(tz)) return tz;
+  }
+  return null;
+}
+
+function summarizeNapEpisodes(episodes: StoredSleepRow[][]): SleepNapSummary[] {
+  return episodes
+    .map((ep) => {
+      const startTime = Math.min(...ep.map((s) => s.startTime));
+      const endTime = Math.max(...ep.map((s) => s.endTime));
+      const durationMin = clipOverlappingDurationMin(ep);
+      const tzOffsetMin = extractLatestTzOffset(ep);
+      return {
+        startTime,
+        endTime,
+        durationMin,
+        ...(tzOffsetMin != null ? { tzOffsetMin } : {}),
+      };
+    })
+    .filter((n) => n.durationMin > 0 && n.endTime > n.startTime)
+    .sort((a, b) => a.startTime - b.startTime);
+}
+
 /**
  * Evaluates a night's sleep quality (0–100) from duration vs. sleep need (70%),
  * restorative Deep+REM stage composition against actual staged sleep (20%), and
@@ -557,6 +610,13 @@ export function calculateSleepAnalysis(
       score: null,
       hasOvernight: false,
       durationMin: 0,
+      primaryDurationMin: 0,
+      napMin: 0,
+      napCreditMin: 0,
+      naps: [],
+      bedtimeTs: null,
+      wakeTimeTs: null,
+      tzOffsetMin: null,
       baseSleepNeedMin: baseNeedMin,
       sleepNeedMin,
       efficiency: 0,
@@ -590,10 +650,13 @@ export function calculateSleepAnalysis(
   const qualitySessions = primaryEpisode ?? deduped;
 
   const primaryDurationMin = clipOverlappingDurationMin(qualitySessions);
-  const napMin = Math.max(0, durationMin - primaryDurationMin);
+  const napMin = hasOvernight ? Math.max(0, durationMin - primaryDurationMin) : durationMin;
+  const napCreditMin = Math.round(napMin * 0.35);
+  const napEpisodes = primaryEpisode ? episodes.filter((ep) => ep !== primaryEpisode) : episodes;
+  const naps = summarizeNapEpisodes(napEpisodes);
   // Naps help trim sleep debt (~35% effective credit) without inflating overnight sleep score to ~98
   const effectiveDurationMin = hasOvernight
-    ? primaryDurationMin + Math.round(napMin * 0.35)
+    ? primaryDurationMin + napCreditMin
     : durationMin;
 
   const deepMin = qualitySessions.reduce((acc, s) => acc + s.deepMin, 0);
@@ -668,6 +731,13 @@ export function calculateSleepAnalysis(
       score: null,
       hasOvernight: false,
       durationMin,
+      primaryDurationMin: 0,
+      napMin: durationMin,
+      napCreditMin,
+      naps,
+      bedtimeTs: null,
+      wakeTimeTs: null,
+      tzOffsetMin: extractLatestTzOffset(deduped),
       baseSleepNeedMin: baseNeedMin,
       sleepNeedMin,
       efficiency: weightedEff,
@@ -676,7 +746,7 @@ export function calculateSleepAnalysis(
       remMin,
       awakeMin,
       restorativePct,
-      debtMin: Math.max(0, sleepNeedMin - Math.round(durationMin * 0.35)),
+      debtMin: Math.max(0, sleepNeedMin - napCreditMin),
       sleepLatencyMin,
       awakeningsCount,
       breathRate,
@@ -713,11 +783,21 @@ export function calculateSleepAnalysis(
   const rawScore = durationScore * 0.7 + stageScore * 0.2 + continuityScore * 0.1;
   const durationCap = Math.min(100, Math.round(durationRatio * 100 + 2));
   const score = Math.round(Math.max(0, Math.min(durationCap, rawScore)));
+  const bedtimeTs = Math.min(...primaryEpisode!.map((s) => s.startTime));
+  const wakeTimeTs = Math.max(...primaryEpisode!.map((s) => s.endTime));
+  const tzOffsetMin = extractLatestTzOffset(primaryEpisode!);
 
   return {
     score,
     hasOvernight: true,
     durationMin,
+    primaryDurationMin,
+    napMin,
+    napCreditMin,
+    naps,
+    bedtimeTs,
+    wakeTimeTs,
+    tzOffsetMin,
     baseSleepNeedMin: baseNeedMin,
     sleepNeedMin,
     efficiency: weightedEff,

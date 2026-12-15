@@ -404,6 +404,14 @@ export const en: CopyDict = {
   hrDipLate: 'Late dip',
   tipHrDipDetail:
     'Overnight HR reached its lowest point ({bpm} bpm) {pct}% into sleep. Early dips (≤50%) signal strong parasympathetic recovery; late dips (>75%) often follow late meals, alcohol, or evening strain.',
+  sleepPrimaryLabel: 'Main sleep',
+  sleepNapLabel: 'Nap',
+  sleepNapCountLabel: 'Naps ({n})',
+  sleepNapOnlyBadge: 'Daytime Nap Only',
+  sleepNapOnlySub:
+    'No overnight sleep (≥3h) recorded; nap trims ~{credit} of sleep debt without forcing a low Recovery score.',
+  tipNapCredit:
+    'Daytime naps help relieve fatigue and trim ~{credit} of sleep debt (35% credit) without diluting overnight Deep/REM stage ratios.',
   daytimeStressTitle: 'Daytime Stress',
   tipDaytimeStress:
     'Tracks awake Mi Band stress (1–100, excluding sleep) across Relaxed (<30), Normal (30–59), Moderate (60–79), and High (80+) zones to gauge daytime stress-recovery balance.',

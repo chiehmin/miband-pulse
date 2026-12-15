@@ -205,7 +205,12 @@ export function TodayView({
             {data && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <RecoveryBreakdownCard lang={lang} data={data} />
-                <SleepStagesCard lang={lang} sleep={data.sleep} onGoSettings={onGoSettings} />
+                <SleepStagesCard
+                  lang={lang}
+                  sleep={data.sleep}
+                  sleepWindow={data.sleepWindow}
+                  onGoSettings={onGoSettings}
+                />
               </div>
             )}
 

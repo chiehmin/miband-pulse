@@ -208,6 +208,30 @@ class DemoPulseDataReader implements PulseDataReader {
         tzOffsetMin,
       });
 
+      // Add a realistic 30-min afternoon nap on today's demo day so the Sleep card showcases naps cleanly.
+      if (daysAgo === 0) {
+        const napStart = dayStart + 13 * 3600 + 25 * 60;
+        const napDurationMin = 30;
+        this.sleepRows.push({
+          startTime: napStart,
+          endTime: napStart + napDurationMin * 60,
+          date,
+          durationMin: napDurationMin,
+          deepMin: 0,
+          lightMin: napDurationMin,
+          remMin: 0,
+          awakeMin: 0,
+          efficiency: 100,
+          stages: [],
+          avgHrvMs: null,
+          minHrvMs: null,
+          maxHrvMs: null,
+          hrvAnalysisTimeSec: null,
+          avgHr: rhr + 4,
+          tzOffsetMin,
+        });
+      }
+
       // Workouts: today has a crisp outdoor run; 1 hilly trail run on daysAgo=4 so
       // cardioFitness.excludedHillyWorkoutsCount === 1; regular running/cycling/strength cadence.
       let workoutWindow: { start: number; end: number; peakHr: number } | null = null;
