@@ -17,6 +17,13 @@ import { floorToLocalHourSec, formatDateInTz } from '../time/index.js';
 
 const INCREMENTAL_OVERLAP_SEC = 6 * 3600;
 const LOW_FREQ_MIN_WINDOW_SEC = 2 * 86_400;
+/**
+ * Xiaomi's `/app/v1/data/get_fitness_data_by_time` quantizes/clips `start_time` on hourly bucket
+ * boundaries and can drop up to ~1–2 hours immediately after `start_time`. Overlapping chunk seams
+ * (and padding opening query starts) by 3 hours bridges worst-case clipping cleanly while keeping
+ * each 24h+3h HR chunk (~1,620 1-min rows) well within Xiaomi's ~2,200-row single-page limit.
+ */
+const CHUNK_BOUNDARY_OVERLAP_SEC = 3 * 3600;
 
 export interface PullSyncOptions {
   /**
@@ -110,6 +117,11 @@ export async function pullMiFitnessBatch(
   const hrStartSec = isIncremental
     ? Math.max(fullStartSec, Math.floor(effectiveHrAnchor!) - INCREMENTAL_OVERLAP_SEC)
     : fullStartSec;
+  // Incremental syncs already carry a 6h overlap; full syncs pad opening start_time by 3h
+  // (hour-aligned) so Xiaomi's start_time clipping cannot drop the opening hours of day 1.
+  const hrQueryStartSec = isIncremental
+    ? hrStartSec
+    : Math.floor((hrStartSec - CHUNK_BOUNDARY_OVERLAP_SEC) / 3600) * 3600;
 
   const rawHourlyStartSec = isIncremental
     ? Math.max(
@@ -117,10 +129,10 @@ export async function pullMiFitnessBatch(
         Math.min(startOfLocalDaySec(nowSec, timeZone), hrStartSec),
       )
     : fullStartSec;
-  // Align hourly rollups to a local-hour boundary and query 1h earlier because Xiaomi's
-  // `start_time` filter can clip the opening minutes of a day/hour; then discard buckets < aligned.
+  // Align hourly rollups to a local-hour boundary and query 3h earlier because Xiaomi's
+  // `start_time` filter can clip up to ~1–2h past `start_time`; then discard buckets < aligned.
   const alignedHourlyStartSec = floorToLocalHourSec(rawHourlyStartSec, timeZone);
-  const hourlyQueryStartSec = alignedHourlyStartSec - 3600;
+  const hourlyQueryStartSec = alignedHourlyStartSec - CHUNK_BOUNDARY_OVERLAP_SEC;
 
   const lowFreqStartSec = isIncremental
     ? Math.max(fullStartSec, Math.min(hrStartSec, nowSec - LOW_FREQ_MIN_WINDOW_SEC))
@@ -146,9 +158,9 @@ export async function pullMiFitnessBatch(
   ] = await Promise.all([
     runStream(
       'heart_rate',
-      client.fetchAllByTimeChunked('heart_rate', hrStartSec, nowSec, {
+      client.fetchAllByTimeChunked('heart_rate', hrQueryStartSec, nowSec, {
         chunkSec: 86_400,
-        overlapSec: 300,
+        overlapSec: CHUNK_BOUNDARY_OVERLAP_SEC,
         concurrency: 4,
       }),
       [],
@@ -156,7 +168,7 @@ export async function pullMiFitnessBatch(
     ),
     runStream(
       'single_heart_rate',
-      client.fetchAllByTime('single_heart_rate', hrStartSec, nowSec),
+      client.fetchAllByTime('single_heart_rate', hrQueryStartSec, nowSec),
       [],
       false,
     ),
@@ -187,9 +199,9 @@ export async function pullMiFitnessBatch(
     ),
     runStream(
       'spo2',
-      client.fetchAllByTimeChunked('spo2', hrStartSec, nowSec, {
+      client.fetchAllByTimeChunked('spo2', hrQueryStartSec, nowSec, {
         chunkSec: 3 * 86_400,
-        overlapSec: 300,
+        overlapSec: CHUNK_BOUNDARY_OVERLAP_SEC,
         concurrency: 4,
       }),
       [],
@@ -197,9 +209,9 @@ export async function pullMiFitnessBatch(
     ),
     runStream(
       'stress',
-      client.fetchAllByTimeChunked('stress', hrStartSec, nowSec, {
+      client.fetchAllByTimeChunked('stress', hrQueryStartSec, nowSec, {
         chunkSec: 3 * 86_400,
-        overlapSec: 300,
+        overlapSec: CHUNK_BOUNDARY_OVERLAP_SEC,
         concurrency: 4,
       }),
       [],
@@ -207,7 +219,7 @@ export async function pullMiFitnessBatch(
     ),
     runStream(
       'single_stress',
-      client.fetchAllByTime('single_stress', hrStartSec, nowSec),
+      client.fetchAllByTime('single_stress', hrQueryStartSec, nowSec),
       [],
       false,
     ),
@@ -215,7 +227,7 @@ export async function pullMiFitnessBatch(
       'steps',
       client.fetchAllByTimeChunked('steps', hourlyQueryStartSec, nowSec, {
         chunkSec: 3 * 86_400,
-        overlapSec: 3600,
+        overlapSec: CHUNK_BOUNDARY_OVERLAP_SEC,
         concurrency: 4,
       }),
       [],
@@ -225,7 +237,7 @@ export async function pullMiFitnessBatch(
       'calories',
       client.fetchAllByTimeChunked('calories', hourlyQueryStartSec, nowSec, {
         chunkSec: 3 * 86_400,
-        overlapSec: 3600,
+        overlapSec: CHUNK_BOUNDARY_OVERLAP_SEC,
         concurrency: 4,
       }),
       [],
