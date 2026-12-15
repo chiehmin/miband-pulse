@@ -114,7 +114,7 @@ Nightly builds are published automatically after passing CI + Android Emulator s
 
 ### Optional: Self-Hosted Web App (Docker / Node.js)
 
-Need 24/7 background sync, multi-user accounts, a Safari PWA without 7-day refreshes, or Apple Health HRV export via iOS Shortcuts? You can optionally self-host via Docker or Node.js (`linux/amd64` & `linux/arm64`) — see the **[Self-Hosting Guide (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting)** or expand the quick snippet below:
+Need 24/7 background sync, multi-user accounts, a browser Web App (add to home screen in Chrome or Safari without 7-day refreshes), or Apple Health HRV export via iOS Shortcuts? You can optionally self-host via Docker or Node.js (`linux/amd64` & `linux/arm64`) — see the **[Self-Hosting Guide (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting)** or expand the quick snippet below:
 
 <details>
 <summary><b>Quick Docker Compose snippet</b></summary>

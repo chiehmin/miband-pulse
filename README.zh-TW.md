@@ -112,9 +112,9 @@ Nightly 預覽版在通過 CI 與 Android 模擬器開機測試後自動發佈�
 
 </details>
 
-### 選配：自架網頁版（Docker / Node.js）
+### 選配：自架 Web App（Docker / Node.js）
 
-如果需要 24 小時背景同步、家庭多帳號、免續簽 iPhone Safari PWA，或透過 iOS 捷徑將夜間 HRV 寫入 Apple Health，也提供 Docker / Node.js 自架選項（支援 `linux/amd64` & `linux/arm64`），完整步驟請見 **[自架部署指南（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW)**，或展開下方快速設定：
+如果需要 24 小時背景同步、多人共用、瀏覽器 Web App（用 Chrome / Safari 加入主畫面，免每 7 天續簽），或透過 iOS 捷徑將夜間 HRV 寫入 Apple Health，也提供 Docker / Node.js 自架選項（支援 `linux/amd64` & `linux/arm64`），完整步驟請見 **[自架部署指南（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW)**，或展開下方快速設定：
 
 <details>
 <summary><b>快速 Docker Compose 範例</b></summary>
