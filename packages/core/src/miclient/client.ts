@@ -298,8 +298,14 @@ export class MiDataClient {
 
     const chunks: Array<[number, number]> = [];
     for (let cursor = e; cursor > s; cursor -= chunkSec) {
-      const chunkStart = Math.max(s, cursor - chunkSec - overlapSec);
+      let chunkStart = Math.max(s, cursor - chunkSec - overlapSec);
+      // When overlapping by >= 1h, align non-terminal chunk starts down to a whole-hour boundary
+      // so Xiaomi's server-side hourly `start_time` clipping can never leave a seam gap.
+      if (overlapSec >= 3600 && chunkStart > s) {
+        chunkStart = Math.max(s, Math.floor(chunkStart / 3600) * 3600);
+      }
       chunks.push([chunkStart, cursor]);
+      if (chunkStart <= s) break;
     }
 
     const buckets: RawFitnessEntry[][] = new Array(chunks.length);

@@ -21,7 +21,7 @@ import {
   type SleepAnalysisResult,
 } from './sleep.js';
 import { estimateMaxHr, type StrainResult } from './strain.js';
-import type { StressAnalysisResult, StressHrvCorrelation } from './stress.js';
+import type { StressAnalysisResult, StressHrvCorrelation, StressSource } from './stress.js';
 import type { TargetStrainGuidance, TrainingLoadSummary } from './trainingLoad.js';
 import type { DailyTimezoneEntry, TravelStatusResult } from './travel.js';
 
@@ -101,6 +101,8 @@ export interface TrendsResponse {
   avgActiveCalories: number | null;
   bmrCalories: number | null;
   avgStress: number | null;
+  /** Active signal engine behind rendered stress points (`autonomic`, `device`, or `none`). */
+  stressSource?: StressSource;
   stressHrvCorrelation: StressHrvCorrelation | null;
   periodComparison: PeriodComparisonResult;
   workouts: WorkoutSummary[];
@@ -145,6 +147,7 @@ export interface TrendsSnapshot {
   overnightSpo2ByDate: Map<string, number[]>;
   stressByDate: Map<string, StressSample[]>;
   stepsMap: Map<string, number>;
+  hourlyStepsByDate?: Map<string, Array<{ ts: number; steps: number }>>;
   caloriesMap: Map<string, number>;
   allWorkouts: StoredWorkoutRow[];
   rangeWorkouts: WorkoutSummary[];
@@ -301,6 +304,26 @@ export function extractSleepIntervalsForDate(
         }
       }
     } else if (s.endTime > s.startTime) {
+      intervals.push({ startTime: s.startTime, endTime: s.endTime });
+    }
+  }
+  return intervals;
+}
+
+/**
+ * Full sleep session envelopes (`[startTime, endTime]`) for `date` and `date + 1`.
+ * Unlike `extractSleepIntervalsForDate`, keeps brief mid-sleep wake transitions inside
+ * the excluded sleep window so 3 AM bathroom breaks never leak into daytime autonomic stress.
+ */
+export function extractSleepEnvelopeIntervalsForDate(
+  date: string,
+  sleepByDate: Map<string, StoredSleepRow[]>,
+): SleepInterval[] {
+  const nextDate = shiftIsoDate(date, 1);
+  const rows = [...(sleepByDate.get(date) ?? []), ...(sleepByDate.get(nextDate) ?? [])];
+  const intervals: SleepInterval[] = [];
+  for (const s of rows) {
+    if (s.endTime > s.startTime) {
       intervals.push({ startTime: s.startTime, endTime: s.endTime });
     }
   }

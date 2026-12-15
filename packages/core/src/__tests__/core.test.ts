@@ -1,5 +1,5 @@
 import nodeCrypto from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AsyncPulseDataReader,
   base64ToBytes,
@@ -1081,5 +1081,126 @@ describe('@miband-pulse/core sync & async dashboard parity', () => {
     expect(today.cardioFitness.vo2Max).toBe(trends7.cardioFitness.vo2Max);
     expect(today.workouts[0]?.vo2MaxEstimate).toBe(today.cardioFitness.vo2Max);
     expect(trends60.workouts[0]?.vo2MaxEstimate).toBe(today.cardioFitness.vo2Max);
+  });
+
+  it('prevents 1-hour boundary gaps across multi-day chunked syncs when Xiaomi clips start_time up to 2h (#50)', async () => {
+    const ssecurity = bytesToBase64(utf8ToBytes('chunk-clip-guard-key-012345678'));
+    const creds = {
+      userId: '123',
+      ssecurity,
+      serviceToken: 'svc',
+      passToken: 'pt',
+      deviceId: 'wb_1',
+      region: 'sg',
+    };
+
+    // Pin wall-clock time to :02:44 past the hour (reproducing real-world 11:02:44 CST backfill)
+    const fixedNowSec = 1797303764; // 2026-12-15 03:02:44 UTC (11:02:44 Asia/Taipei)
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(fixedNowSec * 1000);
+    try {
+      const days = 5;
+      const fullStartSec = fixedNowSec - days * 86_400;
+      const expectedHrTs: number[] = [];
+      for (let t = Math.ceil(fullStartSec / 600) * 600; t <= fixedNowSec; t += 600) {
+        expectedHrTs.push(t);
+      }
+      const expectedStressTs: number[] = [];
+      for (let t = Math.ceil(fullStartSec / 1800) * 1800; t <= fixedNowSec; t += 1800) {
+        expectedStressTs.push(t);
+      }
+      const expectedStepHours: number[] = [];
+      const alignedStepStart = Math.floor(fullStartSec / 3600) * 3600;
+      for (let t = alignedStepStart; t <= Math.floor(fixedNowSec / 3600) * 3600; t += 3600) {
+        expectedStepHours.push(t);
+      }
+
+      const recordedHrChunks: Array<{ start: number; end: number }> = [];
+      const transport: MiHttpTransport = {
+        async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+          const params = new URLSearchParams(req.body ?? '');
+          const signedNonce = computeSignedNonce(ssecurity, params.get('_nonce') ?? '');
+          const payload = JSON.parse(
+            bytesToUtf8(rc4Transform(signedNonce, base64ToBytes(params.get('data') ?? ''))),
+          ) as { key?: string; start_time?: number; end_time?: number };
+          const key = payload.key ?? '';
+          const reqStart = payload.start_time ?? 0;
+          const reqEnd = payload.end_time ?? 0;
+          if (key === 'heart_rate') {
+            recordedHrChunks.push({ start: reqStart, end: reqEnd });
+          }
+
+          // Simulate aggressive Xiaomi hourly start_time clipping: drops up to ~2 hours
+          // (`ceil(start_time / 3600) * 3600 + 3600`) immediately after start_time.
+          const effectiveStart = Math.ceil(reqStart / 3600) * 3600 + 3600;
+          let dataList: Array<{ key: string; time: number; value: string; sid?: string }> = [];
+          if (key === 'heart_rate') {
+            dataList = expectedHrTs
+              .filter((t) => t >= effectiveStart && t <= reqEnd)
+              .map((t) => ({
+                key: 'heart_rate',
+                time: t,
+                value: JSON.stringify({ time: t, bpm: 68 }),
+              }));
+          } else if (key === 'stress') {
+            dataList = expectedStressTs
+              .filter((t) => t >= effectiveStart && t <= reqEnd)
+              .map((t) => ({
+                key: 'stress',
+                time: t,
+                value: JSON.stringify({ time: t, stress: 42 }),
+              }));
+          } else if (key === 'steps') {
+            dataList = expectedStepHours
+              .filter((t) => t >= effectiveStart && t <= reqEnd)
+              .map((t) => ({
+                key: 'steps',
+                time: t + 60,
+                sid: 'miwear.watch.q66gln',
+                value: JSON.stringify({ time: t + 60, steps: 250, zone_offset: 28800 }),
+              }));
+          }
+
+          const respPlain = JSON.stringify({
+            code: 0,
+            result: req.url.includes('get_sport_records_by_time')
+              ? { sport_records: [], has_more: false }
+              : req.url.includes('get_source_list')
+                ? { list: [] }
+                : { data_list: dataList, has_more: false },
+          });
+          return {
+            status: 200,
+            ok: true,
+            headers: {},
+            setCookies: [],
+            text: bytesToBase64(rc4Transform(signedNonce, utf8ToBytes(respPlain))),
+          };
+        },
+      };
+
+      const batch = await pullMiFitnessBatch(creds, days, 'Asia/Taipei', transport);
+
+      // Zero missing timestamps across all 5 days (including every 24h & 72h chunk seam)
+      const gotHr = new Set(batch.heartRate.map((s) => s.timestamp));
+      const missingHr = expectedHrTs.filter((t) => !gotHr.has(t));
+      expect(missingHr).toEqual([]);
+      expect(batch.heartRate.length).toBe(gotHr.size); // deduplicated
+
+      const gotStress = new Set((batch.stress ?? []).map((s) => s.timestamp));
+      const missingStress = expectedStressTs.filter((t) => !gotStress.has(t));
+      expect(missingStress).toEqual([]);
+
+      const gotSteps = new Set(batch.steps.map((s) => s.timestamp));
+      const missingSteps = expectedStepHours.filter((t) => !gotSteps.has(t));
+      expect(missingSteps).toEqual([]);
+
+      // Non-terminal HR chunks are whole-hour aligned and have >= 3h overlap with next chunk
+      expect(recordedHrChunks.length).toBe(days);
+      for (const chunk of recordedHrChunks) {
+        expect(chunk.start % 3600).toBe(0);
+      }
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });

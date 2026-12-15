@@ -14,6 +14,9 @@ export const DEFAULT_USER_ID = 'default';
 export const SUPPORTED_PROFILE_LANGUAGES = ['zh-TW', 'zh-CN', 'en'] as const;
 export type ProfileLanguage = (typeof SUPPORTED_PROFILE_LANGUAGES)[number];
 
+export const SUPPORTED_STRESS_SOURCES = ['autonomic', 'device'] as const;
+export type StressSourcePreference = (typeof SUPPORTED_STRESS_SOURCES)[number];
+
 export interface UserProfileSettings {
   age: number;
   sex: 'male' | 'female' | 'other';
@@ -24,6 +27,7 @@ export interface UserProfileSettings {
   stepGoal: number;
   syncIntervalMinutes: number;
   language: ProfileLanguage;
+  stressSource: StressSourcePreference;
 }
 
 export const DEFAULT_USER_PROFILE: UserProfileSettings = {
@@ -36,6 +40,7 @@ export const DEFAULT_USER_PROFILE: UserProfileSettings = {
   stepGoal: 8000,
   syncIntervalMinutes: 60,
   language: 'zh-TW',
+  stressSource: 'autonomic',
 };
 
 export function normalizeUserProfilePatch(
@@ -97,6 +102,10 @@ export function normalizeUserProfilePatch(
       partial.language === 'zh-TW' || partial.language === 'zh-CN' || partial.language === 'en'
         ? partial.language
         : current.language,
+    stressSource:
+      partial.stressSource === 'autonomic' || partial.stressSource === 'device'
+        ? partial.stressSource
+        : current.stressSource,
   };
 }
 
