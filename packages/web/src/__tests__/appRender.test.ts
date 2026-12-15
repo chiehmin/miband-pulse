@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { ActivityView } from '../components/ActivityView';
 import { ProfileSettingsCard } from '../components/settings/ProfileSettingsCard';
+import { SleepStagesCard } from '../components/today/SleepStagesCard';
 import { TodayView } from '../components/TodayView';
 import { TrendsView } from '../components/TrendsView';
 import { PulseApiClient } from '../lib/api';
 import { demoApiRequest } from '../lib/demoData';
+import { formatClockHmWithOffset } from '../lib/format';
 import { copy, formatMinutes, SUPPORTED_LANGUAGES } from '../lib/i18n';
 import type { DailyOverview, TrendsResponse, UserProfileSettings } from '../lib/types';
 
@@ -319,5 +321,76 @@ describe('App render smoke check', () => {
         body: JSON.stringify({ stressSource: 'autonomic' }),
       });
     }
+  });
+
+  it('renders bedtime/wake-up times, Nap Strip, and dedicated Nap-Only state on SleepStagesCard (#53)', async () => {
+    const dayMidnightUtc8 = Math.floor(Date.parse('2026-12-14T00:00:00+08:00') / 1000);
+    // Offset-aware wall-clock formatting stays accurate regardless of host TZ (UTC+8, UTC-5, UTC+5:30)
+    expect(formatClockHmWithOffset(dayMidnightUtc8 + 52 * 60, 480)).toBe('00:52');
+    expect(formatClockHmWithOffset(dayMidnightUtc8 + 7 * 3600 + 38 * 60, 480)).toBe('07:38');
+    expect(formatClockHmWithOffset(Math.floor(Date.parse('2026-12-14T00:00:00Z') / 1000), -300)).toBe('19:00');
+    expect(formatClockHmWithOffset(Math.floor(Date.parse('2026-12-14T00:00:00Z') / 1000), 330)).toBe('05:30');
+
+    // 1. Live Demo today showcases overnight window + 30m afternoon nap
+    const demoToday = await demoApiRequest<DailyOverview>('/api/dashboard/today');
+    expect(demoToday.sleep.hasOvernight).toBe(true);
+    expect(demoToday.sleep.bedtimeTs).toBeTruthy();
+    expect(demoToday.sleep.wakeTimeTs).toBeTruthy();
+    expect(demoToday.sleep.naps?.length).toBe(1);
+    expect(demoToday.sleep.napMin).toBe(30);
+
+    const demoCardHtml = renderToString(
+      createElement(SleepStagesCard, {
+        lang: 'zh-TW',
+        sleep: demoToday.sleep,
+        sleepWindow: demoToday.sleepWindow,
+        onGoSettings: () => {},
+      }),
+    );
+    expect(demoCardHtml).toContain(copy['zh-TW'].sleepPrimaryLabel);
+    expect(demoCardHtml).toContain(copy['zh-TW'].sleepNapLabel);
+    expect(demoCardHtml).toContain('13:25–13:55');
+    expect(demoCardHtml).toContain('30m');
+
+    // 2. Nap-only day renders dedicated Daytime Nap Only card without empty stage bars
+    const napOnlyHtml = renderToString(
+      createElement(SleepStagesCard, {
+        lang: 'zh-TW',
+        sleep: {
+          score: null,
+          hasOvernight: false,
+          durationMin: 35,
+          primaryDurationMin: 0,
+          napMin: 35,
+          napCreditMin: 12,
+          naps: [
+            {
+              startTime: dayMidnightUtc8 + 13 * 3600 + 20 * 60,
+              endTime: dayMidnightUtc8 + 13 * 3600 + 55 * 60,
+              durationMin: 35,
+              tzOffsetMin: 480,
+            },
+          ],
+          bedtimeTs: null,
+          wakeTimeTs: null,
+          tzOffsetMin: 480,
+          baseSleepNeedMin: 450,
+          sleepNeedMin: 450,
+          efficiency: 100,
+          deepMin: 0,
+          lightMin: 35,
+          remMin: 0,
+          awakeMin: 0,
+          restorativePct: 0,
+          debtMin: 438,
+        },
+        onGoSettings: () => {},
+      }),
+    );
+    expect(napOnlyHtml).toContain(copy['zh-TW'].sleepNapOnlyBadge);
+    expect(napOnlyHtml).toContain('13:20');
+    expect(napOnlyHtml).toContain('13:55');
+    expect(napOnlyHtml).toContain('35m');
+    expect(napOnlyHtml).not.toContain(copy['zh-TW'].deepRemLabel);
   });
 });

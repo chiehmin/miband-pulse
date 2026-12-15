@@ -392,6 +392,14 @@ export const zhCN: CopyDict = {
   hrDipLate: '延后回落',
   tipHrDipDetail:
     '夜间心率在睡眠第 {pct}% 时降至最低（{bpm} bpm）。前半夜（≤50%）达最低点通常代表副交感神经恢复佳；延后（>75%）常见于夜宵、晚间运动或身体负荷偏高。',
+  sleepPrimaryLabel: '主睡眠',
+  sleepNapLabel: '午睡',
+  sleepNapCountLabel: '午睡（{n} 次）',
+  sleepNapOnlyBadge: '仅有日间小睡',
+  sleepNapOnlySub:
+    '本日无夜间主睡眠（≥3 小时）记录；日间小睡约折抵 {credit} 睡眠债，且不会误拉低恢复度。',
+  tipNapCredit:
+    '日间小睡有助于缓解疲劳，以 35% 权重折抵约 {credit} 睡眠债，且不会稀释夜间深睡 / REM 结构比例。',
   daytimeStressTitle: '全天压力与恢复平衡',
   tipDaytimeStress:
     '同步小米手环清醒时段压力（1–100，自动排除睡眠时段），分为放松（<30）、正常（30–59）、中度（60–79）与高压（80+），并评估全天压力与恢复平衡。',

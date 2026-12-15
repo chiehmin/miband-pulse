@@ -1,5 +1,6 @@
-import { Moon } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { memo } from 'react';
+import { formatClockHmWithOffset } from '../../lib/format';
 import { formatMinutes, type Lang, useCopy } from '../../lib/i18n';
 import type { SleepAnalysisResult } from '../../lib/types';
 import { InfoTip } from '../InfoTip';
@@ -8,6 +9,7 @@ import { Card } from '../ui';
 interface SleepStagesCardProps {
   lang: Lang;
   sleep: SleepAnalysisResult;
+  sleepWindow?: { startTime: number; endTime: number } | null;
   onGoSettings: () => void;
 }
 
@@ -30,11 +32,24 @@ const TONE_CLS: Record<DepthTile['tone'], string> = {
 export const SleepStagesCard = memo(function SleepStagesCard({
   lang,
   sleep,
+  sleepWindow,
   onGoSettings,
 }: SleepStagesCardProps) {
   const t = useCopy(lang);
 
   const totalStageMin = sleep.deepMin + sleep.remMin + sleep.lightMin + sleep.awakeMin;
+  const naps = sleep.naps ?? [];
+  const napMin = sleep.napMin ?? naps.reduce((sum, n) => sum + n.durationMin, 0);
+  const napCreditMin = sleep.napCreditMin ?? Math.round(napMin * 0.35);
+  const isNapOnly = !sleep.hasOvernight && naps.length > 0 && sleep.durationMin > 0;
+
+  const startTs = sleep.bedtimeTs ?? (sleep.hasOvernight ? sleepWindow?.startTime : null) ?? null;
+  const endTs = sleep.wakeTimeTs ?? (sleep.hasOvernight ? sleepWindow?.endTime : null) ?? null;
+  const hasPrimaryTimeWindow = startTs != null && endTs != null && endTs > startTs;
+  const primaryDurationMin =
+    sleep.primaryDurationMin != null && sleep.primaryDurationMin > 0
+      ? sleep.primaryDurationMin
+      : Math.max(0, sleep.durationMin - napMin);
 
   const tiles: DepthTile[] = [];
   if (sleep.sleepLatencyMin != null) {
@@ -129,6 +144,13 @@ export const SleepStagesCard = memo(function SleepStagesCard({
         ? 'grid-cols-2 sm:grid-cols-3'
         : 'grid-cols-2';
 
+  const napRangeSummary = naps
+    .map((n) => {
+      const tz = n.tzOffsetMin ?? sleep.tzOffsetMin;
+      return `${formatClockHmWithOffset(n.startTime, tz)}–${formatClockHmWithOffset(n.endTime, tz)}`;
+    })
+    .join(' · ');
+
   return (
     <Card className="flex h-full flex-col justify-between">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -152,9 +174,63 @@ export const SleepStagesCard = memo(function SleepStagesCard({
         </div>
       </div>
 
-      {sleep.durationMin > 0 ? (
+      {isNapOnly ? (
+        <div className="mt-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-400/15 dark:text-amber-300">
+              <Sun className="h-3 w-3 shrink-0" />
+              {t.sleepNapOnlyBadge}
+            </span>
+            <span className="text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
+              {formatMinutes(napMin)}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {naps.map((n) => {
+              const tz = n.tzOffsetMin ?? sleep.tzOffsetMin;
+              return (
+                <div
+                  key={`${n.startTime}-${n.endTime}`}
+                  className="flex items-center justify-between rounded-xl bg-zinc-100/90 px-3 py-2 text-xs tabular-nums dark:bg-zinc-950/70"
+                >
+                  <span className="font-medium text-zinc-700 dark:text-zinc-200">
+                    {formatClockHmWithOffset(n.startTime, tz)}
+                    <span className="mx-1.5 text-zinc-400 dark:text-zinc-500">→</span>
+                    {formatClockHmWithOffset(n.endTime, tz)}
+                  </span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-300">
+                    {formatMinutes(n.durationMin)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            {t.sleepNapOnlySub.replace('{credit}', formatMinutes(napCreditMin))}
+          </p>
+        </div>
+      ) : sleep.durationMin > 0 ? (
         <>
-          <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+          {hasPrimaryTimeWindow && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs tabular-nums">
+              <span className="font-semibold tracking-tight text-zinc-700 dark:text-zinc-200">
+                {formatClockHmWithOffset(startTs, sleep.tzOffsetMin)}
+                <span className="mx-1.5 font-normal text-zinc-400 dark:text-zinc-500">→</span>
+                {formatClockHmWithOffset(endTs, sleep.tzOffsetMin)}
+              </span>
+              {primaryDurationMin > 0 && (
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {t.sleepPrimaryLabel}{' '}
+                  <strong className="font-semibold text-zinc-700 dark:text-zinc-200">
+                    {formatMinutes(primaryDurationMin)}
+                  </strong>
+                </span>
+              )}
+            </div>
+          )}
+          <div
+            className={`${hasPrimaryTimeWindow ? 'mt-2' : 'mt-3'} flex h-3 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800`}
+          >
             {[
               { min: sleep.deepMin, cls: 'bg-indigo-500' },
               { min: sleep.remMin, cls: 'bg-purple-500 dark:bg-purple-400' },
@@ -193,37 +269,61 @@ export const SleepStagesCard = memo(function SleepStagesCard({
               {t.deepRemLabel}: {sleep.restorativePct}%
             </span>
           </div>
-          {tiles.length > 0 && (
-            <div
-              className={`mt-3 grid gap-2 border-t border-zinc-200/70 pt-3 dark:border-white/8 ${gridCls}`}
-            >
-              {tiles.map((tile, idx) => (
-                <div
-                  key={tile.key}
-                  className={`min-w-0 rounded-xl bg-zinc-100/80 px-2.5 py-2 dark:bg-zinc-950/65 ${
-                    tiles.length % 2 === 1 && tiles.length > 1 && idx === tiles.length - 1
-                      ? 'col-span-2 sm:col-span-1'
-                      : ''
-                  }`}
-                >
-                  <div className="flex items-center gap-1 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-                    <span className="truncate">{tile.label}</span>
-                    {tile.tip && <InfoTip text={tile.tip} align="right" />}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums">
-                    <span
-                      className={`shrink-0 whitespace-nowrap text-xs font-semibold ${TONE_CLS[tile.tone]}`}
-                    >
-                      {tile.value}
+          {(naps.length > 0 || tiles.length > 0) && (
+            <div className="mt-3 space-y-2 border-t border-zinc-200/70 pt-3 dark:border-white/8">
+              {naps.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-amber-500/10 px-3 py-2 text-xs tabular-nums dark:bg-amber-400/10">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
+                      <Sun className="h-3.5 w-3.5 shrink-0" />
+                      {naps.length > 1
+                        ? t.sleepNapCountLabel.replace('{n}', String(naps.length))
+                        : t.sleepNapLabel}
                     </span>
-                    {tile.sub && (
-                      <span className="whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-400">
-                        {tile.sub}
-                      </span>
-                    )}
+                    <span className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                      {napRangeSummary}
+                    </span>
                   </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
+                    <span>{formatMinutes(napMin)}</span>
+                    <InfoTip
+                      text={t.tipNapCredit.replace('{credit}', formatMinutes(napCreditMin))}
+                      align="right"
+                    />
+                  </span>
                 </div>
-              ))}
+              )}
+              {tiles.length > 0 && (
+                <div className={`grid gap-2 ${gridCls}`}>
+                  {tiles.map((tile, idx) => (
+                    <div
+                      key={tile.key}
+                      className={`min-w-0 rounded-xl bg-zinc-100/80 px-2.5 py-2 dark:bg-zinc-950/65 ${
+                        tiles.length % 2 === 1 && tiles.length > 1 && idx === tiles.length - 1
+                          ? 'col-span-2 sm:col-span-1'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                        <span className="truncate">{tile.label}</span>
+                        {tile.tip && <InfoTip text={tile.tip} align="right" />}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 tabular-nums">
+                        <span
+                          className={`shrink-0 whitespace-nowrap text-xs font-semibold ${TONE_CLS[tile.tone]}`}
+                        >
+                          {tile.value}
+                        </span>
+                        {tile.sub && (
+                          <span className="whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-400">
+                            {tile.sub}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </>

@@ -601,4 +601,80 @@ describe('Dashboard Sync vs Async Parity with Sleep Depth, Health Monitor & Stre
     expect(overview.healthMonitor.status).toBe('alert');
     expect(overview.healthMonitor.reasonCodes).toContain('low_spo2');
   });
+
+  it('exposes bedtimeTs/wakeTimeTs, tzOffsetMin, primaryDurationMin, and chronological naps cleanly (#53)', () => {
+    const dayMidnight = Math.floor(Date.parse('2026-12-14T00:00:00+08:00') / 1000);
+    const overnight: StoredSleepRow = {
+      date: '2026-12-14',
+      startTime: dayMidnight + 52 * 60, // 00:52
+      endTime: dayMidnight + 7 * 3600 + 38 * 60, // 07:38
+      durationMin: 398,
+      deepMin: 82,
+      lightMin: 206,
+      remMin: 110,
+      awakeMin: 8,
+      efficiency: 98,
+      stages: [],
+      avgHrvMs: 62,
+      minHrvMs: 48,
+      maxHrvMs: 78,
+      hrvAnalysisTimeSec: dayMidnight + 7 * 3600,
+      avgHr: 51,
+      tzOffsetMin: 480,
+    };
+    const nap1: StoredSleepRow = {
+      date: '2026-12-14',
+      startTime: dayMidnight + 13 * 3600 + 20 * 60, // 13:20
+      endTime: dayMidnight + 13 * 3600 + 45 * 60, // 13:45
+      durationMin: 25,
+      deepMin: 0,
+      lightMin: 25,
+      remMin: 0,
+      awakeMin: 0,
+      efficiency: 100,
+      stages: [],
+      avgHrvMs: null,
+      minHrvMs: null,
+      maxHrvMs: null,
+      hrvAnalysisTimeSec: null,
+      avgHr: 58,
+      tzOffsetMin: 480,
+    };
+    const nap2: StoredSleepRow = {
+      ...nap1,
+      startTime: dayMidnight + 16 * 3600 + 10 * 60, // 16:10
+      endTime: dayMidnight + 16 * 3600 + 30 * 60, // 16:30
+      durationMin: 20,
+      lightMin: 20,
+    };
+
+    // 1. Overnight + 2 naps (passed out of order to verify chronological sort)
+    const withNaps = calculateSleepAnalysis([nap2, overnight, nap1], 450);
+    expect(withNaps.hasOvernight).toBe(true);
+    expect(withNaps.bedtimeTs).toBe(overnight.startTime);
+    expect(withNaps.wakeTimeTs).toBe(overnight.endTime);
+    expect(withNaps.tzOffsetMin).toBe(480);
+    expect(withNaps.primaryDurationMin).toBe(398);
+    expect(withNaps.napMin).toBe(45);
+    expect(withNaps.napCreditMin).toBe(Math.round(45 * 0.35));
+    expect(withNaps.durationMin).toBe(443);
+    expect(withNaps.naps).toEqual([
+      { startTime: nap1.startTime, endTime: nap1.endTime, durationMin: 25, tzOffsetMin: 480 },
+      { startTime: nap2.startTime, endTime: nap2.endTime, durationMin: 20, tzOffsetMin: 480 },
+    ]);
+    // Overnight stage breakdown stays strictly anchored to primary overnight episode
+    expect(withNaps.lightMin).toBe(206);
+
+    // 2. Nap-only day
+    const napOnly = calculateSleepAnalysis([nap1], 450);
+    expect(napOnly.hasOvernight).toBe(false);
+    expect(napOnly.score).toBeNull();
+    expect(napOnly.bedtimeTs).toBeNull();
+    expect(napOnly.wakeTimeTs).toBeNull();
+    expect(napOnly.primaryDurationMin).toBe(0);
+    expect(napOnly.napMin).toBe(25);
+    expect(napOnly.napCreditMin).toBe(Math.round(25 * 0.35));
+    expect(napOnly.naps).toHaveLength(1);
+    expect(napOnly.tzOffsetMin).toBe(480);
+  });
 });

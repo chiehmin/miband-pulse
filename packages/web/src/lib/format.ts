@@ -30,3 +30,23 @@ export function formatUtcOffsetShort(offsetMin: number): string {
 export function formatClockHm(tsSec: number): string {
   return HHMM_FORMATTER.format(new Date(tsSec * 1000));
 }
+
+/**
+ * Format a Unix timestamp (seconds) as `HH:MM` using the recorded UTC offset when valid
+ * (preserving local wall-clock sleep/nap times across timezones), falling back to the
+ * browser timezone otherwise.
+ */
+export function formatClockHmWithOffset(tsSec: number, tzOffsetMin?: number | null): string {
+  if (
+    tzOffsetMin != null &&
+    Number.isFinite(tzOffsetMin) &&
+    tzOffsetMin >= -720 &&
+    tzOffsetMin <= 840
+  ) {
+    const shifted = new Date((tsSec + Math.round(tzOffsetMin) * 60) * 1000);
+    const hh = String(shifted.getUTCHours()).padStart(2, '0');
+    const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+  return formatClockHm(tsSec);
+}

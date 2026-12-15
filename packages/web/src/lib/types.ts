@@ -31,6 +31,7 @@ export type {
   ProfileLanguage,
   RecoveryResult,
   SleepAnalysisResult,
+  SleepNapSummary,
   SleepRegularityResult,
   SleepRegularityStatus,
   SleepStage,
