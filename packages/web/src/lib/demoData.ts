@@ -358,6 +358,8 @@ class DemoPulseDataReader implements PulseDataReader {
       }
 
       // 5-minute continuous HR series across 24h (overnight dip + daytime baseline + workout peak)
+      const napStart = daysAgo === 0 ? dayStart + 13 * 3600 + 25 * 60 : null;
+      const napEnd = napStart != null ? napStart + 30 * 60 : null;
       const hrSamples: HeartRateSample[] = [];
       for (let m = 0; m < 1440; m += 5) {
         const ts = dayStart + m * 60;
@@ -367,13 +369,25 @@ class DemoPulseDataReader implements PulseDataReader {
           // Early-to-mid night nadir around 35% into sleep
           const dip = Math.cos((progress - 0.35) * Math.PI) * -5;
           bpm = Math.round(rhr + 4 + dip + Math.sin(m * 0.13 + seed) * 2);
+        } else if (napStart != null && napEnd != null && ts >= napStart && ts <= napEnd) {
+          bpm = Math.round(rhr + 5 + Math.sin(m * 0.2 + seed) * 2);
         } else if (workoutWindow && ts >= workoutWindow.start && ts <= workoutWindow.end) {
           const wProg = (ts - workoutWindow.start) / Math.max(1, workoutWindow.end - workoutWindow.start);
           bpm = Math.round(workoutWindow.peakHr - 8 + Math.sin(wProg * Math.PI) * 14);
         } else {
           const hour = m / 60;
-          const circadian = Math.sin(((hour - 7) / 16) * Math.PI) * 14;
-          bpm = Math.round(rhr + 18 + Math.max(0, circadian) + Math.sin(m * 0.07 + seed) * 5);
+          const circadian = Math.sin(((hour - 7) / 16) * Math.PI) * 11;
+          const workHours = hour >= 9 && hour <= 18;
+          const autonomicLift = isAlertDay
+            ? 12
+            : isHighStressDay
+              ? workHours
+                ? 11
+                : 4
+              : 0;
+          bpm = Math.round(
+            rhrMean + 11 + Math.max(0, circadian) + autonomicLift + Math.sin(m * 0.07 + seed) * 4,
+          );
         }
         hrSamples.push({ timestamp: ts, bpm: Math.max(40, Math.min(195, bpm)), source: 'heart_rate' });
       }
