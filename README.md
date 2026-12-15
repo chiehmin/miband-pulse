@@ -4,7 +4,7 @@
 
 # MiBand Pulse
 
-**Unlock the full physiology potential of your Xiaomi Mi Band — a zero-server Android & iOS Mobile App (plus optional Docker self-hosting), with open sports science and zero subscriptions.**
+**Unlock the full physiology potential of your Xiaomi Mi Band — a free, open-source Android & iOS mobile app powered by transparent sports science, with zero subscriptions.**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
@@ -50,7 +50,7 @@ Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi wat
 
 ### What MiBand Pulse Calculates
 
-Every metric is implemented transparently in [`packages/core/src/analytics/`](packages/core/src/analytics), shared identically across Mobile and Server, and organized across **4 clean tabs** (`Today`, `Trends`, `Activity`, `Settings`):
+Every metric is implemented transparently in [`packages/core/src/analytics/`](packages/core/src/analytics) and organized across **4 clean tabs** (`Today`, `Trends`, `Activity`, `Settings`):
 
 | Metric | What It Measures |
 |---|---|
@@ -72,15 +72,15 @@ Multi-vital autonomic shifts often appear **1–2 days before** you feel feveris
 - **Cross-Timezone Jet-Lag Protection:** During flights crossing `≥ 3 hours` of timezone offset, marginal RHR/HRV-only `Watch` alerts are suppressed while all `Alert`, SpO₂, and respiratory-rate alerts remain active.
 - 👉 **[Preview an Alert Day in the Live Demo](https://cmwang.dev/miband-pulse/demo/nightly/?lang=en&preview=alert)** · 📖 **[Full Radar Thresholds & Rules (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms#8-health-monitor-body-anomaly-radar)**
 
-> 📖 **Full Equations, Thresholds & System Architecture:** Read the **[GitHub Wiki — Metrics & Algorithms](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms)** and **[Architecture & Self-Hosting](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting)**.
+> 📖 **Full Equations & Thresholds:** Read the **[GitHub Wiki — Metrics & Algorithms](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms)**.
 
 > **Disclaimer:** MiBand Pulse is an open-source wellness and training analytics tool, **not a medical device**.
 
 ---
 
-## Quick Start (Standalone Mobile App — Zero Server)
+## Quick Start (Android & iOS App)
 
-Install MiBand Pulse directly on your phone with **no NAS, Docker, or backend server**. Your 155-day HR/SpO₂/stress history and 1-year sleep/workout history stay on-device in SQLite, with Xiaomi credentials secured in **Android Keystore (AES-256-GCM) / iOS device-only Keychain**.
+Install MiBand Pulse directly on your phone. Your 155-day HR/SpO₂/stress history and 1-year sleep/workout history stay locally on your device in SQLite, with Xiaomi credentials secured in **Android Keystore (AES-256-GCM) / iOS device-only Keychain**.
 
 ### Android (`.apk`)
 - 👉 **[Download Latest Signed Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)** · ✨ **[Add Stable Channel to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D)**
@@ -97,11 +97,10 @@ Install MiBand Pulse directly on your phone with **no NAS, Docker, or backend se
 3. MiBand Pulse auto-detects your regional Mi Health shard (e.g. `sg`, `cn`, `us`, `de`, `ru`, `i2`), pulls today's metrics in seconds, and finishes a **60-day background backfill** for your personal baselines.
 
 <details>
-<summary><b>🧪 Nightly Builds (Pre-release Testing)</b> — Rolling preview APK (Obtainium), iOS AltStore, Docker &amp; Web Demo Nightly</summary>
+<summary><b>🧪 Nightly Builds (Pre-release Testing)</b> — Rolling preview APK (Obtainium), iOS AltStore &amp; Web Demo Nightly</summary>
 
 Nightly builds are published automatically after passing CI + Android Emulator smoke tests, display `vX.Y.Z-nightly+<sha>` in Settings, and never affect stable updates:
 - **Web Demo Nightly** *(live preview of `main`)*: https://cmwang.dev/miband-pulse/demo/nightly/
-- **Docker Nightly** *(`linux/amd64` &amp; `linux/arm64`, also aliased as `:main`)*: `ghcr.io/chiehmin/miband-pulse:nightly`
 - **Nightly Pre-release:** https://github.com/chiehmin/miband-pulse/releases/tag/nightly
 - **Android Nightly (Obtainium One-Tap):** [Add Nightly to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2520Nightly%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255ENightly%2520Preview%255C%2522%252C%255C%2522releaseTitleAsVersion%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B-nightly%255C%255C%255C%255C%252B%255B0-9%255D%252B%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522refreshBeforeDownload%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-nightly-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D) · Direct APK: [`miband-pulse-nightly-android.apk`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk)
 - **iOS Nightly (AltStore):** [One-Tap Nightly Channel on Website](https://cmwang.dev/miband-pulse/#nightly-channel) · Direct IPA: [`miband-pulse-nightly-ios-unsigned.ipa`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)
@@ -109,17 +108,16 @@ Nightly builds are published automatically after passing CI + Android Emulator s
   ```text
   https://cmwang.dev/miband-pulse/altstore-nightly-source.json
   ```
+- **Docker Nightly** *(`linux/amd64` &amp; `linux/arm64`, also aliased as `:main`)*: `ghcr.io/chiehmin/miband-pulse:nightly`
 
 </details>
 
----
+### Optional: Self-Hosted Web App (Docker / Node.js)
 
-## Optional: Self-Hosted Server (Docker / Node.js)
-
-If you specifically want **24/7 scheduled sync**, **Family Multi-User isolation**, an **iPhone Safari PWA** (never expires after 7 days), or **iOS Shortcuts → Apple Health HRV export**, you can self-host the Node.js / Docker server (`linux/amd64` & `linux/arm64`).
+Need 24/7 background sync, multi-user accounts, a Safari PWA without 7-day refreshes, or Apple Health HRV export via iOS Shortcuts? You can optionally self-host via Docker or Node.js (`linux/amd64` & `linux/arm64`) — see the **[Self-Hosting Guide (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting)** or expand the quick snippet below:
 
 <details>
-<summary><b>🐳 Quick Docker Compose snippet</b> — or read the full Self-Hosting Guide on the Wiki</summary>
+<summary><b>Quick Docker Compose snippet</b></summary>
 
 ```yaml
 services:
@@ -139,8 +137,6 @@ services:
 Start with `docker compose up -d` and open `http://localhost:3000`.
 
 </details>
-
-👉 **[Architecture, Docker, Node.js, Multi-User, Apple Health & Env Vars (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting)**
 
 ---
 

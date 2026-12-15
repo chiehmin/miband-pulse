@@ -4,7 +4,7 @@
 
 # MiBand Pulse
 
-**補足小米手環原廠 App 的進階分析缺口——零伺服器、裝了就能用的 Android / iOS 獨立手機 App（亦支援選配 Docker 自架），公開透明計算恢復度、異常雷達、全天壓力、運動負荷、睡眠深度與體能年齡，免訂閱、資料完全自主。**
+**補足小米手環原廠 App 的進階分析缺口——免費開源的 Android / iOS 手機 App，以公開透明的運動科學公式計算恢復度、異常雷達、全天壓力、運動負荷、睡眠深度與體能年齡，免訂閱、資料完全自主。**
 
 [English](README.md) · [繁體中文](README.zh-TW.md)
 
@@ -50,7 +50,7 @@
 
 ### 支援的核心健康指標
 
-所有演算法皆在 [`packages/core/src/analytics/`](packages/core/src/analytics) 以無黑箱純函式實作，手機端與自架端運算結果完全一致，並清楚整理於 **4 大分頁**（`今日`、`趨勢`、`活動`、`設定`）：
+所有演算法皆在 [`packages/core/src/analytics/`](packages/core/src/analytics) 以無黑箱純函式實作，清楚整理於 **4 大分頁**（`今日`、`趨勢`、`活動`、`設定`）：
 
 | 指標 | 計算內容說明 |
 |---|---|
@@ -72,15 +72,15 @@
 - **跨時區飛行保護**：偵測到跨越 `≥ 3 小時` 時區飛行後的生理適應期間，會自動過濾單純 RHR/HRV 的邊界 `Watch` 雜訊，同時完整保留所有 `Alert` 與低血氧／呼吸異常預警。
 - 👉 **[一鍵試看線上 Demo 異常警示日](https://cmwang.dev/miband-pulse/demo/nightly/?lang=zh-TW&preview=alert)** · 📖 **[完整雷達判定公式與門檻（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW#8-%E8%BA%AB%E9%AB%94%E7%95%B0%E5%B8%B8%E9%9B%B7%E9%81%94health-monitor)**
 
-> 📖 **完整數學公式、門檻參數與系統架構**：請見 **[GitHub Wiki — 健康指標與演算法詳解](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW)** 與 **[系統架構與自架部署指南](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW)**。
+> 📖 **完整數學公式與門檻參數**：請見 **[GitHub Wiki — 健康指標與演算法詳解](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW)**。
 
 > **免責聲明：** MiBand Pulse 為開源運動健康與自我追蹤工具，**並非醫療器材**。
 
 ---
 
-## 快速開始（獨立手機 App — 零伺服器免自架）
+## 快速開始（Android / iOS 手機 App）
 
-不需要 NAS、Docker 或後端主機，直接在手機安裝即可使用。手機本機 SQLite 會保存近 155 天高頻心率／血氧／壓力與一年份睡眠／運動紀錄，小米登入憑證加密存放於 **Android Keystore（AES-256-GCM）／ iOS 僅限本機 Keychain**。
+直接在手機安裝即可使用。近 155 天高頻心率／血氧／壓力與一年份睡眠／運動紀錄皆保存在手機本機 SQLite，小米登入憑證加密存放於 **Android Keystore（AES-256-GCM）／ iOS 僅限本機 Keychain**。
 
 ### Android（`.apk`）
 - 👉 **[前往 GitHub Releases 下載最新正式簽章 Android APK](https://github.com/chiehmin/miband-pulse/releases/latest)** · ✨ **[一鍵加入 Obtainium 正式版自動更新](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D)**
@@ -97,11 +97,10 @@
 3. 系統會優先快速探測所屬小米區域節點（如台灣落在 `sg`），幾秒內拉出「今日」數據後，於背景自動補齊 **60 天歷史基準線**。
 
 <details>
-<summary><b>🧪 Nightly 測試版（搶先體驗／發版前實測）</b> — Obtainium 自動更新 APK、iOS AltStore、Docker &amp; 網頁 Nightly Demo</summary>
+<summary><b>🧪 Nightly 測試版（搶先體驗／發版前實測）</b> — Obtainium 自動更新 APK、iOS AltStore &amp; 網頁 Nightly Demo</summary>
 
 Nightly 預覽版在通過 CI 與 Android 模擬器開機測試後自動發佈，設定頁會標示 `vX.Y.Z-nightly+<sha>`，完全不影響正式版更新：
 - **網頁版 Nightly Demo** *（即時預覽 `main` 最新介面）*：https://cmwang.dev/miband-pulse/demo/nightly/
-- **Docker Nightly 映像** *（支援 `linux/amd64` &amp; `linux/arm64`，同時保留 `:main` 別名）*：`ghcr.io/chiehmin/miband-pulse:nightly`
 - **Nightly Pre-release 頁面：** https://github.com/chiehmin/miband-pulse/releases/tag/nightly
 - **Android Nightly（Obtainium 一鍵訂閱）：** [一鍵加入 Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.cmwang.mibandpulse%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fchiehmin%252Fmiband-pulse%2522%252C%2522author%2522%253A%2522chiehmin%2522%252C%2522name%2522%253A%2522MiBand%2520Pulse%2520Nightly%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Atrue%252C%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255ENightly%2520Preview%255C%2522%252C%255C%2522releaseTitleAsVersion%255C%2522%253Atrue%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B%255C%255C%255C%255C.%255B0-9%255D%252B-nightly%255C%255C%255C%255C%252B%255B0-9%255D%252B%255C%2522%252C%255C%2522versionDetection%255C%2522%253Atrue%252C%255C%2522refreshBeforeDownload%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522miband-pulse-nightly-android%255C%255C%255C%255C.apk%2524%255C%2522%257D%2522%257D) · 直接下載 APK：[`miband-pulse-nightly-android.apk`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk)
 - **iOS Nightly（AltStore）：** [官網 Nightly 通道一鍵加入](https://cmwang.dev/miband-pulse/#nightly-channel) · 直接下載 IPA：[`miband-pulse-nightly-ios-unsigned.ipa`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)
@@ -109,17 +108,16 @@ Nightly 預覽版在通過 CI 與 Android 模擬器開機測試後自動發佈�
   ```text
   https://cmwang.dev/miband-pulse/altstore-nightly-source.json
   ```
+- **Docker Nightly 映像** *（支援 `linux/amd64` &amp; `linux/arm64`，同時保留 `:main` 別名）*：`ghcr.io/chiehmin/miband-pulse:nightly`
 
 </details>
 
----
+### 選配：自架網頁版（Docker / Node.js）
 
-## 選配：自架伺服器（Docker / Node.js）
-
-如果你需要 **24 小時定時背景同步**、**家庭多帳號隔離共用**、**iPhone Safari PWA（永久免每 7 天續簽）**，或想用 **iOS 捷徑將夜間 HRV 寫入 Apple Health**，也可以在 Linux、macOS、Synology NAS 或樹莓派上以 Docker / Node.js 自架後端（支援 `linux/amd64` & `linux/arm64`）。
+如果需要 24 小時背景同步、家庭多帳號、免續簽 iPhone Safari PWA，或透過 iOS 捷徑將夜間 HRV 寫入 Apple Health，也提供 Docker / Node.js 自架選項（支援 `linux/amd64` & `linux/arm64`），完整步驟請見 **[自架部署指南（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW)**，或展開下方快速設定：
 
 <details>
-<summary><b>🐳 快速 Docker Compose 範例</b> — 完整步驟請參考 Wiki 自架指南</summary>
+<summary><b>快速 Docker Compose 範例</b></summary>
 
 ```yaml
 services:
@@ -139,8 +137,6 @@ services:
 執行 `docker compose up -d` 後瀏覽 `http://localhost:3000`。
 
 </details>
-
-👉 **[系統架構、Docker、Node.js、多使用者家庭帳號、Apple Health 與環境變數完整教學（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW)**
 
 ---
 

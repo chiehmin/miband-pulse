@@ -6,13 +6,13 @@
     <title>MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析</title>
     <meta
       name="description"
-      content="MiBand Pulse：開源小米手環進階分析 App（Android APK / iOS IPA 零伺服器免自架，亦支援選配 Docker 自架）。用原始數據計算恢復度、異常雷達、全天壓力、運動負荷、睡眠深度、最大攝氧量與體能年齡。"
+      content="MiBand Pulse：免費開源的小米手環進階分析手機 App（Android / iOS）。用原始數據計算恢復度、異常雷達、全天壓力、運動負荷、睡眠深度、最大攝氧量與體能年齡，免訂閱。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="MiBand Pulse — Recovery, Strain, Stress &amp; Sleep for Mi Band" />
     <meta
       property="og:description"
-      content="Zero-server Android &amp; iOS Mobile App (plus optional Docker self-host) for Mi Band Recovery, Daytime Stress, Health Monitor, Strain, Sleep Depth, VO₂ max &amp; Fitness Age."
+      content="Free, open-source Android &amp; iOS mobile app for Mi Band Recovery, Daytime Stress, Health Monitor, Strain, Sleep Depth, VO₂ max &amp; Fitness Age."
     />
     <meta property="og:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -24,7 +24,7 @@
     <meta name="twitter:title" content="MiBand Pulse — Recovery, Strain, Stress &amp; Sleep for Mi Band" />
     <meta
       name="twitter:description"
-      content="Zero-server Android &amp; iOS Mobile App (plus optional Docker self-host) for Xiaomi Mi Band Recovery, Daytime Stress, Health Monitor, Strain, Sleep &amp; VO₂ max."
+      content="Free, open-source Android &amp; iOS mobile app for Xiaomi Mi Band Recovery, Daytime Stress, Health Monitor, Strain, Sleep &amp; VO₂ max."
     />
     <meta name="twitter:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <link rel="canonical" href="https://cmwang.dev/miband-pulse/" />
@@ -1773,7 +1773,7 @@
         <div class="nav-links">
           <a href="#features"><span lang="zh-TW">功能</span><span lang="zh-CN">功能</span><span lang="en">Features</span></a>
           <a href="#science"><span lang="zh-TW">計算原理</span><span lang="zh-CN">计算原理</span><span lang="en">The Science</span></a>
-          <a href="#start"><span lang="zh-TW">下載與部署</span><span lang="zh-CN">下载与部署</span><span lang="en">Download &amp; Setup</span></a>
+          <a href="#start"><span lang="zh-TW">下載安裝</span><span lang="zh-CN">下载安装</span><span lang="en">Download</span></a>
           <a href="#support" class="nav-support">☕ <span lang="zh-TW">贊助</span><span lang="zh-CN">赞助</span><span lang="en">Support</span></a>
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a>
         </div>
@@ -1829,9 +1829,9 @@
       <div class="wrap">
         <span class="pill"
           ><span class="dot"></span
-          ><span lang="zh-TW">開源 · Android &amp; iOS 手機 App · 零伺服器免訂閱</span
-          ><span lang="zh-CN">开源 · Android &amp; iOS 手机 App · 零服务器免订阅</span
-          ><span lang="en">Open source · Android &amp; iOS · Zero-Server</span></span
+          ><span lang="zh-TW">免費開源 · Android &amp; iOS 手機 App · 免訂閱</span
+          ><span lang="zh-CN">免费开源 · Android &amp; iOS 手机 App · 免订阅</span
+          ><span lang="en">Free &amp; open source · Android &amp; iOS App</span></span
         >
         <h1>
           <span lang="zh-TW">你的小米手環，<br /><span class="grad">其實知道你今天該不該練</span></span>
@@ -1840,14 +1840,14 @@
         </h1>
         <p class="lead">
           <span lang="zh-TW"
-            >直接讀取手環原始心率、HRV、睡眠與運動數據，用公開公式算出<strong>恢復度、身體異常雷達、負荷與體能年齡</strong>——免架伺服器，裝了就用。</span
+            >直接讀取手環原始心率、HRV、睡眠與運動數據，用公開公式算出<strong>恢復度、身體異常雷達、負荷與體能年齡</strong>——裝在手機上直接用，免訂閱。</span
           >
           <span lang="zh-CN"
-            >直接读取手环原始心率、HRV、睡眠与运动数据，用公开公式算出<strong>恢复度、身体异常雷达、负荷与体能年龄</strong>——免架服务器，装了就用。</span
+            >直接读取手环原始心率、HRV、睡眠与运动数据，用公开公式算出<strong>恢复度、身体异常雷达、负荷与体能年龄</strong>——装在手机上直接用，免订阅。</span
           >
           <span lang="en"
             >Turns your band's raw HR, HRV, sleep &amp; workouts into
-            <strong>Recovery, Anomaly Radar, Strain &amp; Fitness Age</strong> — right on your phone, zero server.</span
+            <strong>Recovery, Anomaly Radar, Strain &amp; Fitness Age</strong> — right on your phone, free with no subscription.</span
           >
         </p>
         <div class="cta">
@@ -1865,9 +1865,9 @@
           </a>
         </div>
         <div class="hero-note">
-          <span lang="zh-TW">Android APK / iOS AltStore 本機運作，另支援 <a href="#docker-deploy" style="text-decoration: underline">Docker 自架</a></span>
-          <span lang="zh-CN">Android APK / iOS AltStore 本地运行，另支持 <a href="#docker-deploy" style="text-decoration: underline">Docker 自建</a></span>
-          <span lang="en">Android APK &amp; iOS AltStore on-device — or <a href="#docker-deploy" style="text-decoration: underline">optional Docker self-host</a></span>
+          <span lang="zh-TW">支援 Android 與 iOS · 資料存於手機本機，免費開源無廣告</span>
+          <span lang="zh-CN">支持 Android 与 iOS · 数据存于手机本地，免费开源无广告</span>
+          <span lang="en">Available for Android &amp; iOS · Local on-device data, free &amp; ad-free</span>
         </div>
 
         <div class="rings">
@@ -1961,7 +1961,7 @@
               <li><span lang="zh-TW">直連小米雲端同步心率、HRV、睡眠與運動</span><span lang="zh-CN">直连小米云端同步心率、HRV、睡眠与运动</span><span lang="en">Syncs HR, HRV, sleep &amp; workouts from Mi Cloud</span></li>
               <li><span lang="zh-TW">以 60 天個人基準計算恢復度與異常預警</span><span lang="zh-CN">以 60 天个人基线计算恢复度与异常预警</span><span lang="en">60-day personal baseline for readiness &amp; alerts</span></li>
               <li><span lang="zh-TW">所有指標皆為公開、有測試的科學公式</span><span lang="zh-CN">所有指标均为公开、带测试的科学公式</span><span lang="en">Open, unit-tested sports-science formulas</span></li>
-              <li><span lang="zh-TW">手機本機獨立運作，資料不經過第三方</span><span lang="zh-CN">手机本地独立运行，数据不经第三方</span><span lang="en">Standalone on-device app with zero third-party server</span></li>
+              <li><span lang="zh-TW">手機本機獨立運作，資料不經過第三方</span><span lang="zh-CN">手机本地独立运行，数据不经第三方</span><span lang="en">Runs locally on your phone with no third-party cloud</span></li>
             </ul>
           </div>
         </div>
@@ -2022,8 +2022,8 @@
           </div>
           <div class="feat reveal" style="--c: var(--indigo)">
             <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
-            <h3><span lang="zh-TW">獨立 App · 選配自架</span><span lang="zh-CN">独立 App · 选配自建</span><span lang="en">Mobile App &amp; Optional Docker</span></h3>
-            <p><span lang="zh-TW">零伺服器即裝即用；選配 Docker 另支援家庭多帳號與 Apple Health 匯出。</span><span lang="zh-CN">零服务器即装即用；选配 Docker 另支持家庭多账号与 Apple 健康导出。</span><span lang="en">Zero-server APK &amp; iOS IPA; optional Docker adds family accounts &amp; Apple Health.</span></p>
+            <h3><span lang="zh-TW">手機本機運算與隱私</span><span lang="zh-CN">手机本地计算与隐私</span><span lang="en">Private &amp; On-Device</span></h3>
+            <p><span lang="zh-TW">Android / iOS 裝了就能用，健康資料與加密憑證全留在本機，不經第三方。</span><span lang="zh-CN">Android / iOS 装了就能用，健康数据与加密凭据全留在本地，不经第三方。</span><span lang="en">Runs directly on Android &amp; iOS; health history and encrypted tokens stay on your phone.</span></p>
           </div>
         </div>
       </div>
@@ -2235,11 +2235,11 @@
           </div>
           <div class="step reveal">
             <h3><span lang="zh-TW">安裝手機 App</span><span lang="zh-CN">安装手机 App</span><span lang="en">Install the App</span></h3>
-            <p><span lang="zh-TW">下載 Android APK 或以 AltStore 安裝 iOS 版，免架伺服器。</span><span lang="zh-CN">下载 Android APK 或以 AltStore 安装 iOS 版，免架服务器。</span><span lang="en">Install Android APK or iOS via AltStore — zero server needed.</span></p>
+            <p><span lang="zh-TW">下載 Android APK 或透過 AltStore 安裝 iOS 版，一分鐘搞定。</span><span lang="zh-CN">下载 Android APK 或通过 AltStore 安装 iOS 版，一分钟搞定。</span><span lang="en">Install the Android APK or iOS app via AltStore in minutes.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh-TW">登入小米帳號</span><span lang="zh-CN">登录小米账号</span><span lang="en">Link Mi account</span></h3>
-            <p><span lang="zh-TW">自動偵測區域，憑證以系統金鑰或 AES-256-GCM 加密。</span><span lang="zh-CN">自动检测区域，凭据以系统密钥或 AES-256-GCM 加密。</span><span lang="en">Auto-detects region; tokens encrypted in Keystore / Keychain.</span></p>
+            <p><span lang="zh-TW">自動偵測小米區域，憑證由系統金鑰庫加密留在本機。</span><span lang="zh-CN">自动检测小米区域，凭据由系统密钥库加密留在本地。</span><span lang="en">Auto-detects region; tokens stay encrypted in Keystore / Keychain.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh-TW">每天看結果</span><span lang="zh-CN">每天看结果</span><span lang="en">Check in daily</span></h3>
@@ -2385,9 +2385,9 @@
           <div class="eyebrow"><span lang="zh-TW">下載與快速開始</span><span lang="zh-CN">下载与快速开始</span><span lang="en">Download &amp; quick start</span></div>
           <h2><span lang="zh-TW">在手機上下載安裝，馬上開用</span><span lang="zh-CN">在手机上下载安装，立刻开启</span><span lang="en">Install on your phone in minutes</span></h2>
           <p class="sub">
-            <span lang="zh-TW">直接安裝獨立手機 App，免架伺服器、資料留在本機。</span>
-            <span lang="zh-CN">直接安装独立手机 App，免架服务器、数据留在本地。</span>
-            <span lang="en">Install directly on your phone — zero server setup, all data stays local.</span>
+            <span lang="zh-TW">支援 Android 與 iOS，裝上就能用，資料全留手機本機。</span>
+            <span lang="zh-CN">支持 Android 与 iOS，装上就能用，数据全留手机本地。</span>
+            <span lang="en">Available for Android and iOS — install in minutes, all data stays on your phone.</span>
           </p>
         </div>
 
@@ -2500,9 +2500,9 @@
                 </li>
                 <li>
                   <span class="n">3</span>
-                  <span lang="zh-TW">在 AltStore 安裝；免 7 天續簽可改用下方 <strong>Docker PWA</strong></span>
-                  <span lang="zh-CN">在 AltStore 安装；免 7 天续签可改用下方 <strong>Docker PWA</strong></span>
-                  <span lang="en">Install in AltStore — or use <strong>Docker PWA</strong> to skip refreshes</span>
+                  <span lang="zh-TW">在 AltStore 安裝並開啟，同 Wi-Fi 下由 AltServer 自動續簽</span>
+                  <span lang="zh-CN">在 AltStore 安装并打开，同 Wi-Fi 下由 AltServer 自动续签</span>
+                  <span lang="en">Install in AltStore; AltServer auto-refreshes over Wi-Fi</span>
                 </li>
               </ul>
             </div>
@@ -2699,20 +2699,20 @@
           </div>
         </details>
 
-        <!-- Optional Self-Hosted Server (compact & collapsible) -->
+        <!-- Optional Self-Hosted Web App (compact & collapsible) -->
         <div class="selfhost-box reveal" id="docker-deploy">
           <div class="selfhost-head">
             <div>
               <h3>
                 <span class="selfhost-pill"><span lang="zh-TW">進階選配</span><span lang="zh-CN">进阶选配</span><span lang="en">Optional</span></span>
-                <span lang="zh-TW">Docker / Node.js 自架伺服器</span>
-                <span lang="zh-CN">Docker / Node.js 自建服务器</span>
-                <span lang="en">Docker / Node.js Self-Host</span>
+                <span lang="zh-TW">網頁版自架（Docker / Node.js）</span>
+                <span lang="zh-CN">网页版自建（Docker / Node.js）</span>
+                <span lang="en">Self-Hosted Web App (Docker / Node.js)</span>
               </h3>
               <p>
-                <span lang="zh-TW">支援 NAS／樹莓派 24h 同步、家庭多帳號、免續簽 Safari PWA 與 Apple Health 捷徑匯出。</span>
-                <span lang="zh-CN">支持 NAS／树莓派 24h 同步、家庭多账号、免续签 Safari PWA 与 Apple 健康快捷指令导出。</span>
-                <span lang="en">Adds 24/7 sync, family accounts, permanent Safari PWA, and Apple Health Shortcuts export.</span>
+                <span lang="zh-TW">若有 24h 背景同步、多帳號、Safari PWA 或 Apple Health 捷徑匯出需求，也提供自架選項。</span>
+                <span lang="zh-CN">若有 24h 后台同步、多账号、Safari PWA 或 Apple 健康快捷指令导出需求，也提供自建选项。</span>
+                <span lang="en">Optional self-hosting for 24/7 sync, multi-user accounts, Safari PWA, or Apple Health Shortcuts export.</span>
               </p>
             </div>
             <a
