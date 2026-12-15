@@ -4,11 +4,13 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { ActivityView } from '../components/ActivityView';
+import { ProfileSettingsCard } from '../components/settings/ProfileSettingsCard';
 import { TodayView } from '../components/TodayView';
 import { TrendsView } from '../components/TrendsView';
+import { PulseApiClient } from '../lib/api';
 import { demoApiRequest } from '../lib/demoData';
 import { copy, formatMinutes, SUPPORTED_LANGUAGES } from '../lib/i18n';
-import type { DailyOverview, TrendsResponse } from '../lib/types';
+import type { DailyOverview, TrendsResponse, UserProfileSettings } from '../lib/types';
 
 describe('App render smoke check', () => {
   const prevWindow = (globalThis as { window?: unknown }).window;
@@ -250,5 +252,72 @@ describe('App render smoke check', () => {
     );
     expect(trendsHtml).not.toMatch(/\bNaN\b|\bInfinity\b/);
     expect(activityHtml).not.toMatch(/\bNaN\b|\bInfinity\b/);
+  });
+
+  it('toggles stressSource between autonomic and device in Settings and updates Today/Trends source badges (#51)', async () => {
+    const settingsBefore = await demoApiRequest<{ profile: UserProfileSettings }>('/api/settings');
+    expect(settingsBefore.profile.stressSource).toBe('autonomic');
+
+    const settingsHtml = renderToString(
+      createElement(ProfileSettingsCard, {
+        lang: 'zh-TW',
+        api: new PulseApiClient(),
+        initialLoading: false,
+        initialProfile: settingsBefore.profile,
+        onChangeLang: () => {},
+        onDataChanged: () => {},
+      }),
+    );
+    expect(settingsHtml).toContain('profile-stress-source');
+    expect(settingsHtml).toContain(copy['zh-TW'].stressSourceAutonomic);
+    expect(settingsHtml).toContain(copy['zh-TW'].stressSourceDevice);
+
+    const autoToday = await demoApiRequest<DailyOverview>('/api/dashboard/today');
+    const autoTrends = await demoApiRequest<TrendsResponse>('/api/dashboard/trends?days=14');
+    expect(autoToday.stress.source).toBe('autonomic');
+    expect(autoTrends.stressSource).toBe('autonomic');
+    const autoTodayHtml = renderToString(
+      createElement(TodayView, {
+        lang: 'en',
+        data: autoToday,
+        loading: false,
+        syncing: false,
+        selectedDate: autoToday.date,
+        todayDate: autoToday.date,
+        isToday: true,
+        onShiftDate: () => {},
+        onSelectDate: () => {},
+        onGoToday: () => {},
+        onSyncNow: () => {},
+        onGoSettings: () => {},
+      }),
+    );
+    expect(autoTodayHtml).toContain(copy.en.stressSourceBadgeAutonomic);
+
+    try {
+      await demoApiRequest('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ stressSource: 'device' }),
+      });
+      const devToday = await demoApiRequest<DailyOverview>('/api/dashboard/today');
+      const devTrends = await demoApiRequest<TrendsResponse>('/api/dashboard/trends?days=14');
+      expect(devToday.stress.source).toBe('device');
+      expect(devTrends.stressSource).toBe('device');
+
+      const devTrendsHtml = renderToString(
+        createElement(TrendsView, {
+          lang: 'en',
+          trends: devTrends,
+          days: 14,
+          onChangeDays: () => {},
+        }),
+      );
+      expect(devTrendsHtml).toContain(copy.en.stressSourceBadgeDevice);
+    } finally {
+      await demoApiRequest('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ stressSource: 'autonomic' }),
+      });
+    }
   });
 });

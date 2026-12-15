@@ -17,6 +17,7 @@ import {
   extractEpisodeTzOffsetMin,
   extractHrvFromPrimaryEpisode,
   extractOvernightBreathRate,
+  extractSleepEnvelopeIntervalsForDate,
   extractSleepIntervalsForDate,
   findMissingRhrDateSpans,
   getEpisodeWindow,
@@ -47,7 +48,7 @@ import {
   type SleepAnalysisResult,
 } from './sleep.js';
 import { calculateDailyStrain } from './strain.js';
-import { calculateDailyStress, downsampleStress } from './stress.js';
+import { resolveDailyStress } from './stress.js';
 import {
   calculateTargetStrain,
   calculateTrainingLoad,
@@ -319,8 +320,22 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   const bmrCalories = calculateBmrKcal(profile);
   const totalCalories = bmrCalories != null ? bmrCalories + activeCalories : null;
 
-  const todayStress = calculateDailyStress(todayStressSamples, todaySleepIntervals);
-  const stressSeries = downsampleStress(todayStressSamples, 180, todaySleepIntervals);
+  const todaySleepEnvelopes = extractSleepEnvelopeIntervalsForDate(effectiveDate, sleepByDate);
+  const stressWorkouts = allRecentWorkouts.filter(
+    (w) => w.date === effectiveDate || w.date === yesterday,
+  );
+  const { stress: todayStress, series: stressSeries } = resolveDailyStress({
+    preference: profile.stressSource,
+    deviceSamples: todayStressSamples,
+    sleepIntervals: todaySleepIntervals,
+    sleepEnvelopes: todaySleepEnvelopes,
+    hrSamples: todayHr,
+    baselineRhrBpm: todayRecovery.rhrBaseline?.mean ?? todayRhr,
+    age: profile.age,
+    customMaxHr: profile.customMaxHr,
+    workouts: stressWorkouts,
+    hourlySteps: todayHourlySteps,
+  });
 
   const sevenDayStart = shiftIsoDate(effectiveDate, -6);
   const recentWorkouts7d = allRecentWorkouts.filter(

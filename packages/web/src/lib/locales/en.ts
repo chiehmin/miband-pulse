@@ -407,6 +407,15 @@ export const en: CopyDict = {
   daytimeStressTitle: 'Daytime Stress',
   tipDaytimeStress:
     'Tracks awake Mi Band stress (1–100, excluding sleep) across Relaxed (<30), Normal (30–59), Moderate (60–79), and High (80+) zones to gauge daytime stress-recovery balance.',
+  tipDaytimeStressAutonomic:
+    'Autonomic HR Stress (Whoop-style): estimates non-exercise sympathetic load (1–100) from 15-min floor HR relative to your 60-day RHR & HR reserve, compensating for walking steps while excluding sleep, workouts (+45m EPOC), and unlogged exercise. Switchable in Settings.',
+  stressSourceLabel: 'Daytime Stress Engine',
+  stressSourceAutonomic: 'Autonomic HR (Recommended)',
+  stressSourceDevice: 'Xiaomi Band Native',
+  stressSourceHint:
+    'Autonomic HR uses non-exercise heart rate, RHR baseline & step compensation to avoid flat or gated band readings.',
+  stressSourceBadgeAutonomic: 'Autonomic HR',
+  stressSourceBadgeDevice: 'Band Native',
   stressBalanceRestorative: 'Restorative',
   stressBalanceBalanced: 'Balanced',
   stressBalanceStrained: 'Strained',
@@ -421,6 +430,8 @@ export const en: CopyDict = {
   stressTrendTitle: 'Daily Stress Trend',
   tipStressTrend:
     'Daily awake stress average (1–100) colored by zone, with a dashed period mean. With 7+ paired days, compares next-night HRV after higher-stress vs. calmer days.',
+  tipStressTrendAutonomic:
+    'Daily non-exercise autonomic HR stress average (1–100) relative to your rolling 60-day RHR baseline & step compensation. With 7+ paired days, compares next-night HRV after higher-stress vs. calmer days.',
   avgStressLabel: 'Period avg',
   stressHrvCalloutTitle: 'Stress × Next-Day HRV',
   stressHrvInsightLower:

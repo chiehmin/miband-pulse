@@ -14,6 +14,7 @@ import {
   collectDailyTzOffsets,
   dedupeWorkoutRows,
   extractHrvFromPrimaryEpisode,
+  extractSleepEnvelopeIntervalsForDate,
   extractSleepIntervalsForDate,
   findMissingRhrDateSpans,
   getEpisodeWindow,
@@ -39,7 +40,11 @@ import {
 import { calculateHrvStatus, calculateRecovery, computeStats } from './recovery.js';
 import { calculateSleepAnalysis } from './sleep.js';
 import { calculateDailyStrain } from './strain.js';
-import { calculateDailyStress, calculateStressHrvCorrelation } from './stress.js';
+import {
+  calculateStressHrvCorrelation,
+  resolveDailyStress,
+  type StressSource,
+} from './stress.js';
 import {
   calculateTrainingLoad,
   type DailyLoadEntry,
@@ -63,6 +68,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     overnightSpo2ByDate,
     stressByDate,
     stepsMap,
+    hourlyStepsByDate,
     caloriesMap,
     allWorkouts,
     rangeWorkouts,
@@ -150,6 +156,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     profile.baseSleepNeedMin,
   );
 
+  const stressSourceByDate = new Map<string, StressSource>();
   const allEvalPoints: TrendPoint[] = evalDates.map((d) => {
     const baselineStart = shiftIsoDate(d, -60);
     const baseHrv: number[] = [];
@@ -216,7 +223,27 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     }
 
     const daySleepIntervals = extractSleepIntervalsForDate(d, sleepByDate);
-    const dayStress = calculateDailyStress(stressByDate.get(d) ?? [], daySleepIntervals);
+    const daySleepEnvelopes = extractSleepEnvelopeIntervalsForDate(d, sleepByDate);
+    const prevDate = shiftIsoDate(d, -1);
+    const dayStressWorkouts = [
+      ...(workoutsByDate.get(prevDate) ?? []),
+      ...(workoutsByDate.get(d) ?? []),
+    ];
+    const { stress: dayStress } = resolveDailyStress({
+      preference: profile.stressSource,
+      deviceSamples: stressByDate.get(d) ?? [],
+      sleepIntervals: daySleepIntervals,
+      sleepEnvelopes: daySleepEnvelopes,
+      hrSamples: hr,
+      baselineRhrBpm: recovery.rhrBaseline?.mean ?? restingHrBpm,
+      age: profile.age,
+      customMaxHr: profile.customMaxHr,
+      workouts: dayStressWorkouts,
+      hourlySteps: hourlyStepsByDate?.get(d) ?? [],
+    });
+    if (dayStress.source && dayStress.source !== 'none') {
+      stressSourceByDate.set(d, dayStress.source);
+    }
     const daySpo2Vals = spo2Map.get(d) ?? [];
     // Prefer overnight sleep-window SpO2 (matching TodayView), falling back to calendar day readings.
     const spo2Avg =
@@ -357,6 +384,18 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     stressVals.length > 0
       ? Math.round(stressVals.reduce((a, b) => a + b, 0) / stressVals.length)
       : null;
+  let hasAutonomicStress = false;
+  let hasDeviceStress = false;
+  for (const p of points) {
+    const src = stressSourceByDate.get(p.date);
+    if (src === 'autonomic') hasAutonomicStress = true;
+    else if (src === 'device') hasDeviceStress = true;
+  }
+  const stressSource: StressSource = hasAutonomicStress
+    ? 'autonomic'
+    : hasDeviceStress
+      ? 'device'
+      : 'none';
   const stressHrvCorrelation = calculateStressHrvCorrelation(
     points.map((p) => ({ date: p.date, stressAvg: p.stressAvg, hrvMs: p.hrvMs })),
   );
@@ -373,6 +412,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     avgActiveCalories,
     bmrCalories,
     avgStress,
+    stressSource,
     stressHrvCorrelation,
     periodComparison,
     workouts: enrichedRangeWorkouts,
@@ -398,6 +438,9 @@ export function buildTrends(
     db.getStressByDateRange?.(win.evalDates[0], endDate, userId) ??
     new Map<string, StressSample[]>();
   const stepsMap = db.getStepsByDateRange(win.evalDates[0], endDate, userId);
+  const hourlyStepsByDate =
+    db.getHourlyStepsByDateRange?.(win.evalDates[0], endDate, userId) ??
+    new Map<string, Array<{ ts: number; steps: number }>>();
   const caloriesMap = db.getCaloriesByDateRange(win.evalDates[0], endDate, userId);
   const allWorkouts = dedupeWorkoutRows(db.getWorkoutsByDateRange(win.fetchStart, endDate, userId));
 
@@ -467,6 +510,7 @@ export function buildTrends(
     overnightSpo2ByDate,
     stressByDate,
     stepsMap,
+    hourlyStepsByDate,
     caloriesMap,
     allWorkouts,
     rangeWorkouts,
@@ -490,6 +534,7 @@ export async function buildTrendsAsync(
     spo2Map,
     stressByDate,
     stepsMap,
+    hourlyStepsByDate,
     caloriesMap,
     rawAllWorkouts,
     batchedSpo2,
@@ -503,6 +548,9 @@ export async function buildTrendsAsync(
       ? db.getStressByDateRange(win.evalDates[0], endDate, userId)
       : Promise.resolve(new Map<string, StressSample[]>()),
     db.getStepsByDateRange(win.evalDates[0], endDate, userId),
+    db.getHourlyStepsByDateRange
+      ? db.getHourlyStepsByDateRange(win.evalDates[0], endDate, userId)
+      : Promise.resolve(new Map<string, Array<{ ts: number; steps: number }>>()),
     db.getCaloriesByDateRange(win.evalDates[0], endDate, userId),
     db.getWorkoutsByDateRange(win.fetchStart, endDate, userId),
     db.getSpO2SamplesWithTimestampsByDateRange
@@ -578,6 +626,7 @@ export async function buildTrendsAsync(
     overnightSpo2ByDate,
     stressByDate,
     stepsMap,
+    hourlyStepsByDate,
     caloriesMap,
     allWorkouts,
     rangeWorkouts,

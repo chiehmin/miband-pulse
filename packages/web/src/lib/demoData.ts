@@ -492,6 +492,7 @@ const demoMembers: DemoMemberState[] = [
       stepGoal: 8000,
       syncIntervalMinutes: 60,
       language: 'zh-TW',
+      stressSource: 'autonomic',
     },
     miStatus: {
       connected: true,
@@ -540,6 +541,7 @@ const demoMembers: DemoMemberState[] = [
       stepGoal: 10000,
       syncIntervalMinutes: 60,
       language: 'zh-TW',
+      stressSource: 'autonomic',
     },
     miStatus: {
       connected: true,

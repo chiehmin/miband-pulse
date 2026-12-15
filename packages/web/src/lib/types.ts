@@ -39,6 +39,8 @@ export type {
   StressBalanceStatus,
   StressHrvCorrelation,
   StressLevel,
+  StressSource,
+  StressSourcePreference,
   StressZonesMin,
   StressZonesPct,
   SyncStatusInfo,

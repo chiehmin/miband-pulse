@@ -395,6 +395,15 @@ export const zhCN: CopyDict = {
   daytimeStressTitle: '全天压力与恢复平衡',
   tipDaytimeStress:
     '同步小米手环清醒时段压力（1–100，自动排除睡眠时段），分为放松（<30）、正常（30–59）、中度（60–79）与高压（80+），并评估全天压力与恢复平衡。',
+  tipDaytimeStressAutonomic:
+    '心率自主神经推算（Whoop 原理）：以 15 分钟地板心率对照个人 60 日静息心率与储备心率估算非运动交感负荷（1–100），自动扣除步行步数抬升，并排除睡眠、运动（含 45 分钟 EPOC）与未记录有氧。可在设置中切换回手环原生压力。',
+  stressSourceLabel: '全天压力计算来源',
+  stressSourceAutonomic: '心率自主神经推算（推荐）',
+  stressSourceDevice: '小米手环原生压力',
+  stressSourceHint:
+    '以非运动心率、静息心率基线与步数补偿推算日间压力，避免手环静止漏测或数值过于平坦。',
+  stressSourceBadgeAutonomic: '心率推算',
+  stressSourceBadgeDevice: '手环原生',
   stressBalanceRestorative: '放松为主',
   stressBalanceBalanced: '压力平衡',
   stressBalanceStrained: '负荷偏高',
@@ -409,6 +418,8 @@ export const zhCN: CopyDict = {
   stressTrendTitle: '每日压力趋势',
   tipStressTrend:
     '显示每日清醒平均压力（1–100），颜色区分放松至高压等级，虚线为区间均值；累积满 7 天配对数据后自动比较高压日与平静日的次日夜间 HRV 差异。',
+  tipStressTrendAutonomic:
+    '显示每日非运动心率自主神经压力均值（1–100，已对照 60 日静息心率基线并扣除步行步数影响），虚线为区间均值；累积满 7 天配对数据后自动比较高压日与平静日的次日夜间 HRV 差异。',
   avgStressLabel: '区间均值',
   stressHrvCalloutTitle: '压力 × 次日夜间 HRV',
   stressHrvInsightLower: '压力 ≥ {th} 的日子，次晚 HRV 平均 {high} ms（比平静日 {calm} ms 低 {diff}%）',

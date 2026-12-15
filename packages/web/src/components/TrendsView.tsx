@@ -176,11 +176,27 @@ export function TrendsView({ lang, trends, days, loading = false, onChangeDays }
         {trends && trends.points.some((p) => p.stressAvg != null && p.stressAvg > 0) && (
           <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-                <Brain className="h-3.5 w-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
-                <span>{t.stressTrendTitle}</span>
-                <InfoTip text={t.tipStressTrend} align="left" />
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+                  <Brain className="h-3.5 w-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
+                  <span>{t.stressTrendTitle}</span>
+                  <InfoTip
+                    text={
+                      trends.stressSource === 'autonomic'
+                        ? t.tipStressTrendAutonomic
+                        : t.tipStressTrend
+                    }
+                    align="left"
+                  />
+                </h3>
+                {(trends.stressSource === 'autonomic' || trends.stressSource === 'device') && (
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-300">
+                    {trends.stressSource === 'autonomic'
+                      ? t.stressSourceBadgeAutonomic
+                      : t.stressSourceBadgeDevice}
+                  </span>
+                )}
+              </div>
               {Number.isFinite(trends.avgStress) && (
                 <span className="shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-sky-600 dark:text-sky-400">
                   {t.avgStressLabel} {trends.avgStress}

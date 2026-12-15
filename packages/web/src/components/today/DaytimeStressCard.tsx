@@ -67,6 +67,14 @@ export const DaytimeStressCard = memo(function DaytimeStressCard({
     },
   ];
 
+  const isAutonomic = st.source === 'autonomic';
+  const sourceBadgeLabel =
+    st.source === 'autonomic'
+      ? t.stressSourceBadgeAutonomic
+      : st.source === 'device'
+        ? t.stressSourceBadgeDevice
+        : null;
+
   return (
     <Card className="flex h-full flex-col justify-between">
       <div>
@@ -75,13 +83,18 @@ export const DaytimeStressCard = memo(function DaytimeStressCard({
             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
               <Brain className="h-3.5 w-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
               <span>{t.daytimeStressTitle}</span>
-              <InfoTip text={t.tipDaytimeStress} align="left" />
+              <InfoTip text={isAutonomic ? t.tipDaytimeStressAutonomic : t.tipDaytimeStress} align="left" />
             </h3>
             {st.balanceStatus && (
               <span
                 className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${balanceCls}`}
               >
                 {balanceText}
+              </span>
+            )}
+            {sourceBadgeLabel && (
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-300">
+                {sourceBadgeLabel}
               </span>
             )}
           </div>

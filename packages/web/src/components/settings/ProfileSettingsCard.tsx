@@ -411,6 +411,34 @@ export function ProfileSettingsCard({
         </div>
       </div>
 
+      <div>
+        <label
+          htmlFor="profile-stress-source"
+          className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+        >
+          {t.stressSourceLabel}
+        </label>
+        <div className="relative">
+          <select
+            id="profile-stress-source"
+            value={profile.stressSource ?? 'autonomic'}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              const next = e.target.value === 'device' ? 'device' : 'autonomic';
+              setProfile({ ...profile, stressSource: next });
+            }}
+            className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+          >
+            <option value="autonomic">{t.stressSourceAutonomic}</option>
+            <option value="device">{t.stressSourceDevice}</option>
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+        </div>
+        <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+          {t.stressSourceHint}
+        </p>
+      </div>
+
       <button
         type="submit"
         disabled={profileSaving}
