@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { getGuideSitemapUrls, renderGuideHtml, SEO_GUIDES } from './site-guides.mjs';
 import {
   buildRobotsTxt,
   buildSitemapXml,
@@ -113,12 +114,16 @@ describe('Build-time multi-language SEO generation (scripts/site-seo.mjs)', () =
     });
   }
 
-  it('builds a valid multilingual sitemap.xml and robots.txt', () => {
-    const sitemap = buildSitemapXml({ lastmod: '2026-12-16' });
+  it('builds a valid multilingual sitemap.xml (including guides) and robots.txt', () => {
+    const sitemap = buildSitemapXml({ lastmod: '2026-12-16', extraUrls: getGuideSitemapUrls() });
     expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/zh-tw/</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/zh-cn/</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/en/</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/zh-tw/guides/mi-band-whoop-alternative/</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/zh-cn/guides/mi-band-whoop-alternative/</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/en/guides/mi-band-whoop-alternative/</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/zh-tw/guides/mi-band-hrv-apple-health/</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_BASE_URL}/demo/</loc>`);
     expect(sitemap).not.toContain('/demo/nightly/');
     expect(sitemap).toContain('xhtml:link rel="alternate" hreflang="zh-Hant"');
@@ -126,5 +131,27 @@ describe('Build-time multi-language SEO generation (scripts/site-seo.mjs)', () =
     const robots = buildRobotsTxt();
     expect(robots).toContain('Disallow: /miband-pulse/demo/nightly/');
     expect(robots).toContain(`Sitemap: ${SITE_BASE_URL}/sitemap.xml`);
+  });
+
+  it('generates localized SEO guide pages with Article + BreadcrumbList JSON-LD and hreflang', () => {
+    expect(SEO_GUIDES).toHaveLength(2);
+    for (const guide of SEO_GUIDES) {
+      for (const lang of SUPPORTED_SITE_LOCALES) {
+        const meta = LOCALE_SEO[lang];
+        const html = renderGuideHtml({ guide, lang });
+        const expectedUrl = `${SITE_BASE_URL}/${meta.slug}/guides/${guide.slug}/`;
+        expect(html).toContain(`<link rel="canonical" href="${expectedUrl}" />`);
+        expect(html).toContain(`hreflang="zh-Hant" href="${SITE_BASE_URL}/zh-tw/guides/${guide.slug}/"`);
+        expect(html).toContain(`hreflang="zh-Hans" href="${SITE_BASE_URL}/zh-cn/guides/${guide.slug}/"`);
+        expect(html).toContain(`hreflang="en" href="${SITE_BASE_URL}/en/guides/${guide.slug}/"`);
+        expect(html).toContain(`../../../screenshots/${lang}/`);
+        const ld = parseJsonLd(html);
+        const article = ld['@graph'].find((n) => n['@type'] === 'Article');
+        const crumbs = ld['@graph'].find((n) => n['@type'] === 'BreadcrumbList');
+        expect(article.mainEntityOfPage).toBe(expectedUrl);
+        expect(article.inLanguage).toBe(meta.htmlLang);
+        expect(crumbs.itemListElement).toHaveLength(2);
+      }
+    }
   });
 });

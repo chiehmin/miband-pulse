@@ -333,7 +333,7 @@ export function renderLocaleSeoHtml(html, { lang, version }) {
   return out;
 }
 
-export function buildSitemapXml({ lastmod }) {
+export function buildSitemapXml({ lastmod, extraUrls = [] }) {
   const dateStr = lastmod || new Date().toISOString().slice(0, 10);
   const alternates = [
     `    <xhtml:link rel="alternate" hreflang="zh-Hant" href="${SITE_BASE_URL}/zh-tw/" />`,
@@ -345,11 +345,12 @@ export function buildSitemapXml({ lastmod }) {
   ].join('\n');
 
   const urls = [
-    { loc: `${SITE_BASE_URL}/`, priority: '1.0' },
-    { loc: `${SITE_BASE_URL}/zh-tw/`, priority: '1.0' },
-    { loc: `${SITE_BASE_URL}/zh-cn/`, priority: '1.0' },
-    { loc: `${SITE_BASE_URL}/en/`, priority: '1.0' },
-    { loc: `${SITE_BASE_URL}/demo/`, priority: '0.6', noAlternates: true },
+    { loc: `${SITE_BASE_URL}/`, priority: '1.0', alternates },
+    { loc: `${SITE_BASE_URL}/zh-tw/`, priority: '1.0', alternates },
+    { loc: `${SITE_BASE_URL}/zh-cn/`, priority: '1.0', alternates },
+    { loc: `${SITE_BASE_URL}/en/`, priority: '1.0', alternates },
+    ...extraUrls,
+    { loc: `${SITE_BASE_URL}/demo/`, priority: '0.6' },
   ];
 
   const entries = urls
@@ -359,7 +360,7 @@ export function buildSitemapXml({ lastmod }) {
         `    <loc>${u.loc}</loc>`,
         `    <lastmod>${dateStr}</lastmod>`,
         `    <priority>${u.priority}</priority>`,
-        u.noAlternates ? null : alternates,
+        u.alternates || null,
         '  </url>',
       ]
         .filter(Boolean)

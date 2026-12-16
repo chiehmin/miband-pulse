@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateAltStoreSourceFile } from './generate-altstore-source.mjs';
+import { getGuideSitemapUrls, renderGuideHtml, SEO_GUIDES } from './site-guides.mjs';
 import {
   buildRobotsTxt,
   buildSitemapXml,
@@ -87,9 +88,19 @@ for (const lang of SUPPORTED_SITE_LOCALES) {
     renderLocaleSeoHtml(indexHtml, { lang, version: resolvedVersion }),
     'utf8',
   );
+
+  for (const guide of SEO_GUIDES) {
+    const guideDir = join(dir, 'guides', guide.slug);
+    mkdirSync(guideDir, { recursive: true });
+    writeFileSync(join(guideDir, 'index.html'), renderGuideHtml({ guide, lang }), 'utf8');
+  }
 }
 
-writeFileSync(join(out, 'sitemap.xml'), buildSitemapXml({}), 'utf8');
+writeFileSync(
+  join(out, 'sitemap.xml'),
+  buildSitemapXml({ extraUrls: getGuideSitemapUrls() }),
+  'utf8',
+);
 writeFileSync(join(out, 'robots.txt'), buildRobotsTxt(), 'utf8');
 
 // Unknown paths: send /demo/nightly/* to the nightly demo, /demo/* to the stable demo,
