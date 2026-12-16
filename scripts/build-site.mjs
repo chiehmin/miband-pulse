@@ -8,6 +8,14 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateAltStoreSourceFile } from './generate-altstore-source.mjs';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  LOCALE_SEO,
+  renderLocaleSeoHtml,
+  renderRootSeoHtml,
+  SUPPORTED_SITE_LOCALES,
+} from './site-seo.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, '_site');
@@ -33,6 +41,14 @@ for (const shot of ['desktop-today.png', 'today.png', 'trends.png', 'activity.pn
 cpSync(demoDist, join(out, 'demo'), { recursive: true });
 if (existsSync(join(nightlyDemoDist, 'index.html'))) {
   cpSync(nightlyDemoDist, join(out, 'demo/nightly'), { recursive: true });
+  const nightlyIndexPath = join(out, 'demo/nightly/index.html');
+  const nightlyHtml = readFileSync(nightlyIndexPath, 'utf8');
+  if (!nightlyHtml.includes('name="robots"')) {
+    writeFileSync(
+      nightlyIndexPath,
+      nightlyHtml.replace('</head>', '    <meta name="robots" content="noindex, follow" />\n  </head>'),
+    );
+  }
 }
 
 const { latestRelease } = await generateAltStoreSourceFile(join(out, 'altstore-source.json'), {
@@ -59,7 +75,22 @@ indexHtml = indexHtml
   .replaceAll('__LATEST_IPA_URL__', ipaUrl)
   .replaceAll('__LATEST_APK_VERSION__', `v${apkVersion}`)
   .replaceAll('__LATEST_IPA_VERSION__', `v${ipaVersion}`);
-writeFileSync(builtIndexPath, indexHtml, 'utf8');
+
+// Write SEO-enhanced root landing page + pure single-language static pages (/zh-tw/, /zh-cn/, /en/)
+writeFileSync(builtIndexPath, renderRootSeoHtml(indexHtml, { version: resolvedVersion }), 'utf8');
+for (const lang of SUPPORTED_SITE_LOCALES) {
+  const slug = LOCALE_SEO[lang].slug;
+  const dir = join(out, slug);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, 'index.html'),
+    renderLocaleSeoHtml(indexHtml, { lang, version: resolvedVersion }),
+    'utf8',
+  );
+}
+
+writeFileSync(join(out, 'sitemap.xml'), buildSitemapXml({}), 'utf8');
+writeFileSync(join(out, 'robots.txt'), buildRobotsTxt(), 'utf8');
 
 // Unknown paths: send /demo/nightly/* to the nightly demo, /demo/* to the stable demo,
 // and everything else to the landing page.
@@ -78,4 +109,4 @@ if (n >= 0) {
 );
 writeFileSync(join(out, '.nojekyll'), '');
 
-console.log('Pages site assembled in _site/');
+console.log('Pages site assembled in _site/ (including /zh-tw/, /zh-cn/, /en/, sitemap.xml, robots.txt)');

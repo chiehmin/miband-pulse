@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析</title>
+    <title>MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷</title>
     <meta
       name="description"
-      content="MiBand Pulse：免費開源的小米手環進階分析手機 App（Android / iOS）。用原始數據計算恢復度、異常雷達、全天壓力、運動負荷、睡眠深度、最大攝氧量與體能年齡，免訂閱。"
+      content="免費開源的小米手環（Mi Band 9 / 10 / 11）進階健康分析手機 App（Android / iOS）。免訂閱體驗 WHOOP 風格恢復度、60 天 HRV 基準線、身體異常雷達、運動負荷、睡眠深度與體能年齡。"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="MiBand Pulse — Recovery, Strain, Stress &amp; Sleep for Mi Band" />
+    <meta property="og:title" content="MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV &amp; Strain App for Mi Band" />
     <meta
       property="og:description"
-      content="Free, open-source Android &amp; iOS mobile app for Mi Band Recovery, Daytime Stress, Health Monitor, Strain, Sleep Depth, VO₂ max &amp; Fitness Age."
+      content="Turn your Xiaomi Smart Band (Mi Band 8 / 9 / 10 / 11) into a free, open-source WHOOP-style recovery, HRV, anomaly radar, strain, sleep depth &amp; VO₂ max app on Android &amp; iOS."
     />
     <meta property="og:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -20,14 +20,17 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="MiBand Pulse — Mobile App &amp; Sports-Science Analytics for Your Mi Band" />
     <meta property="og:url" content="https://cmwang.dev/miband-pulse/" />
+    <meta property="og:locale" content="zh_TW" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="MiBand Pulse — Recovery, Strain, Stress &amp; Sleep for Mi Band" />
+    <meta name="twitter:title" content="MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV &amp; Strain App for Mi Band" />
     <meta
       name="twitter:description"
-      content="Free, open-source Android &amp; iOS mobile app for Xiaomi Mi Band Recovery, Daytime Stress, Health Monitor, Strain, Sleep &amp; VO₂ max."
+      content="Free, open-source Android &amp; iOS mobile app for Xiaomi Mi Band Recovery, HRV, Health Monitor Radar, Strain, Sleep Depth &amp; VO₂ max — zero subscriptions."
     />
     <meta name="twitter:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <link rel="canonical" href="https://cmwang.dev/miband-pulse/" />
+    <!-- __SEO_HREFLANG__ -->
+    <!-- __SEO_JSONLD__ -->
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="theme-color" content="#09090b" />
@@ -64,11 +67,13 @@
     <script>
       (function () {
         var TITLES = {
-          'zh-TW': 'MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析',
-          'zh-CN': 'MiBand Pulse — 小米手环的恢复度、负荷与睡眠分析',
-          en: 'MiBand Pulse — Recovery, Strain & Sleep for Mi Band',
+          'zh-TW': 'MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷',
+          'zh-CN': 'MiBand Pulse — 小米手环免费开源 App：WHOOP 风格恢复度、HRV、异常雷达与运动负载',
+          en: 'MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV & Strain App for Xiaomi Mi Band',
         };
         var HTML_LANGS = { 'zh-TW': 'zh-Hant', 'zh-CN': 'zh-Hans', en: 'en' };
+        var ASSET_BASE = document.documentElement.dataset.assetBase || '.';
+        var FIXED_LANG = document.documentElement.dataset.fixedLang || '';
         function resolveLang(raw) {
           var s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
           if (!s) return null;
@@ -97,11 +102,13 @@
           return 'en';
         }
         var t = null;
-        var l = null;
-        try {
-          var q = new URLSearchParams(window.location.search).get('lang');
-          if (q) l = resolveLang(q);
-        } catch (_) {}
+        var l = FIXED_LANG && TITLES[FIXED_LANG] ? FIXED_LANG : null;
+        if (!l) {
+          try {
+            var q = new URLSearchParams(window.location.search).get('lang');
+            if (q) l = resolveLang(q);
+          } catch (_) {}
+        }
         try {
           t = localStorage.getItem('mp-site-theme');
           if (!l) l = resolveLang(localStorage.getItem('mp-site-lang'));
@@ -145,8 +152,8 @@
           container.querySelectorAll('picture[data-shot]').forEach(function (pic) {
             var shot = pic.dataset.shot;
             if (!shot) return;
-            var webpUrl = './screenshots/' + lang + '/' + shot + '.webp';
-            var pngUrl = './screenshots/' + shot + '.png';
+            var webpUrl = ASSET_BASE + '/screenshots/' + lang + '/' + shot + '.webp';
+            var pngUrl = ASSET_BASE + '/screenshots/' + shot + '.png';
             var source = pic.querySelector('source');
             var img = pic.querySelector('img');
             if (source) source.setAttribute('srcset', webpUrl);
@@ -167,7 +174,7 @@
         preload.rel = 'preload';
         preload.as = 'image';
         preload.type = 'image/webp';
-        preload.href = './screenshots/' + l + '/desktop-today.webp';
+        preload.href = ASSET_BASE + '/screenshots/' + l + '/desktop-today.webp';
         preload.setAttribute('fetchpriority', 'high');
         document.head.appendChild(preload);
       })();
@@ -1590,6 +1597,65 @@
         color: #71717a;
       }
 
+      /* FAQ */
+      .faq-block {
+        margin-top: 72px;
+      }
+      .faq-block .faq-head {
+        margin-bottom: 24px;
+      }
+      .faq-block h2 {
+        margin: 8px 0 0;
+      }
+      .faq-list {
+        display: grid;
+        gap: 12px;
+      }
+      details.faq-item {
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--card);
+        padding: 16px 20px;
+        transition: border-color 0.18s ease;
+      }
+      details.faq-item[open] {
+        border-color: rgba(52, 211, 153, 0.35);
+      }
+      details.faq-item summary {
+        cursor: pointer;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        font-size: 15.5px;
+        font-weight: 600;
+        color: var(--text);
+        line-height: 1.45;
+        user-select: none;
+      }
+      details.faq-item summary::-webkit-details-marker {
+        display: none;
+      }
+      details.faq-item summary::after {
+        content: '+';
+        flex: none;
+        font-size: 18px;
+        font-weight: 500;
+        color: var(--muted);
+        transition: transform 0.18s ease, color 0.18s ease;
+      }
+      details.faq-item[open] summary::after {
+        content: '−';
+        color: var(--emerald);
+      }
+      details.faq-item p {
+        margin: 12px 0 2px;
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--muted);
+      }
+
       /* Final CTA */
       .final {
         margin-top: 96px;
@@ -2764,6 +2830,83 @@
           </details>
         </div>
 
+        <div class="faq-block reveal" id="faq">
+          <div class="faq-head">
+            <div class="eyebrow"><span lang="zh-TW">常見問題</span><span lang="zh-CN">常见问题</span><span lang="en">FAQ</span></div>
+            <h2>
+              <span lang="zh-TW">關於 MiBand Pulse 與小米手環</span>
+              <span lang="zh-CN">关于 MiBand Pulse 与小米手环</span>
+              <span lang="en">Frequently asked questions</span>
+            </h2>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>
+                <span lang="zh-TW">MiBand Pulse 可以當作小米手環的免費 WHOOP 替代方案嗎？</span>
+                <span lang="zh-CN">MiBand Pulse 可以当作小米手环的免费 WHOOP 替代方案吗？</span>
+                <span lang="en">Can MiBand Pulse turn a Xiaomi Mi Band into a free WHOOP alternative?</span>
+              </summary>
+              <p>
+                <span lang="zh-TW">MiBand Pulse 參考 WHOOP 與 Bevel 的恢復度與訓練負荷思路，直接以小米手環量測的夜間 HRV、靜息心率、血氧、呼吸頻率、睡眠分期與運動紀錄，透過公開透明的運動科學公式計算每日恢復度、身體異常雷達、心血管負荷（TRIMP）、每週負荷平衡（ACWR）與體能年齡。完全免費開源、無訂閱費（為健康自我追蹤工具，並非醫療器材）。</span>
+                <span lang="zh-CN">MiBand Pulse 参考 WHOOP 与 Bevel 的恢复度和训练负载思路，直接读取小米手环测得的夜间 HRV、静息心率、血氧、呼吸频率、睡眠分期与运动记录，用公开透明的运动科学公式计算每日恢复度、身体异常雷达、心血管负载（TRIMP）、每周训练平衡（ACWR）与体能年龄。完全免费开源、无订阅费（为健康自我追踪工具，并非医疗器械）。</span>
+                <span lang="en">Yes — inspired by WHOOP and Bevel recovery workflows, MiBand Pulse uses your Xiaomi Smart Band's overnight HRV, resting heart rate, SpO₂, respiratory rate, sleep stages, and workouts to compute daily Recovery, Health Monitor Radar alerts, Banister TRIMP Strain, weekly ACWR load balance, Sleep Depth, and VO₂ max / Fitness Age using open, unit-tested formulas with zero subscriptions. (Wellness companion only; not a medical device.)</span>
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span lang="zh-TW">支援哪些小米手環、紅米或小米手錶型號？</span>
+                <span lang="zh-CN">支持哪些小米手环、红米或小米手表型号？</span>
+                <span lang="en">Which Xiaomi Smart Band (Mi Band) and watch models are supported?</span>
+              </summary>
+              <p>
+                <span lang="zh-TW">凡是透過官方「小米運動健康（Mi Fitness）」同步雲端的穿戴裝置皆支援，包含 Xiaomi Smart Band 11 / 11 NFC / 10 / 10 Pro / 9 / 9 Pro / 8，以及多數 Redmi Watch 與 Xiaomi Watch 系列，支援台灣（新加坡節點）、中國大陸、歐洲、美國、俄羅斯與印度等全部小米雲端區域。夜間 HRV 恢復度需搭配支援睡眠 HRV 量測的機型與韌體。</span>
+                <span lang="zh-CN">凡是通过官方「小米运动健康（Mi Fitness）」同步云端的穿戴设备均支持，包括小米手环 11 / 11 NFC / 10 / 10 Pro / 9 / 9 Pro / 8，以及多数 Redmi Watch 与 Xiaomi Watch 系列，支持中国大陆、台湾/新加坡、欧洲、美国、俄罗斯与印度等全部小米云端区域。夜间 HRV 恢复度需搭配支持睡眠 HRV 监测的机型与固件。</span>
+                <span lang="en">Any wearable synced with the official Mi Fitness app works — including Xiaomi Smart Band 11 / 11 NFC / 10 / 10 Pro / 9 / 9 Pro / 8, plus most Redmi Watch and Xiaomi Watch models across all Xiaomi Cloud regions (China, Singapore/Taiwan, Europe, US, Russia, and India). Overnight HRV metrics require band hardware and firmware that record sleep HRV.</span>
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span lang="zh-TW">iPhone 用戶為什麼不能直接用 Apple Health 搭配 Bevel / Athlytic？</span>
+                <span lang="zh-CN">iPhone 用户为什么不能直接用 Apple 健康搭配 Bevel / Athlytic？</span>
+                <span lang="en">Why do iPhone users need MiBand Pulse if Mi Fitness connects to Apple Health?</span>
+              </summary>
+              <p>
+                <span lang="zh-TW">官方 Mi Fitness 在 iOS 上並未將夜間 HRV 與完整生理指標寫入 Apple Health，導致 Bevel、Athlytic 等第三方恢復度 App 無法從小米手環取得夜間 HRV 基準線。MiBand Pulse 直接從小米官方雲端拉取原始數據並在手機本機運算，無論 Android 或 iOS 用戶都能看到完整 60 天基準與恢復度分析。</span>
+                <span lang="zh-CN">官方小米运动健康在 iOS 上并未把夜间 HRV 与完整恢复指标写入 Apple 健康，导致 Bevel、Athlytic 等第三方恢复度 App 无法读取小米手环的夜间 HRV 基线。MiBand Pulse 直接拉取小米官方云端原始数据并在手机本地计算，Android 和 iOS 用户都能查看完整 60 天基线与恢复度分析。</span>
+                <span lang="en">Official Mi Fitness on iOS does not export overnight HRV or complete readiness signals to Apple Health, preventing apps like Bevel or Athlytic from building an HRV baseline from your Mi Band. MiBand Pulse syncs directly from Xiaomi Cloud on-device so both iOS and Android users get full 60-day HRV baselines, Recovery, and Anomaly Radar.</span>
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span lang="zh-TW">需要自己架伺服器嗎？我的小米帳號與健康資料會上傳到第三方嗎？</span>
+                <span lang="zh-CN">需要自己搭服务器吗？我的小米账号和健康数据会上传到第三方吗？</span>
+                <span lang="en">Do I need a server? Are my Xiaomi credentials or health data sent to third parties?</span>
+              </summary>
+              <p>
+                <span lang="zh-TW">不需要伺服器，Android 直接安裝 APK、iOS 透過 AltStore 安裝 IPA 即可在手機本機獨立運作。小米登入憑證加密存放於 Android Keystore 或 iOS 僅限本機 Keychain，僅直連小米官方端點（account.xiaomi.com 與 *.hlth.io.mi.com），所有健康資料絕不經過任何開發者伺服器。若需要 24 小時背景同步或家人多帳號，也可選配 Docker 自架。</span>
+                <span lang="zh-CN">不需要服务器，Android 直接安装 APK、iOS 通过 AltStore 安装 IPA 即可在手机本地独立运行。小米登录凭证加密保存在 Android Keystore 或 iOS 仅限本地 Keychain，仅直连小米官方接口（account.xiaomi.com 与 *.hlth.io.mi.com），健康数据绝不经过任何开发者服务器。如需 24 小时后台同步或家庭多账号，也可选配 Docker 自建。</span>
+                <span lang="en">No server is needed — install the Android APK or iOS IPA (via AltStore) and everything runs locally on your phone. Credentials are encrypted in Android Keystore or local-only iOS Keychain and connect strictly to official Xiaomi endpoints (account.xiaomi.com and *.hlth.io.mi.com) with zero developer health servers. Optional Docker self-hosting is also available for 24/7 sync.</span>
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span lang="zh-TW">MiBand Pulse 要收費或訂閱嗎？</span>
+                <span lang="zh-CN">MiBand Pulse 要收费或订阅吗？</span>
+                <span lang="en">Is MiBand Pulse completely free?</span>
+              </summary>
+              <p>
+                <span lang="zh-TW">100% 免費開源（CC BY-NC-SA 4.0），沒有廣告、沒有付費解鎖，也沒有月費或年費訂閱。所有演算法程式碼與公式說明皆公開於 GitHub 與 Wiki，也可以直接開啟免登入線上 Demo 搶先體驗完整介面。</span>
+                <span lang="zh-CN">100% 免费开源（CC BY-NC-SA 4.0），没有广告、没有付费墙，也没有月费或年费订阅。所有算法源码与公式说明都在 GitHub 与 Wiki 公开，也可以直接打开免登录在线 Demo 抢先体验完整界面。</span>
+                <span lang="en">100% free and open source (CC BY-NC-SA 4.0) with no ads, no paywalls, and no subscriptions. Every physiology formula and test suite is public on GitHub and the Wiki, and you can explore the full interface in the no-login live demo first.</span>
+              </p>
+            </details>
+          </div>
+        </div>
+
         <div class="final reveal">
           <h2><span lang="zh-TW">準備好解鎖你的<wbr /><span style="white-space: nowrap">小米手環</span>數據了嗎？</span><span lang="zh-CN">准备好解锁你的<wbr /><span style="white-space: nowrap">小米手环</span>数据了吗？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
           <p class="sub" style="margin: 14px auto 0">
@@ -2823,11 +2966,15 @@
         <span>© 2026 <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
         <span>
           <a href="#start">Android / iOS</a> ·
+          <a href="#faq">FAQ</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener">Wiki</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md" target="_blank" rel="noopener"><span lang="zh-TW">iOS 安裝指南</span><span lang="zh-CN">iOS 安装指南</span><span lang="en">iOS Install Guide</span></a> ·
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a> ·
           <a href="https://www.paypal.com/ncp/payment/9DTDTDPS7HE38" target="_blank" rel="noopener" data-umami-event="donate-paypal">Buy Me a Coffee</a> ·
-          <a href="https://github.com/chiehmin/miband-pulse/blob/main/LICENSE" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>
+          <a href="https://github.com/chiehmin/miband-pulse/blob/main/LICENSE" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> ·
+          <a href="./zh-tw/" hreflang="zh-Hant">繁體中文</a> /
+          <a href="./zh-cn/" hreflang="zh-Hans">简体中文</a> /
+          <a href="./en/" hreflang="en">English</a>
         </span>
       </div>
     </footer>
@@ -2847,19 +2994,22 @@
         var LANG_META = {
           'zh-TW': {
             htmlLang: 'zh-Hant',
-            title: 'MiBand Pulse — 小米手環的恢復度、負荷與睡眠分析',
+            slug: 'zh-tw',
+            title: 'MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷',
             copiedSource: '✓ 已複製軟體源網址',
             copiedCode: '✓ 已複製',
           },
           'zh-CN': {
             htmlLang: 'zh-Hans',
-            title: 'MiBand Pulse — 小米手环的恢复度、负荷与睡眠分析',
+            slug: 'zh-cn',
+            title: 'MiBand Pulse — 小米手环免费开源 App：WHOOP 风格恢复度、HRV、异常雷达与运动负载',
             copiedSource: '✓ 已复制软件源地址',
             copiedCode: '✓ 已复制',
           },
           en: {
             htmlLang: 'en',
-            title: 'MiBand Pulse — Recovery, Strain & Sleep for Mi Band',
+            slug: 'en',
+            title: 'MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV & Strain App for Xiaomi Mi Band',
             copiedSource: '✓ Copied source URL',
             copiedCode: '✓ Copied',
           },
@@ -2881,6 +3031,17 @@
         function applyLang(next, persist) {
           var code = LANG_META[next] ? next : 'en';
           var meta = LANG_META[code];
+          if (persist) {
+            try {
+              localStorage.setItem('mp-site-lang', code);
+            } catch (_) {}
+            var fixed = root.dataset.fixedLang || '';
+            if (fixed && fixed !== code) {
+              var base = root.dataset.assetBase || '.';
+              window.location.href = base + '/' + meta.slug + '/' + (window.location.hash || '');
+              return;
+            }
+          }
           root.dataset.lang = code;
           root.lang = meta.htmlLang;
           document.title = meta.title;
@@ -2894,11 +3055,6 @@
             link.href = link.dataset.demoBase + '?lang=' + encodeURIComponent(code) + extra;
           });
           if (window.__mpApplyShots) window.__mpApplyShots(code);
-          if (persist) {
-            try {
-              localStorage.setItem('mp-site-lang', code);
-            } catch (_) {}
-          }
         }
         applyLang(root.dataset.lang, false);
         if (langBtn) {
