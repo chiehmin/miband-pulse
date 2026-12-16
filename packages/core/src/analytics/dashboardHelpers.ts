@@ -597,13 +597,21 @@ export function scopeWorkoutsWeatherToProfile<T extends StoredWorkoutRow>(
   });
 }
 
+/**
+ * Adds a per-workout VO2 max estimate to each workout.
+ *
+ * @param resolveRhrForDate Resting HR baseline (bpm) as of a workout's date, or null to skip it.
+ * @param resolveMaxHrForDate Optional max HR (bpm) as of a workout's date, used when workouts span
+ *   several dates (Trends). Defaults to `profile.customMaxHr` or the age formula for every workout.
+ */
 export function attachWorkoutVo2Estimates(
   workouts: WorkoutSummary[],
   profile: UserProfileSettings,
   resolveRhrForDate: (date: string) => number | null,
+  resolveMaxHrForDate?: (date: string) => number,
 ): WorkoutSummary[] {
   const actualAge = Math.min(100, Math.max(12, Math.round(Number.isFinite(profile.age) ? profile.age : 30)));
-  const maxHrUsed = estimateMaxHr(actualAge, profile.customMaxHr);
+  const defaultMaxHr = estimateMaxHr(actualAge, profile.customMaxHr);
   const applyHeatAdjustment = resolveActiveWeatherLocationKey(profile) !== null;
   return scopeWorkoutsWeatherToProfile(workouts, profile).map((w) => {
     const heatEval =
@@ -620,6 +628,7 @@ export function attachWorkoutVo2Estimates(
         ...(heatEval ? { heatStressLevel: heatEval.level } : {}),
       };
     }
+    const maxHrUsed = resolveMaxHrForDate ? resolveMaxHrForDate(w.date) : defaultMaxHr;
     const evalResult = evaluateWorkoutVo2Detailed(w, {
       actualAge,
       sex: profile.sex,
