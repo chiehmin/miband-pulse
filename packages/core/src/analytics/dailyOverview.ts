@@ -47,7 +47,7 @@ import {
   evaluateBreathStatus,
   type SleepAnalysisResult,
 } from './sleep.js';
-import { calculateDailyStrain } from './strain.js';
+import { calculateDailyStrain, resolveEffectiveMaxHrForDate } from './strain.js';
 import { resolveDailyStress } from './stress.js';
 import {
   calculateTargetStrain,
@@ -80,6 +80,18 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     todayWorkouts,
   } = snapshot;
   const yesterday = shiftIsoDate(effectiveDate, -1);
+
+  // One max HR for every calculation on this date: a custom value, else the observed workout max
+  // when it beats the age formula, else the age formula (see resolveEffectiveMaxHr). It is passed
+  // as `customMaxHr` below because every downstream estimateMaxHr() call honours that field.
+  // Trends resolves the same value per date, which keeps Today and Trends identical.
+  const effectiveMaxHr = resolveEffectiveMaxHrForDate(
+    profile.age,
+    profile.customMaxHr,
+    allRecentWorkouts,
+    effectiveDate,
+  );
+  const hrProfile = { ...profile, customMaxHr: effectiveMaxHr };
 
   // Rolling 60-day baseline windows (excluding targetDate itself), shared identically with buildTrends.
   const baselineDates = buildDateList(shiftIsoDate(effectiveDate, -1), 60);
@@ -121,7 +133,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   const yStrain = calculateDailyStrain(yHr, {
     age: profile.age,
     sex: profile.sex,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: effectiveMaxHr,
     restingHr: yRhr ?? rhrBaselineMean,
   });
   const ySleep = calculateSleepAnalysis(ySessions, profile.baseSleepNeedMin);
@@ -195,7 +207,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   const todayStrain = calculateDailyStrain(todayHr, {
     age: profile.age,
     sex: profile.sex,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: effectiveMaxHr,
     restingHr: effectiveTodayRhr,
   });
 
@@ -261,7 +273,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     const dayStrain = calculateDailyStrain(dayHr, {
       age: profile.age,
       sex: profile.sex,
-      customMaxHr: profile.customMaxHr,
+      customMaxHr: effectiveMaxHr,
       restingHr: dayRhr ?? rhrBaselineMean,
     });
     return {
@@ -289,7 +301,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   const cardioFitness = calculateCardioFitness({
     age: profile.age,
     sex: profile.sex,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: effectiveMaxHr,
     weightKg: profile.weightKg,
     restingHrBaseline: todayRecovery.rhrBaseline?.mean ?? todayRhr,
     workouts: allRecentWorkouts,
@@ -297,7 +309,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
 
   const enrichedTodayWorkouts = attachWorkoutVo2Estimates(
     todayWorkouts,
-    profile,
+    hrProfile,
     () => cardioFitness.restingHrUsed,
   );
   const calibratedVo2 =
@@ -309,7 +321,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   const todaySteps = stepsMap.get(effectiveDate) ?? 0;
   const { kcal: activeCalories, source: caloriesSource } = resolveActiveCalories(
     todayHr,
-    profile,
+    hrProfile,
     effectiveTodayRhr,
     Math.max(caloriesMap.get(effectiveDate) ?? 0, workoutKcalFallback),
     calibratedVo2,
@@ -332,7 +344,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     hrSamples: todayHr,
     baselineRhrBpm: todayRecovery.rhrBaseline?.mean ?? todayRhr,
     age: profile.age,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: effectiveMaxHr,
     workouts: stressWorkouts,
     hourlySteps: todayHourlySteps,
   });

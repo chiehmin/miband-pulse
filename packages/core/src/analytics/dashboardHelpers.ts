@@ -545,16 +545,25 @@ export function summarizeWorkoutSpO2(w: StoredWorkoutRow, windowVals: number[]):
   return { ...w, spo2Avg, spo2Min, spo2Max, vo2MaxEstimate: null };
 }
 
+/**
+ * Adds a per-workout VO2 max estimate to each workout.
+ *
+ * @param resolveRhrForDate Resting HR baseline (bpm) as of a workout's date, or null to skip it.
+ * @param resolveMaxHrForDate Optional max HR (bpm) as of a workout's date, used when workouts span
+ *   several dates (Trends). Defaults to `profile.customMaxHr` or the age formula for every workout.
+ */
 export function attachWorkoutVo2Estimates(
   workouts: WorkoutSummary[],
   profile: UserProfileSettings,
   resolveRhrForDate: (date: string) => number | null,
+  resolveMaxHrForDate?: (date: string) => number,
 ): WorkoutSummary[] {
   const actualAge = Math.min(100, Math.max(12, Math.round(Number.isFinite(profile.age) ? profile.age : 30)));
-  const maxHrUsed = estimateMaxHr(actualAge, profile.customMaxHr);
+  const defaultMaxHr = estimateMaxHr(actualAge, profile.customMaxHr);
   return workouts.map((w) => {
     const rhr = resolveRhrForDate(w.date);
     if (rhr == null) return { ...w, vo2MaxEstimate: null, vo2ExcludedByElevation: false };
+    const maxHrUsed = resolveMaxHrForDate ? resolveMaxHrForDate(w.date) : defaultMaxHr;
     const evalResult = evaluateWorkoutVo2Detailed(w, {
       actualAge,
       sex: profile.sex,
