@@ -41,7 +41,7 @@ import {
 } from './queryPlanner.js';
 import { calculateHrvStatus, calculateRecovery, computeStats } from './recovery.js';
 import { calculateSleepAnalysis } from './sleep.js';
-import { calculateDailyStrain } from './strain.js';
+import { calculateDailyStrain, resolveEffectiveMaxHrForDate } from './strain.js';
 import {
   calculateStressHrvCorrelation,
   resolveDailyStress,
@@ -87,6 +87,20 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     else workoutsByDate.set(w.date, [w]);
   }
 
+  // Max HR per date (custom, else observed from that date's prior 60 days of workouts, else age
+  // formula). Resolved per date exactly like buildDailyOverview(date), so every Trends point
+  // matches Today for the same date. Training load below uses the endDate value for all days.
+  const maxHrByDate = new Map<string, number>();
+  const maxHrFor = (date: string): number => {
+    let v = maxHrByDate.get(date);
+    if (v === undefined) {
+      v = resolveEffectiveMaxHrForDate(profile.age, profile.customMaxHr, allWorkouts, date);
+      maxHrByDate.set(date, v);
+    }
+    return v;
+  };
+  const endDateMaxHr = maxHrFor(endDate);
+
   const allDatesInFetch = buildDateList(endDate, evalDates.length + 60);
   const allDailyTzOffsets = collectDailyTzOffsets(
     allDatesInFetch,
@@ -128,7 +142,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   const cardioFitness = calculateCardioFitness({
     age: profile.age,
     sex: profile.sex,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: endDateMaxHr,
     weightKg: profile.weightKg,
     restingHrBaseline: fitnessRhrBaseline,
     workouts: scopedAllWorkouts.filter((w) => w.date >= fitnessWindowStart && w.date <= endDate),
@@ -153,6 +167,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     rangeWorkouts,
     profile,
     (wDate) => computeRollingRhrBaseline(wDate),
+    maxHrFor,
   );
 
   // Match Today's 1-day lookback sleep debt + 60-day rolling baselines + overnight SpO2
@@ -163,10 +178,12 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     dailyRhr.get(prev0) ??
     resolveRestingHr(prev0, rhrMap, sleepByDate.get(prev0) ?? [], prev0Hr) ??
     computeRollingRhrBaseline(prev0);
+  let prevHr = prev0Hr;
+  let prevStrainRhr = prev0Rhr;
   let prevStrain = calculateDailyStrain(prev0Hr, {
     age: profile.age,
     sex: profile.sex,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: maxHrFor(evalDates[0]),
     restingHr: prev0Rhr,
   });
   let prevBaseSleep = calculateSleepAnalysis(
@@ -192,6 +209,16 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     const hrvMs = dailyHrv.get(d) ?? null;
     const restingHrBpm = dailyRhr.get(d) ?? null;
     const effectiveRhr = restingHrBpm ?? dayRhrBaseline;
+    const dayMaxHr = maxHrFor(d);
+    // Today(d) scores yesterday's strain with d's max HR; re-score it here if it differs.
+    if (prevStrain.maxHrUsed !== dayMaxHr) {
+      prevStrain = calculateDailyStrain(prevHr, {
+        age: profile.age,
+        sex: profile.sex,
+        customMaxHr: dayMaxHr,
+        restingHr: prevStrainRhr,
+      });
+    }
     const sleep = calculateSleepAnalysis(
       sess,
       profile.baseSleepNeedMin,
@@ -201,7 +228,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     const strain = calculateDailyStrain(hr, {
       age: profile.age,
       sex: profile.sex,
-      customMaxHr: profile.customMaxHr,
+      customMaxHr: dayMaxHr,
       restingHr: effectiveRhr,
     });
     const overnightSpo2 = overnightSpo2ByDate.get(d) ?? [];
@@ -226,7 +253,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
         const dayFitness = calculateCardioFitness({
           age: profile.age,
           sex: profile.sex,
-          customMaxHr: profile.customMaxHr,
+          customMaxHr: dayMaxHr,
           weightKg: profile.weightKg,
           restingHrBaseline: recovery.rhrBaseline?.mean ?? restingHrBpm,
           workouts: scopedAllWorkouts.filter((w) => w.date >= baselineStart && w.date <= d),
@@ -256,7 +283,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
       hrSamples: hr,
       baselineRhrBpm: recovery.rhrBaseline?.mean ?? restingHrBpm,
       age: profile.age,
-      customMaxHr: profile.customMaxHr,
+      customMaxHr: dayMaxHr,
       workouts: dayStressWorkouts,
       hourlySteps: hourlyStepsByDate?.get(d) ?? [],
     });
@@ -268,6 +295,8 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     const spo2Avg =
       overnightSpo2.length > 0 ? averageSpo2(overnightSpo2) : averageSpo2(daySpo2Vals);
     prevStrain = strain;
+    prevHr = hr;
+    prevStrainRhr = effectiveRhr;
     prevBaseSleep = calculateSleepAnalysis(sess, profile.baseSleepNeedMin);
 
     return {
@@ -289,7 +318,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
       steps: stepsMap.get(d) ?? 0,
       activeCalories: resolveActiveCalories(
         hr,
-        profile,
+        { ...profile, customMaxHr: dayMaxHr },
         effectiveRhr,
         Math.max(caloriesMap.get(d) ?? 0, workoutCalsByDate.get(d) ?? 0),
         dayCalibratedVo2,
@@ -319,7 +348,11 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   const loadEntries: DailyLoadEntry[] = buildDateList(endDate, TRAINING_LOAD_EWMA_DAYS).map((d) => {
     const hr = hrByDate.get(d) ?? [];
     const existing = pointMap.get(d);
-    if (existing && (existing.restingHrBpm != null || d === endDate)) {
+    if (
+      existing &&
+      (existing.restingHrBpm != null || d === endDate) &&
+      maxHrFor(d) === endDateMaxHr
+    ) {
       return {
         date: d,
         rawTrimp: existing.rawTrimp,
@@ -339,7 +372,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     const s = calculateDailyStrain(hr, {
       age: profile.age,
       sex: profile.sex,
-      customMaxHr: profile.customMaxHr,
+      customMaxHr: endDateMaxHr,
       restingHr: rhr,
     });
     return {

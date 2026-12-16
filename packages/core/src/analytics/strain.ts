@@ -1,4 +1,5 @@
 import type { HeartRateSample } from '../domain/types.js';
+import { shiftIsoDate } from '../time/index.js';
 
 export interface HrZonesMinutes {
   zone1: number; // 50-60% HRR (Karvonen Warm-up / Easy)
@@ -44,6 +45,109 @@ export function estimateMaxHr(age: number, customMaxHr?: number | null): number 
   }
   const safeAge = Number.isFinite(age) ? age : 30;
   return Math.round(208 - 0.7 * Math.min(100, Math.max(12, safeAge)));
+}
+
+/** Days of workouts (ending on the evaluated date, inclusive) searched for an observed max HR. */
+export const OBSERVED_MAX_HR_WINDOW_DAYS = 60;
+/** Workouts shorter than this are ignored, so brief sessions with sensor spikes never count. */
+export const OBSERVED_MAX_HR_MIN_WORKOUT_SEC = 10 * 60;
+/** An observed max HR may raise the age estimate by at most this many bpm. */
+export const OBSERVED_MAX_HR_MAX_RISE_BPM = 25;
+/** Hard ceiling for an observed max HR, in bpm. */
+export const OBSERVED_MAX_HR_CEILING_BPM = 220;
+
+/** Minimal workout shape needed to resolve an observed max HR. */
+export interface MaxHrWorkout {
+  date: string;
+  durationSec: number;
+  maxHr: number | null;
+}
+
+function isUsableCustomMaxHr(customMaxHr: number | null | undefined): customMaxHr is number {
+  return (
+    customMaxHr != null && Number.isFinite(customMaxHr) && customMaxHr >= 120 && customMaxHr <= 230
+  );
+}
+
+/**
+ * Resolves the max heart rate (bpm) used by strain, zones, stress, energy and VO2 max.
+ *
+ * Order of precedence:
+ *   1. A valid user-entered `customMaxHr` (120-230 bpm) always wins.
+ *   2. Otherwise the observed max HR from logged workouts, when it beats the age formula:
+ *      the SECOND-highest `maxHr` among workouts lasting at least
+ *      `OBSERVED_MAX_HR_MIN_WORKOUT_SEC`, so one optical spike (for example the sensor locking
+ *      onto running cadence) can never set it on its own.
+ *   3. Otherwise the Tanaka (2001) age formula, `208 - 0.7 * age`.
+ *
+ * The observed value is only used when it is higher than Tanaka, since a lower workout peak
+ * usually means the user never trained near their max, not that their max is lower. It is capped
+ * at Tanaka + `OBSERVED_MAX_HR_MAX_RISE_BPM` and at `OBSERVED_MAX_HR_CEILING_BPM`.
+ *
+ * Tanaka's formula has a standard error of roughly 10 bpm (Tanaka, Monahan & Seals, JACC 2001),
+ * so individual users can sit well above it, which under-reads every %HRR-based metric.
+ *
+ * `workouts` must already be limited to the window that applies to the evaluated date (see
+ * `resolveEffectiveMaxHrForDate`); this function does not look at dates.
+ *
+ * @param age Age in years (non-finite values fall back to 30, as in `estimateMaxHr`).
+ * @param customMaxHr User-entered max HR in bpm, or null/undefined when unset.
+ * @param workouts Workouts to consider, with `durationSec` in seconds and `maxHr` in bpm.
+ * @returns Max HR in whole bpm.
+ */
+export function resolveEffectiveMaxHr(
+  age: number,
+  customMaxHr: number | null | undefined,
+  workouts: ReadonlyArray<Pick<MaxHrWorkout, 'durationSec' | 'maxHr'>>,
+): number {
+  if (isUsableCustomMaxHr(customMaxHr)) return Math.round(customMaxHr);
+  const tanaka = estimateMaxHr(age);
+
+  const peaks: number[] = [];
+  for (const w of workouts) {
+    if (
+      Number.isFinite(w.durationSec) &&
+      w.durationSec >= OBSERVED_MAX_HR_MIN_WORKOUT_SEC &&
+      w.maxHr != null &&
+      Number.isFinite(w.maxHr) &&
+      w.maxHr > 0 &&
+      w.maxHr <= 240
+    ) {
+      peaks.push(w.maxHr);
+    }
+  }
+  if (peaks.length < 2) return tanaka;
+  peaks.sort((a, b) => b - a);
+  const secondHighest = peaks[1];
+  if (secondHighest <= tanaka) return tanaka;
+  return Math.round(
+    Math.min(secondHighest, tanaka + OBSERVED_MAX_HR_MAX_RISE_BPM, OBSERVED_MAX_HR_CEILING_BPM),
+  );
+}
+
+/**
+ * `resolveEffectiveMaxHr` for one calendar date: only workouts dated in the
+ * `OBSERVED_MAX_HR_WINDOW_DAYS` days before `date`, plus `date` itself, count. Workouts after
+ * `date` never count, so past days are not rewritten by later training.
+ *
+ * Today and Trends both call this with workouts they already load (Today loads 60 days back,
+ * Trends 60 days before its first evaluated date), so a given date resolves to the same max HR on
+ * both screens without extra database queries.
+ *
+ * @param date ISO date (`YYYY-MM-DD`) being evaluated.
+ */
+export function resolveEffectiveMaxHrForDate(
+  age: number,
+  customMaxHr: number | null | undefined,
+  workouts: readonly MaxHrWorkout[],
+  date: string,
+): number {
+  const windowStart = shiftIsoDate(date, -OBSERVED_MAX_HR_WINDOW_DAYS);
+  return resolveEffectiveMaxHr(
+    age,
+    customMaxHr,
+    workouts.filter((w) => w.date >= windowStart && w.date <= date),
+  );
 }
 
 /**
