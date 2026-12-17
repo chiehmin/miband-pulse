@@ -40,6 +40,17 @@ for (const shot of ['desktop-today.png', 'today.png', 'trends.png', 'activity.pn
   cpSync(join(root, 'docs/screenshots', shot), join(out, 'screenshots', shot));
 }
 cpSync(demoDist, join(out, 'demo'), { recursive: true });
+const demoIndexPath = join(out, 'demo/index.html');
+const demoHtml = readFileSync(demoIndexPath, 'utf8');
+if (!demoHtml.includes('rel="canonical"')) {
+  writeFileSync(
+    demoIndexPath,
+    demoHtml.replace(
+      '</head>',
+      '    <link rel="canonical" href="https://cmwang.dev/miband-pulse/demo/" />\n  </head>',
+    ),
+  );
+}
 if (existsSync(join(nightlyDemoDist, 'index.html'))) {
   cpSync(nightlyDemoDist, join(out, 'demo/nightly'), { recursive: true });
   const nightlyIndexPath = join(out, 'demo/nightly/index.html');
