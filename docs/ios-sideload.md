@@ -1,6 +1,6 @@
 # iOS Sideload 安裝指南 / iOS Sideloading Guide (`.ipa`)
 
-[繁體中文](#繁體中文指南) · [English](#english-guide)
+[繁體中文](#繁體中文指南) · [简体中文](#简体中文指南) · [English](#english-guide)
 
 ---
 
@@ -73,6 +73,78 @@ open packages/mobile/ios/App/App.xcworkspace
 ```
 
 在 Xcode 的 **Signing & Capabilities** 選擇你的 Apple Developer Team 即可部署至實機或 Archive 上傳 TestFlight。
+
+---
+
+<a id="简体中文指南"></a>
+
+## 简体中文指南
+
+每一版 MiBand Pulse 在 [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest) 都会自动编译并附上 **未签名真机版 `.ipa`**（文件名格式：`miband-pulse-x.y.z-ios-unsigned.ipa`，ARM64，支持 iOS 15.0+）。
+
+这个 `.ipa` 不使用任何付费 Apple Developer 专属权限（不需要 Push、iCloud 或 App Groups），因此可以直接用 **免费 Apple ID** 搭配常见侧载工具重新签名安装到 iPhone 上，无需服务器即可运行。
+
+### 方法 A（最推荐）：加入 AltStore 官方软件源（自动更新）
+
+先在电脑与 iPhone 上安装好 **[AltStore](https://altstore.io/)**，直接订阅官方软件源，以后就不需要手动下载 `.ipa`——每次发布新版时，AltStore 会自动显示更新通知、一键升级并完整保留本地数据：
+
+- 👉 **在 iPhone Safari 打开 [官网一键加入按钮](https://cmwang.dev/miband-pulse/zh-cn/#altstore-source)**，点击 **「一键加入 AltStore」**
+- 或手动复制下方软件源地址，在 **AltStore → Sources → `+`** 中粘贴加入：
+  ```text
+  https://cmwang.dev/miband-pulse/altstore-source.json
+  ```
+
+---
+
+### 方法 B：手动下载 `.ipa` 安装
+
+#### 第一步：下载最新版 `.ipa`
+
+前往 [GitHub Releases](https://github.com/chiehmin/miband-pulse/releases/latest)，下载最新的 `miband-pulse-x.y.z-ios-unsigned.ipa`。
+
+#### 第二步：选择安装工具
+
+| 工具 | 适用场景 | 特点与续签方式 |
+|---|---|---|
+| **[AltStore](https://altstore.io/)**（推荐） | 免费 Apple ID、支持官方软件源自动更新 | 支持订阅软件源一键更新；与 macOS / Windows 电脑在同一局域网时由 AltServer 通过 Wi-Fi 自动续签 |
+| **[Sideloadly](https://sideloadly.io/)** | 最快速单次安装（macOS / Windows） | 拖拽 `.ipa`、输入 Apple ID 点击 Start 即可；支持 Wi-Fi 自动续签 |
+| **[LiveContainer](https://github.com/LiveContainer/LiveContainer)** | 已占满免费账号 3 个侧载 App 上限 | 在单一容器内运行多款未签名 `.ipa`，不额外占用 3 个名额 |
+| **TrollStore / 付费个人或企业签名证书** | 兼容旧版 iOS 或已购买签名证书 | 永久免续签或 1 年有效期，无需每 7 天重签 |
+
+##### 使用 AltStore 手动导入 `.ipa` 步骤
+1. 在 iPhone Safari 下载 `miband-pulse-x.y.z-ios-unsigned.ipa` 到「文件」App。
+2. 打开 **AltStore** → 切到 **My Apps** 标签页 → 点击左上角 **`+`**。
+3. 选择刚下载的 `.ipa` 文件，等待自动重新签名并安装完成。
+
+##### 使用 Sideloadly 安装步骤
+1. 用数据线将 iPhone 连接至电脑，打开 **Sideloadly**。
+2. 将 `miband-pulse-x.y.z-ios-unsigned.ipa` 拖拽进左侧 IPA 图标。
+3. 输入你的 Apple ID，点击 **Start** 完成签名与安装。
+
+#### 第三步：首次安装在 iPhone 上信任证书并开启开发者模式
+
+1. **信任开发者证书**：前往 iPhone **设置 → 通用 → VPN 与设备管理** → 点击你的 Apple ID → 点击「信任」。
+2. **开启开发者模式**（iOS 16+ 首次侧载必做）：前往 **设置 → 隐私与安全性 → 开发者模式** → 开启并按提示重启手机。
+
+### 免费 Apple ID 限制与升级须知
+
+- **7 天有效期**：Apple 规定免费 Apple ID 签名的 App 每 7 天需续签一次（使用 **AltStore** 搭配电脑端 AltServer，连上同一个 Wi-Fi 即可在后台自动续签）。
+- **最多 3 个侧载 App**：单个免费 Apple ID 同时最多启用 3 个侧载 App（包含 AltStore 本身，也可用 LiveContainer 绕过限制）。
+- **升级新版不丢数据**：App 内置自动检查更新提示；只要 **使用同一套侧载工具与同一个 Apple ID** 直接导入新版 `.ipa` 覆盖安装，本地 SQLite 历史数据与 Keychain 小米登录状态都会完整保留。
+- **不想每周续签？** 如果家里有 NAS、树莓派或常开机电脑，改用 [Docker 自建 Web App + iPhone Safari PWA](../README.zh-CN.md#可选自建-web-appdocker--nodejs) 完全没有 7 天限制，还支持全家人多账号与 iOS 快捷指令写入 Apple Health。
+
+### 开发者自行使用 Xcode 编译（可选）
+
+如果你有 macOS、Xcode 与 CocoaPods，也可以直接从源码编译或上传 TestFlight：
+
+```bash
+npm install
+npm run build:mobile
+npm run cap:sync:ios -w @miband-pulse/mobile
+open packages/mobile/ios/App/App.xcworkspace
+```
+
+在 Xcode 的 **Signing & Capabilities** 中选择你的 Apple Developer Team 即可部署至真机或 Archive 上传 TestFlight。
 
 ---
 

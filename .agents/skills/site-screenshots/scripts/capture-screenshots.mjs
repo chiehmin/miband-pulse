@@ -9,6 +9,7 @@
 //   - docs/screenshots/{desktop-today,desktop-trends,today,trends,activity,settings}.png (AltStore / fallback)
 //   - docs/screenshots/readme-{hero,mobile,trends}.png                     (README.md — en)
 //   - docs/screenshots/zh-TW/readme-{hero,mobile,trends}.png               (README.zh-TW.md — zh-TW)
+//   - docs/screenshots/zh-CN/readme-{hero,mobile,trends}.png               (README.zh-CN.md — zh-CN)
 //
 // Usage:
 //   node .agents/skills/site-screenshots/scripts/capture-screenshots.mjs
@@ -172,7 +173,7 @@ function parseArgs(argv) {
   const opts = {
     langs: null,
     shots: null,
-    readmeLangs: ['en', 'zh-TW'],
+    readmeLangs: ['en', 'zh-TW', 'zh-CN'],
     includeReadme: true,
     skipBuild: false,
     syncDocs: true,
@@ -215,7 +216,7 @@ function parseArgs(argv) {
 Options:
   --langs <list>         Comma-separated locales (default: auto-detected from i18n.ts)
   --shots <list>         Comma-separated shots (desktop-today,today,trends,activity,settings)
-  --readme-langs <list>  Locales to render README composite mockups for (default: en,zh-TW)
+  --readme-langs <list>  Locales to render README composite mockups for (default: en,zh-TW,zh-CN)
   --no-readme            Skip generating README composite mockups (readme-*.png)
   --skip-build           Reuse existing packages/web/dist demo build
   --no-sync-docs         Do not overwrite docs/screenshots/*.png (en fallback / AltStore)

@@ -71,6 +71,9 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
       'docs/screenshots/zh-TW/readme-hero.png',
       'docs/screenshots/zh-TW/readme-mobile.png',
       'docs/screenshots/zh-TW/readme-trends.png',
+      'docs/screenshots/zh-CN/readme-hero.png',
+      'docs/screenshots/zh-CN/readme-mobile.png',
+      'docs/screenshots/zh-CN/readme-trends.png',
     ]) {
       const absPath = join(root, readmeShot);
       expect(existsSync(absPath), `missing README showcase ${readmeShot}`).toBe(true);

@@ -28,7 +28,8 @@ function decodeObtainiumRedirect(urlStr) {
 describe('Obtainium & AltStore distribution links across landing page and READMEs', () => {
   const siteHtml = readFileSync(join(root, 'site/index.html'), 'utf8');
   const readmeEn = readFileSync(join(root, 'README.md'), 'utf8');
-  const readmeZh = readFileSync(join(root, 'README.zh-TW.md'), 'utf8');
+  const readmeZhTw = readFileSync(join(root, 'README.zh-TW.md'), 'utf8');
+  const readmeZhCn = readFileSync(join(root, 'README.zh-CN.md'), 'utf8');
 
   it('validates Stable and Nightly Obtainium links in site/index.html against Obtainium parsing rules', () => {
     const links = siteHtml.match(OBTAINIUM_REDIRECT_RE) ?? [];
@@ -84,7 +85,7 @@ describe('Obtainium & AltStore distribution links across landing page and README
     expect(nightlyApkRe.test('miband-pulse-0.2.2-android.apk')).toBe(false);
   });
 
-  it('keeps Stable and Nightly Obtainium links in README.md and README.zh-TW.md identical to site/index.html', () => {
+  it('keeps Stable and Nightly Obtainium links in README.md, README.zh-TW.md, and README.zh-CN.md identical to site/index.html', () => {
     const siteLinks = siteHtml.match(OBTAINIUM_REDIRECT_RE) ?? [];
     const siteStableLink = siteLinks.find(
       (u) => decodeObtainiumRedirect(u).settings.includePrereleases === false,
@@ -93,10 +94,12 @@ describe('Obtainium & AltStore distribution links across landing page and README
       (u) => decodeObtainiumRedirect(u).settings.includePrereleases === true,
     );
     const enLinks = readmeEn.match(OBTAINIUM_REDIRECT_RE) ?? [];
-    const zhLinks = readmeZh.match(OBTAINIUM_REDIRECT_RE) ?? [];
+    const zhTwLinks = readmeZhTw.match(OBTAINIUM_REDIRECT_RE) ?? [];
+    const zhCnLinks = readmeZhCn.match(OBTAINIUM_REDIRECT_RE) ?? [];
 
     expect(enLinks).toEqual([siteStableLink, siteNightlyLink]);
-    expect(zhLinks).toEqual([siteStableLink, siteNightlyLink]);
+    expect(zhTwLinks).toEqual([siteStableLink, siteNightlyLink]);
+    expect(zhCnLinks).toEqual([siteStableLink, siteNightlyLink]);
   });
 
   it('points all Stable and Nightly AltStore links to GitHub Pages HTTPS JSON endpoints (no 302 octet-stream)', () => {
@@ -104,8 +107,10 @@ describe('Obtainium & AltStore distribution links across landing page and README
     expect(siteHtml).toContain(`altstore://source?url=${encodeURIComponent(NIGHTLY_SOURCE_URL)}`);
     expect(siteHtml).not.toContain('releases/download/nightly/altstore-nightly-source.json');
     expect(readmeEn).toContain(NIGHTLY_SOURCE_URL);
-    expect(readmeZh).toContain(NIGHTLY_SOURCE_URL);
+    expect(readmeZhTw).toContain(NIGHTLY_SOURCE_URL);
+    expect(readmeZhCn).toContain(NIGHTLY_SOURCE_URL);
     expect(readmeEn).not.toContain('releases/download/nightly/altstore-nightly-source.json');
-    expect(readmeZh).not.toContain('releases/download/nightly/altstore-nightly-source.json');
+    expect(readmeZhTw).not.toContain('releases/download/nightly/altstore-nightly-source.json');
+    expect(readmeZhCn).not.toContain('releases/download/nightly/altstore-nightly-source.json');
   });
 });

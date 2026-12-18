@@ -6,7 +6,7 @@
 
 **Unlock the full physiology potential of your Xiaomi Mi Band — a free, open-source Android & iOS mobile app powered by transparent sports science, with zero subscriptions.**
 
-[English](README.md) · [繁體中文](README.zh-TW.md)
+[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
 **[Website](https://cmwang.dev/miband-pulse/)** · **[Live Demo](https://cmwang.dev/miband-pulse/demo/)** · **[Download APK / IPA](https://github.com/chiehmin/miband-pulse/releases/latest)** · **[Metrics & Formulas Wiki](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms)** · **[iOS Sideload Guide](docs/ios-sideload.md#english-guide)**
 

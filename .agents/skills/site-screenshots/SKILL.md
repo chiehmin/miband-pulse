@@ -32,7 +32,7 @@ What this does automatically (zero external npm packages required — uses Node 
    - `settings.webp` — `414×860 @ 2x` (`828×1720`, dark theme, `?tab=settings`)
 4. Encodes optimized WebP files into `site/screenshots/<lang>/<shot>.webp`.
 5. Syncs the fresh English PNGs to `docs/screenshots/<shot>.png` (including `desktop-trends.png`) so AltStore (`altstore-source.json`) and `<img onerror>` fallbacks stay current.
-6. Composes fresh framed README showcase mockups (`readme-hero.png`, `readme-mobile.png`, `readme-trends.png`) for both `README.md` (`docs/screenshots/readme-*.png`) and `README.zh-TW.md` (`docs/screenshots/zh-TW/readme-*.png`) directly in Headless Chrome.
+6. Composes fresh framed README showcase mockups (`readme-hero.png`, `readme-mobile.png`, `readme-trends.png`) for `README.md` (`docs/screenshots/readme-*.png`), `README.zh-TW.md` (`docs/screenshots/zh-TW/readme-*.png`), and `README.zh-CN.md` (`docs/screenshots/zh-CN/readme-*.png`) directly in Headless Chrome.
 
 ### Useful CLI Options
 

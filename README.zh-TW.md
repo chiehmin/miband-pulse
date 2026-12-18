@@ -6,7 +6,7 @@
 
 **補足小米手環原廠 App 的進階分析缺口——免費開源的 Android / iOS 手機 App，以公開透明的運動科學公式計算恢復度、異常雷達、全天壓力、運動負荷、睡眠深度與體能年齡，免訂閱、資料完全自主。**
 
-[English](README.md) · [繁體中文](README.zh-TW.md)
+[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
 **[專案官網](https://cmwang.dev/miband-pulse/)** · **[線上試玩 Demo](https://cmwang.dev/miband-pulse/demo/)** · **[下載 APK / IPA](https://github.com/chiehmin/miband-pulse/releases/latest)** · **[指標演算法 Wiki](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-TW)** · **[iOS 側載指南](docs/ios-sideload.md#繁體中文指南)**
 
