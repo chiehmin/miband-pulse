@@ -1,4 +1,4 @@
-import type { HeartRateSample } from '../domain/types.js';
+import type { HeartRateSample, WorkoutHrZonesSec } from '../domain/types.js';
 import { shiftIsoDate } from '../time/index.js';
 
 export interface HrZonesMinutes {
@@ -51,6 +51,12 @@ export function estimateMaxHr(age: number, customMaxHr?: number | null): number 
 export const OBSERVED_MAX_HR_WINDOW_DAYS = 60;
 /** Workouts shorter than this are ignored, so brief sessions with sensor spikes never count. */
 export const OBSERVED_MAX_HR_MIN_WORKOUT_SEC = 10 * 60;
+/**
+ * When a workout reports populated HR zone durations (`zonesSec`), require at least this many
+ * seconds in the upper zones (`anaerobic + extreme`) so brief 1-5s optical PPG spikes during
+ * easy runs or strength sessions cannot masquerade as sustained near-max efforts.
+ */
+export const OBSERVED_MAX_HR_MIN_HIGH_ZONE_SEC = 60;
 /** An observed max HR may raise the age estimate by at most this many bpm. */
 export const OBSERVED_MAX_HR_MAX_RISE_BPM = 25;
 /** Hard ceiling for an observed max HR, in bpm. */
@@ -61,12 +67,33 @@ export interface MaxHrWorkout {
   date: string;
   durationSec: number;
   maxHr: number | null;
+  zonesSec?: Partial<WorkoutHrZonesSec> | null;
 }
 
 function isUsableCustomMaxHr(customMaxHr: number | null | undefined): customMaxHr is number {
   return (
     customMaxHr != null && Number.isFinite(customMaxHr) && customMaxHr >= 120 && customMaxHr <= 230
   );
+}
+
+function nonNegFinite(value: number | undefined): number {
+  return value != null && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function hasSustainedHighIntensityIfZonesPresent(
+  zonesSec: Partial<WorkoutHrZonesSec> | null | undefined,
+): boolean {
+  if (!zonesSec) return true;
+  const totalSec =
+    nonNegFinite(zonesSec.warmup) +
+    nonNegFinite(zonesSec.fatBurn) +
+    nonNegFinite(zonesSec.aerobic) +
+    nonNegFinite(zonesSec.anaerobic) +
+    nonNegFinite(zonesSec.extreme);
+  // Treat missing/unpopulated all-zero zone payloads as absent rather than rejecting.
+  if (totalSec < OBSERVED_MAX_HR_MIN_HIGH_ZONE_SEC) return true;
+  const highZoneSec = nonNegFinite(zonesSec.anaerobic) + nonNegFinite(zonesSec.extreme);
+  return highZoneSec >= OBSERVED_MAX_HR_MIN_HIGH_ZONE_SEC;
 }
 
 /**
@@ -98,7 +125,7 @@ function isUsableCustomMaxHr(customMaxHr: number | null | undefined): customMaxH
 export function resolveEffectiveMaxHr(
   age: number,
   customMaxHr: number | null | undefined,
-  workouts: ReadonlyArray<Pick<MaxHrWorkout, 'durationSec' | 'maxHr'>>,
+  workouts: ReadonlyArray<Pick<MaxHrWorkout, 'durationSec' | 'maxHr' | 'zonesSec'>>,
 ): number {
   if (isUsableCustomMaxHr(customMaxHr)) return Math.round(customMaxHr);
   const tanaka = estimateMaxHr(age);
@@ -111,7 +138,8 @@ export function resolveEffectiveMaxHr(
       w.maxHr != null &&
       Number.isFinite(w.maxHr) &&
       w.maxHr > 0 &&
-      w.maxHr <= 240
+      w.maxHr <= 240 &&
+      hasSustainedHighIntensityIfZonesPresent(w.zonesSec)
     ) {
       peaks.push(w.maxHr);
     }
