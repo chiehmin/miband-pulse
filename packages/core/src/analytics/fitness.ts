@@ -524,6 +524,7 @@ export function buildCardioFitnessSeries(input: {
   weightKg?: number | null;
   workouts: DatedWorkoutRecord[];
   resolveRhrForDate: (date: string) => number | null;
+  resolveMaxHrForDate?: (date: string) => number;
   rangeStart: string;
   endDate: string;
   preferredMethod?: CardioFitnessMethod;
@@ -531,7 +532,7 @@ export function buildCardioFitnessSeries(input: {
 }): CardioFitnessTrendPoint[] {
   const rawAge = Number.isFinite(input.age) ? input.age : 30;
   const actualAge = Math.min(100, Math.max(12, Math.round(rawAge)));
-  const maxHrUsed = estimateMaxHr(actualAge, input.customMaxHr);
+  const defaultMaxHr = estimateMaxHr(actualAge, input.customMaxHr);
 
   const chronological = dedupeStoredWorkouts(input.workouts)
     .filter((w) => w.date <= input.endDate)
@@ -553,6 +554,7 @@ export function buildCardioFitnessSeries(input: {
   for (const w of chronological) {
     const rhr = input.resolveRhrForDate(w.date);
     if (rhr == null || !Number.isFinite(rhr)) continue;
+    const maxHrUsed = input.resolveMaxHrForDate ? input.resolveMaxHrForDate(w.date) : defaultMaxHr;
     const evalResult = evaluateWorkoutVo2Detailed(w, {
       actualAge,
       sex: input.sex,

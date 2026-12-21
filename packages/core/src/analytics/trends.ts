@@ -152,10 +152,11 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   const cardioFitnessSeries = buildCardioFitnessSeries({
     age: profile.age,
     sex: profile.sex,
-    customMaxHr: profile.customMaxHr,
+    customMaxHr: endDateMaxHr,
     weightKg: profile.weightKg,
     workouts: scopedAllWorkouts,
     resolveRhrForDate: computeRollingRhrBaseline,
+    resolveMaxHrForDate: maxHrFor,
     rangeStart,
     endDate,
     preferredMethod: cardioFitness.method,

@@ -61,6 +61,27 @@ describe('resolveEffectiveMaxHr', () => {
     expect(estimateMaxHr(12)).toBe(200);
     expect(resolveEffectiveMaxHr(12, null, [w(239), w(238)])).toBe(OBSERVED_MAX_HR_CEILING_BPM);
   });
+
+  it('ignores populated-zone workouts with brief optical spikes (< 60s in anaerobic + extreme)', () => {
+    const briefSpike = {
+      ...w(204),
+      zonesSec: { warmup: 600, fatBurn: 900, aerobic: 295, anaerobic: 0, extreme: 5 },
+    };
+    const sustainedHard = {
+      ...w(196),
+      zonesSec: { warmup: 180, fatBurn: 300, aerobic: 900, anaerobic: 360, extreme: 60 },
+    };
+    const unpopulatedZones = {
+      ...w(198),
+      zonesSec: { warmup: 0, fatBurn: 0, aerobic: 0, anaerobic: 0, extreme: 0 },
+    };
+    // Two brief optical spikes during easy sessions never raise max HR.
+    expect(resolveEffectiveMaxHr(AGE, null, [briefSpike, briefSpike])).toBe(TANAKA_30);
+    // One brief spike + one real hard effort still only counts 1 real peak -> falls back to Tanaka.
+    expect(resolveEffectiveMaxHr(AGE, null, [briefSpike, sustainedHard])).toBe(TANAKA_30);
+    // Unpopulated all-zero zones are treated as absent, so sustainedHard + unpopulatedZones qualifies.
+    expect(resolveEffectiveMaxHr(AGE, null, [unpopulatedZones, sustainedHard])).toBe(196);
+  });
 });
 
 describe('resolveEffectiveMaxHrForDate', () => {
@@ -227,5 +248,56 @@ describe('effective max HR wiring in buildDailyOverview and buildTrends', () => 
     const today = buildDailyOverview(reader, endDate, tz);
     expect(trends.trainingLoad).toEqual(today.trainingLoad);
     expect(trends.cardioFitness.maxHrUsed).toBe(today.cardioFitness.maxHrUsed);
+  });
+
+  it('uses per-date observed max HR in Trends cardioFitnessSeries so it matches workout VO2 estimates', () => {
+    const run = (date: string, maxHr: number): StoredWorkoutRow => {
+      const start = Math.floor(Date.parse(`${date}T17:00:00Z`) / 1000);
+      return {
+        date,
+        startTime: start,
+        endTime: start + 1800,
+        sportKey: 'outdoor_running',
+        category: 'running',
+        sportType: 1,
+        durationSec: 1800,
+        distanceM: 5000,
+        calories: 360,
+        avgHr: 162,
+        maxHr,
+        minHr: 120,
+        avgPaceSecPerKm: 360,
+        maxSpeedKmh: 12.5,
+        steps: 4900,
+        avgCadence: 164,
+        zonesSec: { warmup: 60, fatBurn: 120, aerobic: 900, anaerobic: 600, extreme: 120 },
+        tzOffsetMin: 0,
+      };
+    };
+
+    const d1 = shiftIso(endDate, -20);
+    const d2 = shiftIso(endDate, -10);
+    const d3 = shiftIso(endDate, -3);
+    const workouts = [run(d1, 200), run(d2, 198), run(d3, 196)];
+    const trends = buildTrends(buildReader(endDate, workouts, profile), 30, endDate, 'default', tz);
+    const baselineTrends = buildTrends(
+      buildReader(endDate, [run(d1, 175), run(d2, 175), run(d3, 175)], profile),
+      30,
+      endDate,
+      'default',
+      tz,
+    );
+
+    const series = trends.cardioFitnessSeries ?? [];
+    expect(series.length).toBe(3);
+    for (const pt of series) {
+      const matchingWorkout = trends.workouts.find((x) => x.date === pt.date);
+      expect(matchingWorkout?.vo2MaxEstimate).not.toBeNull();
+      expect(pt.estimatedVo2).toBe(matchingWorkout?.vo2MaxEstimate);
+    }
+    // On d2 & d3 observed max HR (198) beats Tanaka (187), raising session VO2 max over baseline.
+    const latestObserved = series.find((pt) => pt.date === d3)!;
+    const latestBaseline = (baselineTrends.cardioFitnessSeries ?? []).find((pt) => pt.date === d3)!;
+    expect(latestObserved.estimatedVo2).toBeGreaterThan(latestBaseline.estimatedVo2);
   });
 });
