@@ -62,6 +62,10 @@ export interface RawWorkoutSqlRow {
   avg_stride_cm?: number | null;
   avg_ground_contact_ms?: number | null;
   tz_offset_min?: number | null;
+  weather_temp_c?: number | null;
+  weather_humidity_pct?: number | null;
+  weather_dew_point_c?: number | null;
+  weather_city_id?: string | null;
 }
 
 export const EMPTY_WORKOUT_ZONES: WorkoutHrZonesSec = {
@@ -140,6 +144,10 @@ export function mapWorkoutRow(r: RawWorkoutSqlRow): StoredWorkoutRow {
     avgStrideCm: r.avg_stride_cm ?? null,
     avgGroundContactMs: r.avg_ground_contact_ms ?? null,
     tzOffsetMin: r.tz_offset_min ?? null,
+    weatherTempC: r.weather_temp_c ?? null,
+    weatherHumidityPct: r.weather_humidity_pct ?? null,
+    weatherDewPointC: r.weather_dew_point_c ?? null,
+    weatherCityId: r.weather_city_id ?? null,
   };
 }
 
@@ -303,6 +311,10 @@ export function buildMetricUpsertSpecs(multiUser: boolean) {
         'avg_stride_cm',
         'avg_ground_contact_ms',
         'tz_offset_min',
+        'weather_temp_c',
+        'weather_humidity_pct',
+        'weather_dew_point_c',
+        'weather_city_id',
       ],
       ['start_ts', 'sport_key'],
       `end_ts = CASE WHEN excluded.duration_sec > 0 THEN excluded.end_ts ELSE workouts.end_ts END,
@@ -327,7 +339,11 @@ export function buildMetricUpsertSpecs(multiUser: boolean) {
        recovery_time_hours = COALESCE(excluded.recovery_time_hours, workouts.recovery_time_hours),
        avg_stride_cm = COALESCE(excluded.avg_stride_cm, workouts.avg_stride_cm),
        avg_ground_contact_ms = COALESCE(excluded.avg_ground_contact_ms, workouts.avg_ground_contact_ms),
-       tz_offset_min = COALESCE(excluded.tz_offset_min, workouts.tz_offset_min)`,
+       tz_offset_min = COALESCE(excluded.tz_offset_min, workouts.tz_offset_min),
+       weather_temp_c = COALESCE(excluded.weather_temp_c, workouts.weather_temp_c),
+       weather_humidity_pct = COALESCE(excluded.weather_humidity_pct, workouts.weather_humidity_pct),
+       weather_dew_point_c = COALESCE(excluded.weather_dew_point_c, workouts.weather_dew_point_c),
+       weather_city_id = COALESCE(excluded.weather_city_id, workouts.weather_city_id)`,
       multiUser,
     ),
   };
@@ -419,6 +435,10 @@ export function encodeWorkoutParams(w: WorkoutRecord, timeZone: string): unknown
     w.avgStrideCm ?? null,
     w.avgGroundContactMs ?? null,
     w.tzOffsetMin ?? null,
+    w.weatherTempC ?? null,
+    w.weatherHumidityPct ?? null,
+    w.weatherDewPointC ?? null,
+    w.weatherCityId ?? null,
   ];
 }
 
@@ -523,5 +543,9 @@ export function mergeWorkoutRowInMemory(
     avgStrideCm: incoming.avgStrideCm ?? existing.avgStrideCm ?? null,
     avgGroundContactMs: incoming.avgGroundContactMs ?? existing.avgGroundContactMs ?? null,
     tzOffsetMin: incoming.tzOffsetMin ?? existing.tzOffsetMin ?? null,
+    weatherTempC: incoming.weatherTempC ?? existing.weatherTempC ?? null,
+    weatherHumidityPct: incoming.weatherHumidityPct ?? existing.weatherHumidityPct ?? null,
+    weatherDewPointC: incoming.weatherDewPointC ?? existing.weatherDewPointC ?? null,
+    weatherCityId: incoming.weatherCityId ?? existing.weatherCityId ?? null,
   };
 }

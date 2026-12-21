@@ -19,6 +19,7 @@ import {
   type UserProfileSettings,
   type UserRole,
   type WorkoutRecord,
+  type WorkoutWeatherUpdate,
 } from '@miband-pulse/core';
 import { CredentialsRepository } from './credentialsRepo.js';
 import { KvRepository } from './kvRepo.js';
@@ -311,6 +312,13 @@ export class PulseDatabase implements PulseDataReader {
 
   upsertWorkouts(records: WorkoutRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
     return this.metrics.upsertWorkouts(records, timeZone, userId);
+  }
+
+  updateWorkoutWeather(
+    updates: readonly WorkoutWeatherUpdate[],
+    userId = DEFAULT_USER_ID,
+  ): number {
+    return this.metrics.updateWorkoutWeather(updates, userId);
   }
 
   upsertCalories(records: CaloriesRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {

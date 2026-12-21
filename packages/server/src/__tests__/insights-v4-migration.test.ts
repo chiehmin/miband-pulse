@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { SCHEMA_VERSION } from '@miband-pulse/core';
 import { PulseDatabase } from '../storage/db.js';
 
 describe('Server SQLite v3 -> v4 Migration & Stress/Sleep Depth Persistence', () => {
@@ -165,13 +166,13 @@ describe('Server SQLite v3 -> v4 Migration & Stress/Sleep Depth Persistence', ()
 
     db.close();
 
-    // Verify schema_version bumped to latest (>= 4, currently 5)
+    // Verify schema_version bumped to latest
     const inspect = new DatabaseSync(dbPath);
     const verRow = inspect
       .prepare("SELECT value FROM kv_store WHERE key = 'schema_version'")
       .get() as { value: string } | undefined;
     expect(Number(verRow?.value)).toBeGreaterThanOrEqual(4);
-    expect(verRow?.value).toBe('6');
+    expect(verRow?.value).toBe(String(SCHEMA_VERSION));
     inspect.close();
   });
 });

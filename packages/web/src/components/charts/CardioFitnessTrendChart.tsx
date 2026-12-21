@@ -330,6 +330,21 @@ export const CardioFitnessTrendChart = memo(function CardioFitnessTrendChart({
               <span>{formatPace(activePoint.avgPaceSecPerKm)}</span>
               <span className="text-zinc-300 dark:text-zinc-600">·</span>
               <span>{activePoint.avgHr} bpm</span>
+              {activePoint.weatherTempC != null && Number.isFinite(activePoint.weatherTempC) && (
+                <>
+                  <span className="text-zinc-300 dark:text-zinc-600">·</span>
+                  <span
+                    className={
+                      activePoint.heatStressLevel === 'hot' ||
+                      activePoint.heatStressLevel === 'extreme'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-sky-600 dark:text-sky-400'
+                    }
+                  >
+                    {Math.round(activePoint.weatherTempC)}°C
+                  </span>
+                </>
+              )}
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap">
               {metric === 'vo2' ? (
@@ -340,6 +355,11 @@ export const CardioFitnessTrendChart = memo(function CardioFitnessTrendChart({
                   <span className="text-zinc-400 dark:text-zinc-500">
                     ({t.cardioTrendEwmaLabel} {activePoint.smoothedVo2.toFixed(1)})
                   </span>
+                  {activePoint.heatAdjusted && (
+                    <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                      {t.weatherHeatAdjTag}
+                    </span>
+                  )}
                   <span className="text-zinc-300 dark:text-zinc-600">·</span>
                   <span className="text-cyan-700 dark:text-cyan-400">
                     {activePoint.aerobicEfficiency.toFixed(2)} m/beat

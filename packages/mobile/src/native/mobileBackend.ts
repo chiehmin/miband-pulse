@@ -397,7 +397,11 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
       }
 
       if (method === 'PUT' && path === '/api/settings') {
+        const prevProfile = await store.getUserProfile();
         const updated = await store.saveUserProfile(body as Partial<UserProfileSettings>);
+        if (updated.weatherCityId && updated.weatherCityId !== prevProfile.weatherCityId) {
+          await syncManager.enrichWorkoutWeather().catch(() => undefined);
+        }
         invalidateAnalyticsCache();
         syncManager.notifySettingsChanged();
         return { ok: true, profile: updated } as T;

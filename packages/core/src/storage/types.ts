@@ -8,6 +8,7 @@ import {
   StressSample,
   WorkoutRecord,
 } from '../domain/types.js';
+import { isValidWeatherCityId } from '../weather/cities.js';
 
 export const DEFAULT_USER_ID = 'default';
 
@@ -28,6 +29,10 @@ export interface UserProfileSettings {
   syncIntervalMinutes: number;
   language: ProfileLanguage;
   stressSource: StressSourcePreference;
+  /** Opt-in offline city ID for outdoor workout weather lookup (null = disabled, zero network calls). */
+  weatherCityId?: string | null;
+  /** When `weatherCityId` is set, apply conservative heat-stress VO2 max compensation in hot/humid runs. */
+  weatherHeatAdjust?: boolean;
 }
 
 export const DEFAULT_USER_PROFILE: UserProfileSettings = {
@@ -41,6 +46,8 @@ export const DEFAULT_USER_PROFILE: UserProfileSettings = {
   syncIntervalMinutes: 60,
   language: 'zh-TW',
   stressSource: 'autonomic',
+  weatherCityId: null,
+  weatherHeatAdjust: true,
 };
 
 export function normalizeUserProfilePatch(
@@ -106,6 +113,16 @@ export function normalizeUserProfilePatch(
       partial.stressSource === 'autonomic' || partial.stressSource === 'device'
         ? partial.stressSource
         : current.stressSource,
+    weatherCityId:
+      partial.weatherCityId === null || partial.weatherCityId === ''
+        ? null
+        : typeof partial.weatherCityId === 'string' && isValidWeatherCityId(partial.weatherCityId)
+          ? partial.weatherCityId.trim().toLowerCase()
+          : (current.weatherCityId ?? null),
+    weatherHeatAdjust:
+      typeof partial.weatherHeatAdjust === 'boolean'
+        ? partial.weatherHeatAdjust
+        : (current.weatherHeatAdjust ?? true),
   };
 }
 

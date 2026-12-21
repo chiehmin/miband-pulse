@@ -8,7 +8,7 @@
  *  - Row-returning PRAGMAs (`PRAGMA table_info`, `journal_mode`, `busy_timeout`) are NEVER
  *    included here because Android requires `conn.query()` instead of `conn.execute()`.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const SLEEP_COLUMN_ADDITIONS: ReadonlyArray<readonly [column: string, sqlType: string]> = [
   ['in_bed_start_ts', 'INTEGER'],
@@ -27,6 +27,10 @@ export const WORKOUT_COLUMN_ADDITIONS: ReadonlyArray<readonly [column: string, s
   ['avg_stride_cm', 'INTEGER'],
   ['avg_ground_contact_ms', 'INTEGER'],
   ['tz_offset_min', 'INTEGER'],
+  ['weather_temp_c', 'REAL'],
+  ['weather_humidity_pct', 'INTEGER'],
+  ['weather_dew_point_c', 'REAL'],
+  ['weather_city_id', 'TEXT'],
 ];
 
 export interface MetricSchemaOptions {
@@ -148,6 +152,10 @@ ${uidCol}    start_ts INTEGER NOT NULL,
     avg_stride_cm INTEGER,
     avg_ground_contact_ms INTEGER,
     tz_offset_min INTEGER,
+    weather_temp_c REAL,
+    weather_humidity_pct INTEGER,
+    weather_dew_point_c REAL,
+    weather_city_id TEXT,
     ${pk('start_ts, sport_key')}${fk}
   );`,
     idx('idx_workouts_date_ts', 'idx_workouts_user_date_ts', 'workouts', 'date, start_ts'),

@@ -2,9 +2,12 @@ import {
   buildAuthResetSyncStatus,
   createEmptySyncResult,
   DEFAULT_USER_ID,
+  fetchOutdoorWorkoutWeather,
+  formatDateInTz,
   isScheduledSyncDue,
   MiAuthExpiredError,
   pullMiFitnessWithAutoRefresh,
+  shiftIsoDate,
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
@@ -100,6 +103,26 @@ export class SyncScheduler {
     this.credEpochByUser.set(userId, this.getCredEpoch(userId) + 1);
     this.inFlightByUser.delete(userId);
     this.initialSyncUsers.delete(userId);
+  }
+
+  /**
+   * Best-effort enrichment of recent outdoor workouts with Open-Meteo hourly weather
+   * strictly when the user has opted into a city (`profile.weatherCityId != null`).
+   */
+  async enrichWorkoutWeather(userId = DEFAULT_USER_ID): Promise<number> {
+    if (this.shuttingDown) return 0;
+    const profile = this.db.getUserProfile(userId, this.defaultIntervalMinutes);
+    if (!profile.weatherCityId) return 0;
+    const todayIso = formatDateInTz(Math.floor(Date.now() / 1000), this.timeZone);
+    const startDate = shiftIsoDate(todayIso, -120);
+    const workouts = this.db.getWorkoutsByDateRange(startDate, todayIso, userId);
+    if (workouts.length === 0) return 0;
+    const updates = await fetchOutdoorWorkoutWeather({
+      cityId: profile.weatherCityId,
+      workouts,
+    });
+    if (updates.length === 0 || this.shuttingDown || !this.db.getUserById(userId)) return 0;
+    return this.db.updateWorkoutWeather(updates, userId);
   }
 
   /**
@@ -346,6 +369,7 @@ export class SyncScheduler {
         doneStatus,
         credentialsUpdated ? credentials : undefined,
       );
+      void this.enrichWorkoutWeather(userId).catch(() => undefined);
       return result;
     } catch (err) {
       const message = (err as Error).message || 'Sync failed';

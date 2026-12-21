@@ -149,8 +149,12 @@ export function registerDashboardAndSettingsRoutes(app: Hono<AppEnv>, deps: Rout
     if (!parsedBody.ok) {
       return c.json({ error: 'Invalid settings payload.' }, 400);
     }
+    const prevProfile = db.getUserProfile(userId, config.syncIntervalMinutes);
     const updated = db.saveUserProfile(parsedBody.data, userId, config.syncIntervalMinutes);
     scheduler.updateInterval(updated.syncIntervalMinutes);
+    if (updated.weatherCityId && updated.weatherCityId !== prevProfile.weatherCityId) {
+      await scheduler.enrichWorkoutWeather(userId).catch(() => undefined);
+    }
     return c.json({ ok: true, profile: updated });
   });
 }

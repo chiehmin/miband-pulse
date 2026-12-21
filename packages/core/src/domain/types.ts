@@ -125,6 +125,14 @@ export interface WorkoutRecord {
   avgGroundContactMs?: number | null;
   /** Normalized UTC offset in minutes when reported by wearable/cloud. */
   tzOffsetMin?: number | null;
+  /** Optional cached outdoor ambient temperature (°C) from Open-Meteo for the selected city. */
+  weatherTempC?: number | null;
+  /** Optional cached outdoor relative humidity (%) from Open-Meteo for the selected city. */
+  weatherHumidityPct?: number | null;
+  /** Optional cached outdoor dew point (°C) from Open-Meteo for the selected city. */
+  weatherDewPointC?: number | null;
+  /** City ID (`WeatherCity.id`) that produced the cached weather fields. */
+  weatherCityId?: string | null;
 }
 
 export interface TimeInterval {

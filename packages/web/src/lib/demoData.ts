@@ -1,6 +1,7 @@
 import {
   buildDailyOverview,
   buildTrends,
+  estimateDewPointC,
   formatDateInTz,
   HeartRateSample,
   normalizeUserProfilePatch,
@@ -256,6 +257,11 @@ class DemoPulseDataReader implements PulseDataReader {
           : Math.round(145 + (1 - aerobicProgress) * 4 + (u2 - 0.5) * 6);
         const maxHr = avgHr + 16;
         const cal = Math.round((durationSec / 60) * (isAlex ? 10.8 : 8.9));
+        // Seasonal evening temperature cooling from ~27.5°C humid (60d ago) to ~16.5°C cool (today)
+        const weatherTempC =
+          Math.round((16.5 + (1 - aerobicProgress) * 11 + (u3 - 0.5) * 2.4) * 10) / 10;
+        const weatherHumidityPct = Math.round(66 + (1 - aerobicProgress) * 14 + (u1 - 0.5) * 8);
+        const weatherDewPointC = estimateDewPointC(weatherTempC, weatherHumidityPct);
         workoutWindow = { start: wStart, end: wEnd, peakHr: avgHr };
         this.workouts.push({
           startTime: wStart,
@@ -289,6 +295,10 @@ class DemoPulseDataReader implements PulseDataReader {
           avgStrideCm: isAlex ? 112 : 98,
           avgGroundContactMs: isAlex ? 236 : 248,
           tzOffsetMin,
+          weatherTempC,
+          weatherHumidityPct,
+          weatherDewPointC,
+          weatherCityId: 'taipei',
         });
       } else if (isCyclingDay) {
         const wStart = dayStart + 17 * 3600 + 30 * 60;
@@ -513,7 +523,12 @@ class DemoPulseDataReader implements PulseDataReader {
   }
 
   getWorkoutsByDateRange(startDate: string, endDate: string): StoredWorkoutRow[] {
-    return this.workouts.filter((w) => w.date >= startDate && w.date <= endDate);
+    const activeCity = this.member.profile.weatherCityId ?? null;
+    return this.workouts
+      .filter((w) => w.date >= startDate && w.date <= endDate)
+      .map((w) =>
+        activeCity && w.weatherTempC != null ? { ...w, weatherCityId: activeCity } : w,
+      );
   }
 }
 
@@ -538,6 +553,8 @@ const demoMembers: DemoMemberState[] = [
       syncIntervalMinutes: 60,
       language: 'zh-TW',
       stressSource: 'autonomic',
+      weatherCityId: 'taipei',
+      weatherHeatAdjust: true,
     },
     miStatus: {
       connected: true,
@@ -587,6 +604,8 @@ const demoMembers: DemoMemberState[] = [
       syncIntervalMinutes: 60,
       language: 'zh-TW',
       stressSource: 'autonomic',
+      weatherCityId: null,
+      weatherHeatAdjust: true,
     },
     miStatus: {
       connected: true,

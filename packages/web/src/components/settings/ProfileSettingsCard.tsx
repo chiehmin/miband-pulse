@@ -1,3 +1,4 @@
+import { WEATHER_CITIES, type WeatherCity, type WeatherCityRegion } from '@miband-pulse/core';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, RefreshCw, Sliders } from 'lucide-react';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
@@ -437,6 +438,74 @@ export function ProfileSettingsCard({
         <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
           {t.stressSourceHint}
         </p>
+      </div>
+
+      <div>
+        <label
+          htmlFor="profile-weather-city"
+          className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+        >
+          {t.weatherCityLabel}
+        </label>
+        <div className="relative">
+          <select
+            id="profile-weather-city"
+            value={profile.weatherCityId ?? ''}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              const nextCity = e.target.value || null;
+              setProfile({
+                ...profile,
+                weatherCityId: nextCity,
+                weatherHeatAdjust: profile.weatherHeatAdjust ?? true,
+              });
+            }}
+            className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+          >
+            <option value="">{t.weatherCityOff}</option>
+            {(
+              [
+                ['TW', t.weatherRegionTw],
+                ['CN', t.weatherRegionCn],
+                ['ASIA', t.weatherRegionAsia],
+                ['WORLD', t.weatherRegionWorld],
+              ] as Array<[WeatherCityRegion, string]>
+            ).map(([regionCode, regionLabel]) => {
+              const cities = WEATHER_CITIES.filter((c: WeatherCity) => c.region === regionCode);
+              return (
+                <optgroup key={regionCode} label={regionLabel}>
+                  {cities.map((c: WeatherCity) => (
+                    <option key={c.id} value={c.id}>
+                      {lang === 'zh-TW' ? c.nameZhTw : lang === 'zh-CN' ? c.nameZhCn : c.nameEn}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+        </div>
+        <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+          {t.weatherCityPrivacyHint}
+        </p>
+        {profile.weatherCityId && (
+          <label
+            htmlFor="profile-weather-heat-adjust"
+            className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300"
+          >
+            <input
+              id="profile-weather-heat-adjust"
+              type="checkbox"
+              checked={profile.weatherHeatAdjust !== false}
+              onChange={(e) => {
+                dirtyRef.current = true;
+                setProfile({ ...profile, weatherHeatAdjust: e.target.checked });
+              }}
+              className="h-3.5 w-3.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500 dark:border-white/20 dark:bg-zinc-950"
+            />
+            <span>{t.weatherHeatAdjustLabel}</span>
+          </label>
+        )}
       </div>
 
       <button

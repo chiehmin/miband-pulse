@@ -1,4 +1,4 @@
-import { ChevronDown, Heart, HeartPulse, Mountain, Wind } from 'lucide-react';
+import { ChevronDown, Heart, HeartPulse, Mountain, Thermometer, Wind } from 'lucide-react';
 import { memo } from 'react';
 import { type Lang, useCopy } from '../../lib/i18n';
 import type { WorkoutSummary } from '../../lib/types';
@@ -123,6 +123,25 @@ export const WorkoutRow = memo(function WorkoutRow({
       value: `${w.maxSpeedKmh.toFixed(1)} km/h`,
     });
   }
+  if (w.weatherTempC != null && Number.isFinite(w.weatherTempC)) {
+    detailItems.push({
+      key: 'weatherTemp',
+      label: t.weatherTempLabel,
+      value: `${w.weatherTempC.toFixed(1)}°C`,
+    });
+    if (w.weatherHumidityPct != null || w.weatherDewPointC != null) {
+      const parts: string[] = [];
+      if (w.weatherHumidityPct != null) parts.push(`${w.weatherHumidityPct}%`);
+      if (w.weatherDewPointC != null) {
+        parts.push(`${t.weatherDewPointShort} ${w.weatherDewPointC.toFixed(1)}°C`);
+      }
+      detailItems.push({
+        key: 'weatherHumidity',
+        label: t.weatherHumidityLabel,
+        value: parts.join(' · '),
+      });
+    }
+  }
 
   const hasExpandableDetails =
     totalZoneSec > 0 || detailItems.length > 0 || Boolean(w.vo2ExcludedByElevation);
@@ -203,6 +222,7 @@ export const WorkoutRow = memo(function WorkoutRow({
         (isRide && avgSpeedKmh != null) ||
         (w.elevationGainM != null && w.elevationGainM >= 10) ||
         w.spo2Avg != null ||
+        w.weatherTempC != null ||
         w.vo2MaxEstimate != null) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] tabular-nums text-zinc-600 dark:text-zinc-300">
           {w.avgHr != null && (
@@ -243,11 +263,37 @@ export const WorkoutRow = memo(function WorkoutRow({
               </span>
             </span>
           )}
+          {w.weatherTempC != null && Number.isFinite(w.weatherTempC) && (
+            <span
+              className={`flex items-center gap-1 ${
+                w.heatStressLevel === 'hot' || w.heatStressLevel === 'extreme'
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : w.heatStressLevel === 'cool'
+                    ? 'text-sky-700 dark:text-sky-400'
+                    : 'text-zinc-600 dark:text-zinc-300'
+              }`}
+            >
+              <Thermometer className="h-3 w-3 shrink-0" />
+              <span>
+                <strong>{Math.round(w.weatherTempC)}°C</strong>
+                {(w.heatStressLevel === 'hot' || w.heatStressLevel === 'extreme') && (
+                  <span className="ml-1 text-[10px] font-medium opacity-85">
+                    · {t.weatherHotTag}
+                  </span>
+                )}
+              </span>
+            </span>
+          )}
           {w.vo2MaxEstimate != null && (
             <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
               <HeartPulse className="h-3 w-3 shrink-0" />
               <span>
                 VO₂ max <strong>{w.vo2MaxEstimate.toFixed(1)}</strong>
+                {w.vo2HeatAdjusted && (
+                  <span className="ml-1 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                    ({t.weatherHeatAdjTag})
+                  </span>
+                )}
               </span>
             </span>
           )}

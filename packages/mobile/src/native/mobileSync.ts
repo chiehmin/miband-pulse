@@ -5,6 +5,7 @@ import {
   buildAuthResetSyncStatus,
   createEmptySyncResult,
   EMPTY_SYNC_STATUS,
+  fetchOutdoorWorkoutWeather,
   formatDateInTz,
   isScheduledSyncDue,
   MiAuthExpiredError,
@@ -13,6 +14,7 @@ import {
   MobileSyncState,
   pullMiFitnessWithAutoRefresh,
   recoverStaleSyncStatus,
+  shiftIsoDate,
   SyncResult,
   SyncStatusInfo,
 } from '@miband-pulse/core';
@@ -227,6 +229,35 @@ export class MobileSyncManager {
         void this.maybeAutoSync(7);
       }
     });
+  }
+
+  /**
+   * Best-effort enrichment of recent outdoor workouts with Open-Meteo hourly weather
+   * strictly when the user has opted into a city (`profile.weatherCityId != null`).
+   */
+  async enrichWorkoutWeather(): Promise<number> {
+    if (this.disposed) return 0;
+    const expectedGen = this.generation;
+    const profile = await this.store.getUserProfile();
+    if (!profile.weatherCityId) return 0;
+    const timeZone = this.getTimeZone();
+    const todayIso = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
+    const startDate = shiftIsoDate(todayIso, -120);
+    const workouts = await this.store.getWorkoutsByDateRange(startDate, todayIso);
+    if (workouts.length === 0) return 0;
+    const updates = await fetchOutdoorWorkoutWeather({
+      cityId: profile.weatherCityId,
+      workouts,
+    });
+    if (updates.length === 0 || this.disposed || this.generation !== expectedGen) return 0;
+    const updated = await this.enqueueDbOp(async () => {
+      if (this.disposed || this.generation !== expectedGen) return 0;
+      return this.store.updateWorkoutWeather(updates);
+    });
+    if (updated > 0) {
+      this.notify();
+    }
+    return updated;
   }
 
   subscribe(listener: () => void): () => void {
@@ -489,6 +520,7 @@ export class MobileSyncManager {
         };
         await this.store.saveSyncStatus(doneStatus);
         this.syncCacheFromStatus(doneStatus);
+        void this.enrichWorkoutWeather().catch(() => undefined);
         return result;
       });
     } catch (err) {

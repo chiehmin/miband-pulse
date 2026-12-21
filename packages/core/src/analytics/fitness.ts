@@ -1,5 +1,6 @@
 import { dedupeStoredWorkouts } from '../domain/dedupe.js';
 import type { WorkoutRecord } from '../domain/types.js';
+import { evaluateHeatStress, type HeatStressLevel } from '../weather/heatStress.js';
 import { estimateMaxHr } from './strain.js';
 
 export type CardioFitnessRating = 'superior' | 'excellent' | 'good' | 'fair' | 'poor';
@@ -16,6 +17,8 @@ export interface Vo2NormRange {
 export interface WorkoutVo2Estimate {
   vo2Max: number;
   method: 'running_calibrated' | 'walking_calibrated';
+  /** True when hot/humid weather heat-stress compensation was applied to this run. */
+  heatAdjusted?: boolean;
 }
 
 export interface WorkoutVo2Evaluation {
@@ -30,6 +33,8 @@ export interface WorkoutVo2Context {
   maxHrUsed: number;
   restingHrUsed: number;
   weightKg?: number | null;
+  /** When true, applies conservative Temperature + Dew Point heat-stress compensation on hot/humid flat runs. */
+  applyHeatAdjustment?: boolean;
 }
 
 export interface CardioFitnessResult {
@@ -44,6 +49,8 @@ export interface CardioFitnessResult {
   calibratedRunsCount: number;
   /** Number of otherwise-qualifying runs/walks excluded from VO2 calibration due to hilly/steep terrain. */
   excludedHillyWorkoutsCount?: number;
+  /** Number of calibrated runs that received hot/humid weather heat-stress compensation. */
+  heatAdjustedRunsCount?: number;
   maxHrUsed: number;
   restingHrUsed: number | null;
   normRange: Vo2NormRange;
@@ -66,6 +73,16 @@ export interface CardioFitnessTrendPoint {
   /** Chronological clamped EWMA smoothed VO2 max (mL/kg/min) as of this session. */
   smoothedVo2: number;
   method: 'running_calibrated' | 'walking_calibrated';
+  /** Optional ambient temperature (°C) cached from opt-in city weather lookup. */
+  weatherTempC?: number | null;
+  /** Optional relative humidity (%) cached from opt-in city weather lookup. */
+  weatherHumidityPct?: number | null;
+  /** Optional dew point (°C) cached from opt-in city weather lookup. */
+  weatherDewPointC?: number | null;
+  /** Thermal burden tier derived from ambient temperature & dew point. */
+  heatStressLevel?: HeatStressLevel | null;
+  /** True when hot/humid heat-stress compensation was applied to this session's VO2 estimate. */
+  heatAdjusted?: boolean;
 }
 
 function round1(n: number): number {
@@ -256,11 +273,19 @@ export function evaluateWorkoutVo2Detailed(
       return { estimate: null, excludedByElevation: true };
     }
 
-    const vo2AtPace = runningOxygenCostCoef(speedMPerMin) * speedMPerMin + 3.5;
+    const heatEval = ctx.applyHeatAdjustment
+      ? evaluateHeatStress(w.weatherTempC, w.weatherDewPointC, w.weatherHumidityPct)
+      : null;
+    const effectiveSpeed = speedMPerMin * (heatEval?.speedFactor ?? 1);
+    const vo2AtPace = runningOxygenCostCoef(effectiveSpeed) * effectiveSpeed + 3.5;
     const vo2Run = clamp(3.5 + (vo2AtPace - 3.5) / pctHrr, 20, 78);
     if (!Number.isFinite(vo2Run)) return none;
     return {
-      estimate: { vo2Max: round1(vo2Run), method: 'running_calibrated' },
+      estimate: {
+        vo2Max: round1(vo2Run),
+        method: 'running_calibrated',
+        heatAdjusted: Boolean(heatEval?.adjusted),
+      },
       excludedByElevation: false,
     };
   }
@@ -344,6 +369,7 @@ export function calculateCardioFitness(input: {
   weightKg?: number | null;
   restingHrBaseline: number | null;
   workouts: WorkoutRecord[];
+  applyHeatAdjustment?: boolean;
 }): CardioFitnessResult {
   const rawAge = Number.isFinite(input.age) ? input.age : 30;
   const actualAge = Math.min(100, Math.max(12, Math.round(rawAge)));
@@ -390,6 +416,7 @@ export function calculateCardioFitness(input: {
     maxHrUsed,
     restingHrUsed,
     weightKg: input.weightKg,
+    applyHeatAdjustment: Boolean(input.applyHeatAdjustment),
   };
 
   // Evaluate newest-first over deduplicated workouts, collecting up to 10 newest qualifying
@@ -400,6 +427,7 @@ export function calculateCardioFitness(input: {
   const validRunVo2sNewestFirst: number[] = [];
   const validWalkVo2sNewestFirst: number[] = [];
   let excludedHillyWorkoutsCount = 0;
+  let heatAdjustedRunsCount = 0;
 
   for (const w of sortedWorkouts) {
     const evalResult = evaluateWorkoutVo2Detailed(w, ctx);
@@ -412,6 +440,7 @@ export function calculateCardioFitness(input: {
     if (est.method === 'running_calibrated') {
       if (validRunVo2sNewestFirst.length < VO2_EWMA_MAX_SESSIONS) {
         validRunVo2sNewestFirst.push(est.vo2Max);
+        if (est.heatAdjusted) heatAdjustedRunsCount += 1;
       }
     } else if (validWalkVo2sNewestFirst.length < VO2_EWMA_MAX_SESSIONS) {
       validWalkVo2sNewestFirst.push(est.vo2Max);
@@ -469,6 +498,7 @@ export function calculateCardioFitness(input: {
     method,
     calibratedRunsCount,
     excludedHillyWorkoutsCount,
+    ...(heatAdjustedRunsCount > 0 ? { heatAdjustedRunsCount } : {}),
     maxHrUsed,
     restingHrUsed,
     normRange,
@@ -497,6 +527,7 @@ export function buildCardioFitnessSeries(input: {
   rangeStart: string;
   endDate: string;
   preferredMethod?: CardioFitnessMethod;
+  applyHeatAdjustment?: boolean;
 }): CardioFitnessTrendPoint[] {
   const rawAge = Number.isFinite(input.age) ? input.age : 30;
   const actualAge = Math.min(100, Math.max(12, Math.round(rawAge)));
@@ -510,11 +541,13 @@ export function buildCardioFitnessSeries(input: {
     w: DatedWorkoutRecord;
     vo2Max: number;
     method: 'running_calibrated';
+    heatAdjusted: boolean;
   }> = [];
   const walkSessions: Array<{
     w: DatedWorkoutRecord;
     vo2Max: number;
     method: 'walking_calibrated';
+    heatAdjusted: boolean;
   }> = [];
 
   for (const w of chronological) {
@@ -526,13 +559,24 @@ export function buildCardioFitnessSeries(input: {
       maxHrUsed,
       restingHrUsed: round1(rhr),
       weightKg: input.weightKg,
+      applyHeatAdjustment: Boolean(input.applyHeatAdjustment),
     });
     const est = evalResult.estimate;
     if (!est) continue;
     if (est.method === 'running_calibrated') {
-      runSessions.push({ w, vo2Max: est.vo2Max, method: 'running_calibrated' });
+      runSessions.push({
+        w,
+        vo2Max: est.vo2Max,
+        method: 'running_calibrated',
+        heatAdjusted: Boolean(est.heatAdjusted),
+      });
     } else {
-      walkSessions.push({ w, vo2Max: est.vo2Max, method: 'walking_calibrated' });
+      walkSessions.push({
+        w,
+        vo2Max: est.vo2Max,
+        method: 'walking_calibrated',
+        heatAdjusted: false,
+      });
     }
   }
 
@@ -540,6 +584,7 @@ export function buildCardioFitnessSeries(input: {
     w: DatedWorkoutRecord;
     vo2Max: number;
     method: 'running_calibrated' | 'walking_calibrated';
+    heatAdjusted: boolean;
   }>;
   if (input.preferredMethod === 'running_calibrated') {
     chosen = runSessions;
@@ -554,7 +599,7 @@ export function buildCardioFitnessSeries(input: {
   let ewma = 0;
   const points: CardioFitnessTrendPoint[] = [];
   for (let i = 0; i < chosen.length; i++) {
-    const { w, vo2Max, method } = chosen[i];
+    const { w, vo2Max, method, heatAdjusted } = chosen[i];
     if (i === 0) {
       ewma = vo2Max;
     } else if (i === 1) {
@@ -583,6 +628,11 @@ export function buildCardioFitnessSeries(input: {
     const aerobicEfficiency = round2(speedMPerMin / w.avgHr);
     if (!Number.isFinite(speedMPerMin) || !Number.isFinite(aerobicEfficiency)) continue;
 
+    const heatEval =
+      w.weatherTempC != null
+        ? evaluateHeatStress(w.weatherTempC, w.weatherDewPointC, w.weatherHumidityPct)
+        : null;
+
     points.push({
       date: w.date,
       startTime: w.startTime,
@@ -595,6 +645,11 @@ export function buildCardioFitnessSeries(input: {
       estimatedVo2: vo2Max,
       smoothedVo2: round1(ewma),
       method,
+      ...(w.weatherTempC != null ? { weatherTempC: w.weatherTempC } : {}),
+      ...(w.weatherHumidityPct != null ? { weatherHumidityPct: w.weatherHumidityPct } : {}),
+      ...(w.weatherDewPointC != null ? { weatherDewPointC: w.weatherDewPointC } : {}),
+      ...(heatEval ? { heatStressLevel: heatEval.level } : {}),
+      ...(heatAdjusted ? { heatAdjusted: true } : {}),
     });
   }
 

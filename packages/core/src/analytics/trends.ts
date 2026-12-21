@@ -24,6 +24,7 @@ import {
   medianRecoverySpo2,
   resolveActiveCalories,
   resolveRestingHr,
+  scopeWorkoutsWeatherToProfile,
   summarizeWorkoutSpO2,
   type TrendPoint,
   type TrendsResponse,
@@ -120,6 +121,8 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   // as buildDailyOverview so VO2 max & Fitness Age never jump when toggling 7D / 30D / 60D.
   const fitnessWindowStart = shiftIsoDate(endDate, -60);
   const fitnessRhrBaseline = computeRollingRhrBaseline(endDate);
+  const scopedAllWorkouts = scopeWorkoutsWeatherToProfile(allWorkouts, profile);
+  const applyHeatAdjustment = Boolean(profile.weatherCityId && profile.weatherHeatAdjust !== false);
 
   const cardioFitness = calculateCardioFitness({
     age: profile.age,
@@ -127,7 +130,8 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     customMaxHr: profile.customMaxHr,
     weightKg: profile.weightKg,
     restingHrBaseline: fitnessRhrBaseline,
-    workouts: allWorkouts.filter((w) => w.date >= fitnessWindowStart && w.date <= endDate),
+    workouts: scopedAllWorkouts.filter((w) => w.date >= fitnessWindowStart && w.date <= endDate),
+    applyHeatAdjustment,
   });
   const rangeStart = shiftIsoDate(endDate, -(clampedDays - 1));
   const cardioFitnessSeries = buildCardioFitnessSeries({
@@ -135,11 +139,12 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     sex: profile.sex,
     customMaxHr: profile.customMaxHr,
     weightKg: profile.weightKg,
-    workouts: allWorkouts,
+    workouts: scopedAllWorkouts,
     resolveRhrForDate: computeRollingRhrBaseline,
     rangeStart,
     endDate,
     preferredMethod: cardioFitness.method,
+    applyHeatAdjustment,
   });
   // Match buildDailyOverview(w.date): evaluate each workout's VO2 max using the rolling 60-day
   // RHR baseline as of that workout's own date rather than endDate's baseline.
@@ -223,7 +228,8 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
           customMaxHr: profile.customMaxHr,
           weightKg: profile.weightKg,
           restingHrBaseline: recovery.rhrBaseline?.mean ?? restingHrBpm,
-          workouts: dayWorkouts,
+          workouts: scopedAllWorkouts.filter((w) => w.date >= baselineStart && w.date <= d),
+          applyHeatAdjustment,
         });
         if (
           dayFitness.method === 'running_calibrated' ||

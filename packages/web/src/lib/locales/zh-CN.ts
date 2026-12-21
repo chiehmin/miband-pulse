@@ -223,8 +223,25 @@ export const zhCN: CopyDict = {
   methodRunningCalibrated: '户外跑步校准',
   methodWalkingCalibrated: '户外快走校准',
   cardioFitnessUncalibratedTitle: '完成户外有氧运动以解锁估算',
+  cardioFitnessCompactHint: '完成 15 分钟平地户外跑步或快走后解锁',
   cardioFitnessCalibrating:
     '暂无合格的户外有氧记录。佩戴手环完成一次 15 分钟以上平地户外跑步（≥ 1.5 km）或户外快走（≥ 1.6 km、时速 ≥ 5 km/h，需在「设置」填写体重）后，即可推算 VO₂ max 与体能年龄。',
+  cardioFitnessHeatAdjustedHint:
+    '含 {n} 次高温／湿热户外跑步的热压力补偿。',
+  weatherCityLabel: '户外运动气温参考（可选）',
+  weatherCityOff: '关闭（不查询天气）',
+  weatherCityPrivacyHint:
+    '无需手机定位权限——仅以所选城市中心与跑步时间向 Open-Meteo 查询当时气温与露点并缓存于本机。',
+  weatherHeatAdjustLabel: '高温高湿时自动进行 VO₂ max 热压力补偿',
+  weatherRegionTw: '中国台湾',
+  weatherRegionCn: '中国大陆',
+  weatherRegionAsia: '亚太地区',
+  weatherRegionWorld: '欧美地区',
+  weatherTempLabel: '当时气温',
+  weatherHumidityLabel: '湿度／露点',
+  weatherDewPointShort: '露点',
+  weatherHotTag: '闷热',
+  weatherHeatAdjTag: '热补偿',
   tipCardioFitness:
     '基于近 60 天真实户外有氧运动估算并采用近因加权 EWMA 平滑：有户外跑步（≥15 分钟、≥1.5 km）采用 ACSM 跑步公式（慢于 7\'30"/km 慢跑区间套用平滑经济性补偿）；否则采用户外快走（≥15 分钟、≥1.6 km、时速 ≥5 km/h，需先填写体重）Rockport 公式，自动排除坡度起伏与忘记停表等异常记录，再对照同龄常模换算体能年龄。',
   cardioTrendTitle: '体能趋势',

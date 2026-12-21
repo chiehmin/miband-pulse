@@ -230,8 +230,25 @@ export const en: CopyDict = {
   methodRunningCalibrated: 'Run calibrated',
   methodWalkingCalibrated: 'Walk calibrated',
   cardioFitnessUncalibratedTitle: 'Record outdoor cardio to unlock',
+  cardioFitnessCompactHint: '15+ min flat outdoor run or walk to unlock',
   cardioFitnessCalibrating:
     'No qualifying outdoor cardio yet. Track a 15+ min flat outdoor run (≥ 1.5 km) or brisk outdoor walk (≥ 1.6 km, ≥ 5 km/h; requires weight in Settings) with your band to unlock VO₂ max and Fitness Age.',
+  cardioFitnessHeatAdjustedHint:
+    'Includes heat-stress compensation on {n} warm/humid outdoor run(s).',
+  weatherCityLabel: 'Outdoor Workout Weather (Optional)',
+  weatherCityOff: 'Off (no weather lookup)',
+  weatherCityPrivacyHint:
+    'No GPS permission needed — uses only the selected city center & run time with Open-Meteo and caches locally.',
+  weatherHeatAdjustLabel: 'Compensate VO₂ max for hot & humid weather',
+  weatherRegionTw: 'Taiwan',
+  weatherRegionCn: 'Mainland China',
+  weatherRegionAsia: 'Asia-Pacific',
+  weatherRegionWorld: 'Americas & Europe',
+  weatherTempLabel: 'Ambient Temp',
+  weatherHumidityLabel: 'Humidity',
+  weatherDewPointShort: 'Dew',
+  weatherHotTag: 'Humid',
+  weatherHeatAdjTag: 'Heat adj.',
   tipCardioFitness:
     'Calibrated from real outdoor cardio in the past 60 days using recency-weighted EWMA smoothing: ACSM for flat outdoor runs (≥15 min, ≥1.5 km; with slow-jog economy adjustment below 8 km/h) or Rockport for brisk outdoor walks (≥15 min, ≥1.6 km, ≥5 km/h; requires weight in Settings), filtering hilly terrain and forgotten-timer sessions, and mapping VO₂ max to FRIEND norms for Fitness Age.',
   cardioTrendTitle: 'Fitness Trend',

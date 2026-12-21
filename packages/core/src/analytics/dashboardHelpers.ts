@@ -10,6 +10,7 @@ import type {
   UserProfileSettings,
 } from '../storage/types.js';
 import { isValidTzOffsetMin, shiftIsoDate } from '../time/index.js';
+import { evaluateHeatStress, type HeatStressLevel } from '../weather/heatStress.js';
 import type { PeriodComparisonResult } from './comparison.js';
 import { calculateHrEnergy, type SleepInterval } from './energy.js';
 import {
@@ -37,6 +38,10 @@ export interface WorkoutSummary extends StoredWorkoutRow {
   spo2Max: number | null;
   vo2MaxEstimate: number | null;
   vo2ExcludedByElevation?: boolean;
+  /** True when hot/humid weather heat-stress compensation was applied to `vo2MaxEstimate`. */
+  vo2HeatAdjusted?: boolean;
+  /** Thermal burden tier derived from cached ambient temperature & dew point. */
+  heatStressLevel?: HeatStressLevel | null;
 }
 
 export interface DailyOverview {
@@ -551,6 +556,38 @@ export function summarizeWorkoutSpO2(w: StoredWorkoutRow, windowVals: number[]):
   return { ...w, spo2Avg, spo2Min, spo2Max, vo2MaxEstimate: null };
 }
 
+/**
+ * Exposes cached weather fields on stored workouts strictly when the user has opted into
+ * weather lookups (`profile.weatherCityId != null`) and the cached row matches the active city.
+ * Turning weather off (or switching cities before backfill finishes) immediately hides stale tags.
+ */
+export function scopeWorkoutsWeatherToProfile<T extends StoredWorkoutRow>(
+  workouts: T[],
+  profile: UserProfileSettings,
+): T[] {
+  const activeCity = profile.weatherCityId ?? null;
+  return workouts.map((w) => {
+    if (activeCity && w.weatherCityId === activeCity && w.weatherTempC != null) {
+      return w;
+    }
+    if (
+      w.weatherTempC == null &&
+      w.weatherHumidityPct == null &&
+      w.weatherDewPointC == null &&
+      w.weatherCityId == null
+    ) {
+      return w;
+    }
+    return {
+      ...w,
+      weatherTempC: null,
+      weatherHumidityPct: null,
+      weatherDewPointC: null,
+      weatherCityId: null,
+    };
+  });
+}
+
 export function attachWorkoutVo2Estimates(
   workouts: WorkoutSummary[],
   profile: UserProfileSettings,
@@ -558,20 +595,36 @@ export function attachWorkoutVo2Estimates(
 ): WorkoutSummary[] {
   const actualAge = Math.min(100, Math.max(12, Math.round(Number.isFinite(profile.age) ? profile.age : 30)));
   const maxHrUsed = estimateMaxHr(actualAge, profile.customMaxHr);
-  return workouts.map((w) => {
+  const applyHeatAdjustment = Boolean(profile.weatherCityId && profile.weatherHeatAdjust !== false);
+  return scopeWorkoutsWeatherToProfile(workouts, profile).map((w) => {
+    const heatEval =
+      w.weatherTempC != null
+        ? evaluateHeatStress(w.weatherTempC, w.weatherDewPointC, w.weatherHumidityPct)
+        : null;
     const rhr = resolveRhrForDate(w.date);
-    if (rhr == null) return { ...w, vo2MaxEstimate: null, vo2ExcludedByElevation: false };
+    if (rhr == null) {
+      return {
+        ...w,
+        vo2MaxEstimate: null,
+        vo2ExcludedByElevation: false,
+        vo2HeatAdjusted: false,
+        ...(heatEval ? { heatStressLevel: heatEval.level } : {}),
+      };
+    }
     const evalResult = evaluateWorkoutVo2Detailed(w, {
       actualAge,
       sex: profile.sex,
       maxHrUsed,
       restingHrUsed: rhr,
       weightKg: profile.weightKg,
+      applyHeatAdjustment,
     });
     return {
       ...w,
       vo2MaxEstimate: evalResult.estimate ? evalResult.estimate.vo2Max : null,
       vo2ExcludedByElevation: evalResult.excludedByElevation,
+      vo2HeatAdjusted: Boolean(evalResult.estimate?.heatAdjusted),
+      ...(heatEval ? { heatStressLevel: heatEval.level } : {}),
     };
   });
 }

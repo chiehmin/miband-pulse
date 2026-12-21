@@ -1,4 +1,4 @@
-import { Flame, Footprints, HeartPulse } from 'lucide-react';
+import { Flame, HeartPulse } from 'lucide-react';
 import { copy, Lang } from '../lib/i18n';
 import { CardioFitnessRating, TrainingLoadStatus, TrendsResponse } from '../lib/types';
 import { CaloriesTrendChart } from './charts/CaloriesTrendChart';
@@ -88,6 +88,8 @@ export function ActivityView({
     productive: t.loadSummaryProductive,
     overreaching: t.loadSummaryOverreaching,
   };
+
+  const isCardioCalibrated = fitness != null && fitness.vo2Max != null && fitness.fitnessAge != null;
 
   return (
     <div className="space-y-4">
@@ -218,8 +220,8 @@ export function ActivityView({
           </div>
         )}
 
-        {/* Cardio Fitness: Est. VO2 max & Fitness Age (100% preserved including full age-norm scale bar) */}
-        {fitness && (
+        {/* Cardio Fitness: full card when calibrated (compact notice below workouts for non-runners) */}
+        {fitness && isCardioCalibrated && (
           <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs dark:border-white/8 dark:bg-zinc-900/70 dark:shadow-none md:p-5 lg:col-span-2">
             <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
@@ -246,185 +248,155 @@ export function ActivityView({
               </div>
             </div>
 
-            {fitness.vo2Max == null || fitness.fitnessAge == null ? (
-              <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-zinc-100/90 p-3.5 dark:bg-zinc-950/75">
-                <Footprints className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <div className="space-y-1">
-                  <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                    {t.cardioFitnessUncalibratedTitle}
-                  </p>
-                  <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                    {t.cardioFitnessCalibrating}
-                  </p>
-                  {fitness.normRange && (
-                    <p className="pt-0.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                      {t.vo2NormRangeLabel} ({fitness.actualAge} {t.yearsUnit}):{' '}
-                      {fitness.normRange.goodMin.toFixed(1)}–{fitness.normRange.excellentMin.toFixed(1)}{' '}
-                      mL/kg/min
-                    </p>
-                  )}
-                  {(trends?.cardioFitnessSeries?.length ?? 0) >= 2 && (
-                  <CardioFitnessTrendChart
-                    lang={lang}
-                    points={trends!.cardioFitnessSeries!}
-                    normMid={fitness.normRange?.normMid ?? null}
-                  />
+            <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {t.vo2MaxLabel}
+                </div>
+                <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-2xl font-bold leading-none text-emerald-600 dark:text-emerald-400">
+                    {fitness.vo2Max!.toFixed(1)}
+                  </span>
+                  <span className="text-[11px] font-medium text-zinc-500">mL/kg/min</span>
+                </div>
+                {fitness.normRange && (
+                  <div className="mt-1.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                    {t.vo2NormRangeLabel}:{' '}
+                    <span className="whitespace-nowrap">
+                      {fitness.normRange.goodMin.toFixed(1)}–
+                      {fitness.normRange.excellentMin.toFixed(1)}
+                    </span>
+                  </div>
                 )}
-                {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
-                    <p className="pt-0.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
-                      {t.cardioFitnessHillyExcludedHint.replace(
-                        '{n}',
-                        String(fitness.excludedHillyWorkoutsCount),
-                      )}
-                    </p>
+              </div>
+              <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
+                <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {t.fitnessAgeLabel}
+                </div>
+                <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
+                  <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
+                    {fitness.fitnessAge}
+                    <span className="ml-1 text-xs font-medium text-zinc-500">
+                      {t.yearsUnit}
+                    </span>
+                  </span>
+                  {fitness.ageDelta != null && (
+                    <span
+                      className={`text-[11px] font-medium ${
+                        fitness.ageDelta <= 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {fitness.ageDelta < 0
+                        ? t.youngerBy.replace('{n}', String(Math.abs(fitness.ageDelta)))
+                        : fitness.ageDelta > 0
+                          ? t.olderBy.replace('{n}', String(fitness.ageDelta))
+                          : t.sameAsActualAge}
+                    </span>
                   )}
                 </div>
               </div>
-            ) : (
-              <>
-                <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:gap-3">
-                  <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                      {t.vo2MaxLabel}
-                    </div>
-                    <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
-                      <span className="text-2xl font-bold leading-none text-emerald-600 dark:text-emerald-400">
-                        {fitness.vo2Max.toFixed(1)}
+            </div>
+
+            {fitness.normRange &&
+              (() => {
+                const nr = fitness.normRange;
+                const rawScaleMin =
+                  Math.round((nr.fairMin - (nr.goodMin - nr.fairMin)) * 10) / 10;
+                const scaleMin = Math.max(
+                  8,
+                  Math.min(rawScaleMin, Math.max(8, Math.round((nr.fairMin - 2) * 10) / 10)),
+                );
+                const scaleMax =
+                  Math.round((nr.superiorMin + (nr.superiorMin - nr.excellentMin)) * 10) / 10;
+                const span = Math.max(1, scaleMax - scaleMin);
+                const pct = (v: number) =>
+                  Math.max(0, Math.min(100, ((v - scaleMin) / span) * 100));
+                const markerPct = Math.max(2, Math.min(98, pct(fitness.vo2Max!)));
+                const segs = [
+                  { from: scaleMin, to: nr.fairMin, cls: 'bg-rose-500/75' },
+                  { from: nr.fairMin, to: nr.goodMin, cls: 'bg-amber-400/80' },
+                  { from: nr.goodMin, to: nr.excellentMin, cls: 'bg-cyan-500/80' },
+                  { from: nr.excellentMin, to: nr.superiorMin, cls: 'bg-teal-500/85' },
+                  { from: nr.superiorMin, to: scaleMax, cls: 'bg-emerald-400' },
+                ];
+                const ticks = [nr.fairMin, nr.goodMin, nr.excellentMin, nr.superiorMin];
+
+                return (
+                  <div className="mt-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                      <span>
+                        {t.vo2ScaleCaption.replace('{age}', String(fitness.actualAge))}
                       </span>
-                      <span className="text-[11px] font-medium text-zinc-500">mL/kg/min</span>
-                    </div>
-                    {fitness.normRange && (
-                      <div className="mt-1.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                        {t.vo2NormRangeLabel}:{' '}
-                        <span className="whitespace-nowrap">
-                          {fitness.normRange.goodMin.toFixed(1)}–
-                          {fitness.normRange.excellentMin.toFixed(1)}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-full bg-rose-500/75" />
+                          {t.ratingPoor}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-full bg-cyan-500/80" />
+                          {t.ratingGood}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                          {t.ratingSuperior}
                         </span>
                       </div>
-                    )}
-                  </div>
-                  <div className="flex flex-col rounded-xl bg-zinc-100/90 p-3 dark:bg-zinc-950/75 sm:p-3.5">
-                    <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                      {t.fitnessAgeLabel}
                     </div>
-                    <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
-                      <span className="text-2xl font-bold leading-none text-zinc-900 dark:text-zinc-100">
-                        {fitness.fitnessAge}
-                        <span className="ml-1 text-xs font-medium text-zinc-500">
-                          {t.yearsUnit}
-                        </span>
-                      </span>
-                      {fitness.ageDelta != null && (
-                        <span
-                          className={`text-[11px] font-medium ${
-                            fitness.ageDelta <= 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        >
-                          {fitness.ageDelta < 0
-                            ? t.youngerBy.replace('{n}', String(Math.abs(fitness.ageDelta)))
-                            : fitness.ageDelta > 0
-                              ? t.olderBy.replace('{n}', String(fitness.ageDelta))
-                              : t.sameAsActualAge}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
 
-                {fitness.normRange &&
-                  (() => {
-                    const nr = fitness.normRange;
-                    const rawScaleMin =
-                      Math.round((nr.fairMin - (nr.goodMin - nr.fairMin)) * 10) / 10;
-                    const scaleMin = Math.max(
-                      8,
-                      Math.min(rawScaleMin, Math.max(8, Math.round((nr.fairMin - 2) * 10) / 10)),
-                    );
-                    const scaleMax =
-                      Math.round((nr.superiorMin + (nr.superiorMin - nr.excellentMin)) * 10) / 10;
-                    const span = Math.max(1, scaleMax - scaleMin);
-                    const pct = (v: number) =>
-                      Math.max(0, Math.min(100, ((v - scaleMin) / span) * 100));
-                    const markerPct = Math.max(2, Math.min(98, pct(fitness.vo2Max!)));
-                    const segs = [
-                      { from: scaleMin, to: nr.fairMin, cls: 'bg-rose-500/75' },
-                      { from: nr.fairMin, to: nr.goodMin, cls: 'bg-amber-400/80' },
-                      { from: nr.goodMin, to: nr.excellentMin, cls: 'bg-cyan-500/80' },
-                      { from: nr.excellentMin, to: nr.superiorMin, cls: 'bg-teal-500/85' },
-                      { from: nr.superiorMin, to: scaleMax, cls: 'bg-emerald-400' },
-                    ];
-                    const ticks = [nr.fairMin, nr.goodMin, nr.excellentMin, nr.superiorMin];
-
-                    return (
-                      <div className="mt-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-                          <span>
-                            {t.vo2ScaleCaption.replace('{age}', String(fitness.actualAge))}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="flex items-center gap-1">
-                              <span className="h-1.5 w-1.5 rounded-full bg-rose-500/75" />
-                              {t.ratingPoor}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <span className="h-1.5 w-1.5 rounded-full bg-cyan-500/80" />
-                              {t.ratingGood}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                              {t.ratingSuperior}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="relative mt-2 h-2 w-full">
-                          <div className="flex h-full w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                            {segs.map((s, idx) => (
-                              <div
-                                key={idx}
-                                className={s.cls}
-                                style={{ width: `${((s.to - s.from) / span) * 100}%` }}
-                              />
-                            ))}
-                          </div>
+                    <div className="relative mt-2 h-2 w-full">
+                      <div className="flex h-full w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                        {segs.map((s, idx) => (
                           <div
-                            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-zinc-900 shadow dark:border-zinc-950 dark:bg-white"
-                            style={{ left: `${markerPct}%` }}
+                            key={idx}
+                            className={s.cls}
+                            style={{ width: `${((s.to - s.from) / span) * 100}%` }}
                           />
-                        </div>
-
-                        <div className="relative mt-1.5 h-3.5 text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
-                          {ticks.map((v) => (
-                            <span
-                              key={v}
-                              className="absolute -translate-x-1/2"
-                              style={{ left: `${pct(v)}%` }}
-                            >
-                              {v.toFixed(1)}
-                            </span>
-                          ))}
-                        </div>
+                        ))}
                       </div>
-                    );
-                  })()}
-                {(trends?.cardioFitnessSeries?.length ?? 0) >= 2 && (
-                  <CardioFitnessTrendChart
-                    lang={lang}
-                    points={trends!.cardioFitnessSeries!}
-                    normMid={fitness.normRange?.normMid ?? null}
-                  />
+                      <div
+                        className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-zinc-900 shadow dark:border-zinc-950 dark:bg-white"
+                        style={{ left: `${markerPct}%` }}
+                      />
+                    </div>
+
+                    <div className="relative mt-1.5 h-3.5 text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                      {ticks.map((v) => (
+                        <span
+                          key={v}
+                          className="absolute -translate-x-1/2"
+                          style={{ left: `${pct(v)}%` }}
+                        >
+                          {v.toFixed(1)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            {(trends?.cardioFitnessSeries?.length ?? 0) >= 2 && (
+              <CardioFitnessTrendChart
+                lang={lang}
+                points={trends!.cardioFitnessSeries!}
+                normMid={fitness.normRange?.normMid ?? null}
+              />
+            )}
+            {(fitness.heatAdjustedRunsCount ?? 0) > 0 && (
+              <p className="mt-2.5 text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-300/90">
+                {t.cardioFitnessHeatAdjustedHint.replace(
+                  '{n}',
+                  String(fitness.heatAdjustedRunsCount),
                 )}
-                {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
-                  <p className="mt-3 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                    {t.cardioFitnessHillyExcludedHint.replace(
-                      '{n}',
-                      String(fitness.excludedHillyWorkoutsCount),
-                    )}
-                  </p>
+              </p>
+            )}
+            {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
+              <p className="mt-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                {t.cardioFitnessHillyExcludedHint.replace(
+                  '{n}',
+                  String(fitness.excludedHillyWorkoutsCount),
                 )}
-              </>
+              </p>
             )}
           </div>
         )}
@@ -470,6 +442,30 @@ export function ActivityView({
           days={days}
           loading={loading || trends === null}
         />
+
+        {/* Compact uncalibrated Cardio Fitness notice tucked below workouts so non-runners see zero empty block */}
+        {fitness && !isCardioCalibrated && (
+          <div className="rounded-2xl border border-zinc-200/80 bg-white/80 px-4 py-3 shadow-xs dark:border-white/8 dark:bg-zinc-900/50 dark:shadow-none lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-tight text-zinc-700 dark:text-zinc-300">
+                <HeartPulse className="h-3.5 w-3.5 shrink-0 text-emerald-600/80 dark:text-emerald-400/80" />
+                <span>{t.cardioFitnessTitle}</span>
+                <InfoTip text={t.cardioFitnessCalibrating} align="left" />
+              </h3>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {t.cardioFitnessCompactHint}
+              </span>
+            </div>
+            {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                {t.cardioFitnessHillyExcludedHint.replace(
+                  '{n}',
+                  String(fitness.excludedHillyWorkoutsCount),
+                )}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

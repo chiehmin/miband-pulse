@@ -26,6 +26,7 @@ import {
   type StressSample,
   type SyncStatusInfo,
   type WorkoutRecord,
+  type WorkoutWeatherUpdate,
 } from '@miband-pulse/core';
 import type { CredentialsRepository } from './credentialsRepo.js';
 import type { KvRepository } from './kvRepo.js';
@@ -159,6 +160,37 @@ export class MetricsRepository {
     });
     this.onMutate(userId);
     return records.length;
+  }
+
+  updateWorkoutWeather(
+    updates: readonly WorkoutWeatherUpdate[],
+    userId = DEFAULT_USER_ID,
+  ): number {
+    if (updates.length === 0) return 0;
+    let changed = 0;
+    this.kv.runInTransaction(() => {
+      const stmt = this.db.prepare(
+        `UPDATE workouts
+         SET weather_temp_c = ?, weather_humidity_pct = ?, weather_dew_point_c = ?, weather_city_id = ?
+         WHERE user_id = ? AND start_ts = ? AND sport_key = ?`,
+      );
+      for (const u of updates) {
+        const res = stmt.run(
+          u.weatherTempC,
+          u.weatherHumidityPct,
+          u.weatherDewPointC,
+          u.weatherCityId,
+          userId,
+          u.startTime,
+          u.sportKey,
+        );
+        changed += Number(res.changes ?? 0);
+      }
+    });
+    if (changed > 0) {
+      this.onMutate(userId);
+    }
+    return changed;
   }
 
   upsertCalories(records: CaloriesRecord[], timeZone: string, userId = DEFAULT_USER_ID): number {
@@ -426,7 +458,8 @@ export class MetricsRepository {
                 duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
                 avg_pace, max_speed, steps, avg_cadence, zones_json,
                 elevation_gain_m, elevation_loss_m, aerobic_effect, anaerobic_effect,
-                recovery_time_hours, avg_stride_cm, avg_ground_contact_ms, tz_offset_min
+                recovery_time_hours, avg_stride_cm, avg_ground_contact_ms, tz_offset_min,
+                weather_temp_c, weather_humidity_pct, weather_dew_point_c, weather_city_id
          FROM workouts
          WHERE user_id = ? AND date >= ? AND date <= ?
          ORDER BY date DESC, start_ts DESC`,

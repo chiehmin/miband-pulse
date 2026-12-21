@@ -28,6 +28,7 @@ import {
   mergeEpisodeStages,
   resolveActiveCalories,
   resolveRestingHr,
+  scopeWorkoutsWeatherToProfile,
   summarizeWorkoutSpO2,
   type WorkoutSummary,
 } from './dashboardHelpers.js';
@@ -286,13 +287,16 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
     healthAlert: healthMonitor.recommendRest,
   });
 
+  const scopedRecentWorkouts = scopeWorkoutsWeatherToProfile(allRecentWorkouts, profile);
+  const applyHeatAdjustment = Boolean(profile.weatherCityId && profile.weatherHeatAdjust !== false);
   const cardioFitness = calculateCardioFitness({
     age: profile.age,
     sex: profile.sex,
     customMaxHr: profile.customMaxHr,
     weightKg: profile.weightKg,
     restingHrBaseline: todayRecovery.rhrBaseline?.mean ?? todayRhr,
-    workouts: allRecentWorkouts,
+    workouts: scopedRecentWorkouts,
+    applyHeatAdjustment,
   });
 
   const enrichedTodayWorkouts = attachWorkoutVo2Estimates(

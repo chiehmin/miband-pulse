@@ -23,6 +23,7 @@ export type {
   HealthMonitorStatus,
   HealthSignalKey,
   HealthSignalSeverity,
+  HeatStressLevel,
   HrvStatusResult,
   HrvTrendStatus,
   HrZonesMinutes,

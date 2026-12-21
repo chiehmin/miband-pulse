@@ -444,4 +444,103 @@ describe('App render smoke check', () => {
     expect(sparseHtml).toContain(copy.en.cardioFitnessTitle);
     expect(sparseHtml).not.toContain(copy.en.cardioTrendTitle);
   });
+
+  it('renders a compact uncalibrated Cardio Fitness notice below workouts and supports opt-in weather city picker (#59)', async () => {
+    const trends30 = await demoApiRequest<TrendsResponse>('/api/dashboard/trends?days=30');
+    // Demo Alex has opt-in weatherCityId='taipei' -> outdoor runs carry ambient temperature
+    expect(trends30.workouts.some((w) => w.weatherTempC != null)).toBe(true);
+    const calibratedHtml = renderToString(
+      createElement(ActivityView, {
+        lang: 'zh-TW',
+        trends: trends30,
+        days: 30,
+        onChangeDays: () => {},
+      }),
+    );
+    expect(calibratedHtml).toContain('°C');
+
+    // Uncalibrated user (non-runner) sees compact single-row notice tucked below Workout Log
+    const uncalibratedHtml = renderToString(
+      createElement(ActivityView, {
+        lang: 'zh-TW',
+        trends: {
+          ...trends30,
+          cardioFitness: {
+            ...trends30.cardioFitness,
+            vo2Max: null,
+            fitnessAge: null,
+            rating: null,
+            ageDelta: null,
+            method: 'insufficient',
+            calibratedRunsCount: 0,
+          },
+          cardioFitnessSeries: [],
+        },
+        days: 30,
+        onChangeDays: () => {},
+      }),
+    );
+    expect(uncalibratedHtml).toContain(copy['zh-TW'].cardioFitnessCompactHint);
+    expect(uncalibratedHtml).not.toContain(copy['zh-TW'].cardioFitnessUncalibratedTitle);
+    expect(uncalibratedHtml).not.toContain(copy['zh-TW'].cardioTrendTitle);
+    // Compact notice appears AFTER Workout Log
+    expect(uncalibratedHtml.indexOf(copy['zh-TW'].workoutsTitle)).toBeLessThan(
+      uncalibratedHtml.indexOf(copy['zh-TW'].cardioFitnessCompactHint),
+    );
+
+    // Settings card exposes zero-GPS city picker and hides heat-adjust checkbox when weather is off
+    const api = new PulseApiClient('');
+    const settingsOffHtml = renderToString(
+      createElement(ProfileSettingsCard, {
+        lang: 'en',
+        api,
+        initialLoading: false,
+        initialProfile: {
+          age: 32,
+          sex: 'male',
+          customMaxHr: null,
+          heightCm: 175,
+          weightKg: 72,
+          baseSleepNeedMin: 450,
+          stepGoal: 8000,
+          syncIntervalMinutes: 60,
+          language: 'en',
+          stressSource: 'autonomic',
+          weatherCityId: null,
+          weatherHeatAdjust: true,
+        },
+        onChangeLang: () => {},
+        onDataChanged: () => {},
+      }),
+    );
+    expect(settingsOffHtml).toContain(copy.en.weatherCityLabel);
+    expect(settingsOffHtml).toContain(copy.en.weatherCityOff);
+    expect(settingsOffHtml).not.toContain('profile-weather-heat-adjust');
+
+    const settingsOnHtml = renderToString(
+      createElement(ProfileSettingsCard, {
+        lang: 'en',
+        api,
+        initialLoading: false,
+        initialProfile: {
+          age: 32,
+          sex: 'male',
+          customMaxHr: null,
+          heightCm: 175,
+          weightKg: 72,
+          baseSleepNeedMin: 450,
+          stepGoal: 8000,
+          syncIntervalMinutes: 60,
+          language: 'en',
+          stressSource: 'autonomic',
+          weatherCityId: 'taipei',
+          weatherHeatAdjust: true,
+        },
+        onChangeLang: () => {},
+        onDataChanged: () => {},
+      }),
+    );
+    expect(settingsOnHtml).toContain('profile-weather-heat-adjust');
+    expect(settingsOnHtml).toContain(copy.en.weatherHeatAdjustLabel.replace('&', '&amp;'));
+  });
 });

@@ -10,5 +10,6 @@ export * from './miclient/client.js';
 export * from './miclient/auth.js';
 
 export * from './storage/index.js';
+export * from './weather/index.js';
 export * from './analytics/index.js';
 export * from './sync/index.js';

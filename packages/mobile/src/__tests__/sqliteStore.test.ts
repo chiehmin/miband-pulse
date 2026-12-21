@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { SCHEMA_VERSION } from '@miband-pulse/core';
 import { CapacitorSqliteHealthStore } from '../native/sqliteStore';
 
 /**
@@ -117,8 +118,10 @@ describe('CapacitorSqliteHealthStore Android SQLite contract', () => {
     expect(runCalls.some((r) => r.sql.includes("VALUES ('schema_version'"))).toBe(true);
   });
 
-  it('skips DDL statements on cold boot when schema_version is already current (v6)', async () => {
-    const { mockSqlite, executed, runCalls } = createAndroidStrictMockSqlite({ schemaVersion: '6' });
+  it('skips DDL statements on cold boot when schema_version is already current', async () => {
+    const { mockSqlite, executed, runCalls } = createAndroidStrictMockSqlite({
+      schemaVersion: String(SCHEMA_VERSION),
+    });
     const store = new CapacitorSqliteHealthStore(mockSqlite);
 
     await expect(store.init()).resolves.toBeUndefined();
@@ -126,7 +129,7 @@ describe('CapacitorSqliteHealthStore Android SQLite contract', () => {
     expect(runCalls).toHaveLength(0);
   });
 
-  it('upgrades v3/v4 -> v6 via conn.query(PRAGMA table_info), newline-separated ALTER TABLE, and covering steps index', async () => {
+  it('upgrades v3/v4 -> latest via conn.query(PRAGMA table_info), newline-separated ALTER TABLE, and covering steps index', async () => {
     const { mockSqlite, executed, queried, runCalls } = createAndroidStrictMockSqlite({
       schemaVersion: '4',
       sleepColumns: [
@@ -157,11 +160,15 @@ describe('CapacitorSqliteHealthStore Android SQLite contract', () => {
     expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN avg_stride_cm INTEGER/i.test(s))).toBe(true);
     expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN avg_ground_contact_ms INTEGER/i.test(s))).toBe(true);
     expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN tz_offset_min INTEGER/i.test(s))).toBe(true);
+    expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN weather_temp_c REAL/i.test(s))).toBe(true);
+    expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN weather_humidity_pct INTEGER/i.test(s))).toBe(true);
+    expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN weather_dew_point_c REAL/i.test(s))).toBe(true);
+    expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN weather_city_id TEXT/i.test(s))).toBe(true);
     expect(executed.some((s) => /CREATE INDEX IF NOT EXISTS idx_steps_date_ts_val ON steps_hourly\(date, ts, steps\)/i.test(s))).toBe(true);
     expect(executed.some((s) => /DROP INDEX IF EXISTS idx_steps_date_val/i.test(s))).toBe(true);
     expect(
       runCalls.some(
-        (r) => r.sql.includes("VALUES ('schema_version'") && r.values.includes('6'),
+        (r) => r.sql.includes("VALUES ('schema_version'") && r.values.includes(String(SCHEMA_VERSION)),
       ),
     ).toBe(true);
   });

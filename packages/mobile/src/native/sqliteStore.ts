@@ -44,6 +44,7 @@ import {
   UpsertSpec,
   UserProfileSettings,
   WORKOUT_COLUMN_ADDITIONS,
+  WorkoutWeatherUpdate,
 } from '@miband-pulse/core';
 
 const DB_NAME = 'miband_pulse';
@@ -72,6 +73,7 @@ export interface MobileHealthStore extends AsyncPulseDataReader {
     timeZone: string,
     shouldCancel?: () => boolean,
   ): Promise<SyncResult>;
+  updateWorkoutWeather(updates: readonly WorkoutWeatherUpdate[]): Promise<number>;
   pruneOldData(timeZone: string, retentionDays?: number): Promise<void>;
   clearHealthMetrics(): Promise<void>;
 }
@@ -633,11 +635,32 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
               duration_sec, distance_m, calories, avg_hr, max_hr, min_hr,
               avg_pace, max_speed, steps, avg_cadence, zones_json,
               elevation_gain_m, elevation_loss_m, aerobic_effect, anaerobic_effect,
-              recovery_time_hours, avg_stride_cm, avg_ground_contact_ms, tz_offset_min
+              recovery_time_hours, avg_stride_cm, avg_ground_contact_ms, tz_offset_min,
+              weather_temp_c, weather_humidity_pct, weather_dew_point_c, weather_city_id
        FROM workouts WHERE date >= ? AND date <= ? ORDER BY date DESC, start_ts DESC`,
       [startDate, endDate],
     );
     return ((res.values ?? []) as RawWorkoutSqlRow[]).map(mapWorkoutRow);
+  }
+
+  async updateWorkoutWeather(updates: readonly WorkoutWeatherUpdate[]): Promise<number> {
+    if (updates.length === 0) return 0;
+    const db = await this.ensureDb();
+    const txSet: capSQLiteSet[] = updates.map((u) => ({
+      statement: `UPDATE workouts
+        SET weather_temp_c = ?, weather_humidity_pct = ?, weather_dew_point_c = ?, weather_city_id = ?
+        WHERE start_ts = ? AND sport_key = ?`,
+      values: [
+        u.weatherTempC,
+        u.weatherHumidityPct,
+        u.weatherDewPointC,
+        u.weatherCityId,
+        u.startTime,
+        u.sportKey,
+      ],
+    }));
+    await db.executeSet(txSet, true);
+    return updates.length;
   }
 }
 
@@ -914,6 +937,25 @@ export class InMemoryHealthStore implements MobileHealthStore {
     return [...this.workouts.values()]
       .filter((w) => w.date >= startDate && w.date <= endDate)
       .sort((a, b) => b.startTime - a.startTime);
+  }
+
+  async updateWorkoutWeather(updates: readonly WorkoutWeatherUpdate[]): Promise<number> {
+    let changed = 0;
+    for (const u of updates) {
+      const key = `${u.startTime}:${u.sportKey}`;
+      const existing = this.workouts.get(key);
+      if (existing) {
+        this.workouts.set(key, {
+          ...existing,
+          weatherTempC: u.weatherTempC,
+          weatherHumidityPct: u.weatherHumidityPct,
+          weatherDewPointC: u.weatherDewPointC,
+          weatherCityId: u.weatherCityId,
+        });
+        changed += 1;
+      }
+    }
+    return changed;
   }
 }
 
