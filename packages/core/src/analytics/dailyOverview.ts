@@ -27,6 +27,7 @@ import {
   medianRecoverySpo2,
   mergeEpisodeStages,
   resolveActiveCalories,
+  resolveActiveWeatherLocationKey,
   resolveRestingHr,
   scopeWorkoutsWeatherToProfile,
   summarizeWorkoutSpO2,
@@ -288,7 +289,7 @@ export function computeDailyOverview(snapshot: DailySnapshot): DailyOverview {
   });
 
   const scopedRecentWorkouts = scopeWorkoutsWeatherToProfile(allRecentWorkouts, profile);
-  const applyHeatAdjustment = Boolean(profile.weatherCityId && profile.weatherHeatAdjust !== false);
+  const applyHeatAdjustment = resolveActiveWeatherLocationKey(profile) !== null;
   const cardioFitness = calculateCardioFitness({
     age: profile.age,
     sex: profile.sex,

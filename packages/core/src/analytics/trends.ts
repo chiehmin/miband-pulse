@@ -23,6 +23,7 @@ import {
   meanValidRhr,
   medianRecoverySpo2,
   resolveActiveCalories,
+  resolveActiveWeatherLocationKey,
   resolveRestingHr,
   scopeWorkoutsWeatherToProfile,
   summarizeWorkoutSpO2,
@@ -122,7 +123,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
   const fitnessWindowStart = shiftIsoDate(endDate, -60);
   const fitnessRhrBaseline = computeRollingRhrBaseline(endDate);
   const scopedAllWorkouts = scopeWorkoutsWeatherToProfile(allWorkouts, profile);
-  const applyHeatAdjustment = Boolean(profile.weatherCityId && profile.weatherHeatAdjust !== false);
+  const applyHeatAdjustment = resolveActiveWeatherLocationKey(profile) !== null;
 
   const cardioFitness = calculateCardioFitness({
     age: profile.age,

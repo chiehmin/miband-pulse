@@ -1,9 +1,11 @@
 import type { WorkoutRecord } from '../domain/types.js';
 import {
-  findWeatherCity,
-  isWorkoutTimezoneCompatibleWithCity,
-  type WeatherCity,
-} from './cities.js';
+  buildWeatherLocationKey,
+  type CoarseWeatherLocation,
+  isValidCoarseLocation,
+  isWorkoutTimezoneCompatible,
+  roundCoarseCoord,
+} from './location.js';
 
 export interface WorkoutWeatherUpdate {
   startTime: number;
@@ -116,18 +118,22 @@ function findNearestHourlySample(samples: HourlySample[], targetTs: number): Hou
 
 /**
  * Fetches hourly historical/recent weather from Open-Meteo (zero API key, zero PII,
- * coarse city-center coordinates only) for outdoor workouts lacking cached weather
- * for `cityId`. Non-fatal: returns an empty array if network or Open-Meteo is unavailable.
+ * coarse 0.1° / ~11 km coordinates only) for outdoor workouts lacking cached weather
+ * for the active coarse location. Non-fatal: returns `[]` if disabled or offline.
  */
 export async function fetchOutdoorWorkoutWeather(input: {
-  cityId: string | null | undefined;
+  location: CoarseWeatherLocation | null | undefined;
   workouts: readonly WorkoutRecord[];
   nowSec?: number;
   timeoutMs?: number;
   httpGetJson?: WeatherHttpGetJson;
 }): Promise<WorkoutWeatherUpdate[]> {
-  const city: WeatherCity | null = findWeatherCity(input.cityId);
-  if (!city) return [];
+  const loc = input.location;
+  if (!loc || !isValidCoarseLocation(loc.lat, loc.lon)) return [];
+
+  const lat = roundCoarseCoord(loc.lat);
+  const lon = roundCoarseCoord(loc.lon);
+  const locationKey = buildWeatherLocationKey(lat, lon);
 
   const nowSec = input.nowSec ?? Math.floor(Date.now() / 1000);
   const maxAgeSec = 120 * 86400;
@@ -135,10 +141,10 @@ export async function fetchOutdoorWorkoutWeather(input: {
     if (!isOutdoorWorkoutForWeather(w)) return false;
     if (!Number.isFinite(w.startTime) || w.startTime <= 0) return false;
     if (w.startTime > nowSec || nowSec - w.startTime > maxAgeSec) return false;
-    if (w.weatherCityId === city.id && w.weatherTempC != null && Number.isFinite(w.weatherTempC)) {
+    if (w.weatherCityId === locationKey && w.weatherTempC != null && Number.isFinite(w.weatherTempC)) {
       return false;
     }
-    return isWorkoutTimezoneCompatibleWithCity(w.tzOffsetMin, city);
+    return isWorkoutTimezoneCompatible(w.tzOffsetMin, loc.tzOffsetMin);
   });
 
   if (candidates.length === 0) return [];
@@ -164,7 +170,7 @@ export async function fetchOutdoorWorkoutWeather(input: {
     const endDate = isoDateUtc(Math.min(nowSec - 2 * 86400, maxTs + 86400));
     const url =
       `https://archive-api.open-meteo.com/v1/archive` +
-      `?latitude=${city.lat}&longitude=${city.lon}` +
+      `?latitude=${lat}&longitude=${lon}` +
       `&start_date=${startDate}&end_date=${endDate}` +
       `&hourly=temperature_2m,relative_humidity_2m,dew_point_2m` +
       `&timezone=GMT&timeformat=unixtime`;
@@ -184,7 +190,7 @@ export async function fetchOutdoorWorkoutWeather(input: {
   if (recentCandidates.length > 0) {
     const url =
       `https://api.open-meteo.com/v1/forecast` +
-      `?latitude=${city.lat}&longitude=${city.lon}` +
+      `?latitude=${lat}&longitude=${lon}` +
       `&past_days=${FORECAST_CUTOFF_DAYS + 1}&forecast_days=1` +
       `&hourly=temperature_2m,relative_humidity_2m,dew_point_2m` +
       `&timezone=GMT&timeformat=unixtime`;
@@ -219,7 +225,7 @@ export async function fetchOutdoorWorkoutWeather(input: {
       weatherTempC: match.tempC,
       weatherHumidityPct: match.humidityPct,
       weatherDewPointC: match.dewPointC,
-      weatherCityId: city.id,
+      weatherCityId: locationKey,
     });
   }
   return updates;

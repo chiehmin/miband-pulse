@@ -152,7 +152,14 @@ export function registerDashboardAndSettingsRoutes(app: Hono<AppEnv>, deps: Rout
     const prevProfile = db.getUserProfile(userId, config.syncIntervalMinutes);
     const updated = db.saveUserProfile(parsedBody.data, userId, config.syncIntervalMinutes);
     scheduler.updateInterval(updated.syncIntervalMinutes);
-    if (updated.weatherCityId && updated.weatherCityId !== prevProfile.weatherCityId) {
+    const locChanged =
+      updated.weatherHeatAdjust &&
+      updated.weatherLat != null &&
+      updated.weatherLon != null &&
+      (!prevProfile.weatherHeatAdjust ||
+        updated.weatherLat !== prevProfile.weatherLat ||
+        updated.weatherLon !== prevProfile.weatherLon);
+    if (locChanged) {
       await scheduler.enrichWorkoutWeather(userId).catch(() => undefined);
     }
     return c.json({ ok: true, profile: updated });

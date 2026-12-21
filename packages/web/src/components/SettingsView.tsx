@@ -13,6 +13,7 @@ import type {
 } from '../lib/types';
 import { AppFooter, DONATE_URL, SHOW_DONATE } from './AppFooter';
 import { AccountCard } from './settings/AccountCard';
+import { AnalyticsPreferencesCard } from './settings/AnalyticsPreferencesCard';
 import { AppUpdateAndPrivacyCard } from './settings/AppUpdateAndPrivacyCard';
 import { FamilyMembersCard } from './settings/FamilyMembersCard';
 import { LocalStorageCard } from './settings/LocalStorageCard';
@@ -210,7 +211,18 @@ export function SettingsView({
         api={api}
         initialLoading={initialLoading}
         initialProfile={profile}
+        onProfileSaved={setProfile}
         onChangeLang={onChangeLang}
+        onDataChanged={onDataChanged}
+        onUnauthorized={onUnauthorized}
+      />
+
+      <AnalyticsPreferencesCard
+        lang={lang}
+        api={api}
+        initialLoading={initialLoading}
+        profile={profile}
+        onProfileSaved={setProfile}
         onDataChanged={onDataChanged}
         onUnauthorized={onUnauthorized}
       />

@@ -5,6 +5,7 @@ import {
   fetchOutdoorWorkoutWeather,
   formatDateInTz,
   isScheduledSyncDue,
+  isValidCoarseLocation,
   MiAuthExpiredError,
   pullMiFitnessWithAutoRefresh,
   shiftIsoDate,
@@ -112,13 +113,19 @@ export class SyncScheduler {
   async enrichWorkoutWeather(userId = DEFAULT_USER_ID): Promise<number> {
     if (this.shuttingDown) return 0;
     const profile = this.db.getUserProfile(userId, this.defaultIntervalMinutes);
-    if (!profile.weatherCityId) return 0;
+    if (!profile.weatherHeatAdjust || !isValidCoarseLocation(profile.weatherLat, profile.weatherLon)) {
+      return 0;
+    }
     const todayIso = formatDateInTz(Math.floor(Date.now() / 1000), this.timeZone);
     const startDate = shiftIsoDate(todayIso, -120);
     const workouts = this.db.getWorkoutsByDateRange(startDate, todayIso, userId);
     if (workouts.length === 0) return 0;
     const updates = await fetchOutdoorWorkoutWeather({
-      cityId: profile.weatherCityId,
+      location: {
+        lat: profile.weatherLat as number,
+        lon: profile.weatherLon as number,
+        tzOffsetMin: profile.weatherTzOffsetMin ?? null,
+      },
       workouts,
     });
     if (updates.length === 0 || this.shuttingDown || !this.db.getUserById(userId)) return 0;

@@ -11,6 +11,7 @@ import type {
 } from '../storage/types.js';
 import { isValidTzOffsetMin, shiftIsoDate } from '../time/index.js';
 import { evaluateHeatStress, type HeatStressLevel } from '../weather/heatStress.js';
+import { buildWeatherLocationKey, isValidCoarseLocation } from '../weather/location.js';
 import type { PeriodComparisonResult } from './comparison.js';
 import { calculateHrEnergy, type SleepInterval } from './energy.js';
 import {
@@ -556,18 +557,26 @@ export function summarizeWorkoutSpO2(w: StoredWorkoutRow, windowVals: number[]):
   return { ...w, spo2Avg, spo2Min, spo2Max, vo2MaxEstimate: null };
 }
 
+/** Returns the active coarse location cache key when opt-in weather is enabled, else null. */
+export function resolveActiveWeatherLocationKey(profile: UserProfileSettings): string | null {
+  if (!profile.weatherHeatAdjust || !isValidCoarseLocation(profile.weatherLat, profile.weatherLon)) {
+    return null;
+  }
+  return buildWeatherLocationKey(profile.weatherLat as number, profile.weatherLon as number);
+}
+
 /**
  * Exposes cached weather fields on stored workouts strictly when the user has opted into
- * weather lookups (`profile.weatherCityId != null`) and the cached row matches the active city.
- * Turning weather off (or switching cities before backfill finishes) immediately hides stale tags.
+ * weather compensation and the cached row matches the active coarse location key.
+ * Turning weather off (or refreshing location) immediately hides stale tags.
  */
 export function scopeWorkoutsWeatherToProfile<T extends StoredWorkoutRow>(
   workouts: T[],
   profile: UserProfileSettings,
 ): T[] {
-  const activeCity = profile.weatherCityId ?? null;
+  const activeKey = resolveActiveWeatherLocationKey(profile);
   return workouts.map((w) => {
-    if (activeCity && w.weatherCityId === activeCity && w.weatherTempC != null) {
+    if (activeKey && w.weatherCityId === activeKey && w.weatherTempC != null) {
       return w;
     }
     if (
@@ -595,7 +604,7 @@ export function attachWorkoutVo2Estimates(
 ): WorkoutSummary[] {
   const actualAge = Math.min(100, Math.max(12, Math.round(Number.isFinite(profile.age) ? profile.age : 30)));
   const maxHrUsed = estimateMaxHr(actualAge, profile.customMaxHr);
-  const applyHeatAdjustment = Boolean(profile.weatherCityId && profile.weatherHeatAdjust !== false);
+  const applyHeatAdjustment = resolveActiveWeatherLocationKey(profile) !== null;
   return scopeWorkoutsWeatherToProfile(workouts, profile).map((w) => {
     const heatEval =
       w.weatherTempC != null

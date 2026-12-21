@@ -1,4 +1,3 @@
-import { WEATHER_CITIES, type WeatherCity, type WeatherCityRegion } from '@miband-pulse/core';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, RefreshCw, Sliders } from 'lucide-react';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
@@ -11,6 +10,7 @@ interface ProfileSettingsCardProps {
   api: PulseApiClient;
   initialLoading: boolean;
   initialProfile: UserProfileSettings | null;
+  onProfileSaved?: (profile: UserProfileSettings) => void;
   onChangeLang: (lang: Lang) => void;
   onDataChanged: () => void;
   onUnauthorized?: () => void;
@@ -21,6 +21,7 @@ export function ProfileSettingsCard({
   api,
   initialLoading,
   initialProfile,
+  onProfileSaved,
   onChangeLang,
   onDataChanged,
   onUnauthorized,
@@ -91,6 +92,11 @@ export function ProfileSettingsCard({
     );
     const nextProfile: UserProfileSettings = {
       ...profile,
+      stressSource: initialProfile?.stressSource ?? profile.stressSource,
+      weatherHeatAdjust: initialProfile?.weatherHeatAdjust ?? profile.weatherHeatAdjust ?? false,
+      weatherLat: initialProfile?.weatherLat ?? profile.weatherLat ?? null,
+      weatherLon: initialProfile?.weatherLon ?? profile.weatherLon ?? null,
+      weatherTzOffsetMin: initialProfile?.weatherTzOffsetMin ?? profile.weatherTzOffsetMin ?? null,
       age: parsedAge,
       syncIntervalMinutes: parsedInterval,
       language: lang,
@@ -100,7 +106,9 @@ export function ProfileSettingsCard({
       if (!mountedRef.current || apiRef.current !== activeApi) return;
       dirtyRef.current = false;
       hydratedRef.current = true;
-      setProfile({ ...res.profile, language: lang });
+      const saved = { ...res.profile, language: lang };
+      setProfile(saved);
+      onProfileSaved?.(saved);
       setAgeDraft(String(res.profile.age));
       setSyncIntervalDraft(String(res.profile.syncIntervalMinutes));
       setSavedNotice(true);
@@ -260,32 +268,31 @@ export function ProfileSettingsCard({
         </div>
       </div>
 
-      <div>
-        <label
-          htmlFor="profile-max-hr"
-          className="mb-1 block text-xs text-zinc-600 dark:text-zinc-400"
-        >
-          {t.customMaxHr}
-        </label>
-        <input
-          id="profile-max-hr"
-          type="number"
-          min={120}
-          max={230}
-          value={profile.customMaxHr ?? ''}
-          onChange={(e) => {
-            dirtyRef.current = true;
-            setProfile({
-              ...profile,
-              customMaxHr: e.target.value ? Number(e.target.value) : null,
-            });
-          }}
-          placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
-          className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-        />
-      </div>
-
-      <div className={`grid items-end gap-3 ${IS_DEMO_MODE ? 'grid-cols-1' : 'grid-cols-2'}`}>
+      <div className="grid grid-cols-2 items-end gap-3">
+        <div>
+          <label
+            htmlFor="profile-max-hr"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
+          >
+            {t.customMaxHr}
+          </label>
+          <input
+            id="profile-max-hr"
+            type="number"
+            min={120}
+            max={230}
+            value={profile.customMaxHr ?? ''}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              setProfile({
+                ...profile,
+                customMaxHr: e.target.value ? Number(e.target.value) : null,
+              });
+            }}
+            placeholder={`${Math.round(208 - 0.7 * profile.age)} bpm`}
+            className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+          />
+        </div>
         <div>
           <label
             htmlFor="profile-sleep-need"
@@ -312,46 +319,6 @@ export function ProfileSettingsCard({
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
           </div>
         </div>
-        {!IS_DEMO_MODE && (
-          <div>
-            <label
-              htmlFor="profile-sync-interval"
-              className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
-            >
-              {t.syncInterval}
-            </label>
-            <input
-              id="profile-sync-interval"
-              type="number"
-              min={0}
-              max={1440}
-              value={syncIntervalDraft}
-              onChange={(e) => {
-                dirtyRef.current = true;
-                const val = e.target.value;
-                setSyncIntervalDraft(val);
-                const n = Number(val);
-                if (val.trim() !== '' && Number.isFinite(n)) {
-                  setProfile({ ...profile, syncIntervalMinutes: n });
-                }
-              }}
-              onBlur={() => {
-                const clamped = Math.min(
-                  1440,
-                  Math.max(
-                    0,
-                    Math.round(
-                      syncIntervalDraft.trim() === '' ? 0 : Number(syncIntervalDraft) || 0,
-                    ),
-                  ),
-                );
-                setSyncIntervalDraft(String(clamped));
-                setProfile({ ...profile, syncIntervalMinutes: clamped });
-              }}
-              className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-            />
-          </div>
-        )}
       </div>
 
       <div className="grid grid-cols-2 items-end gap-3">
@@ -412,101 +379,46 @@ export function ProfileSettingsCard({
         </div>
       </div>
 
-      <div>
-        <label
-          htmlFor="profile-stress-source"
-          className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
-        >
-          {t.stressSourceLabel}
-        </label>
-        <div className="relative">
-          <select
-            id="profile-stress-source"
-            value={profile.stressSource ?? 'autonomic'}
-            onChange={(e) => {
-              dirtyRef.current = true;
-              const next = e.target.value === 'device' ? 'device' : 'autonomic';
-              setProfile({ ...profile, stressSource: next });
-            }}
-            className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-          >
-            <option value="autonomic">{t.stressSourceAutonomic}</option>
-            <option value="device">{t.stressSourceDevice}</option>
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-        </div>
-        <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-          {t.stressSourceHint}
-        </p>
-      </div>
-
-      <div>
-        <label
-          htmlFor="profile-weather-city"
-          className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
-        >
-          {t.weatherCityLabel}
-        </label>
-        <div className="relative">
-          <select
-            id="profile-weather-city"
-            value={profile.weatherCityId ?? ''}
-            onChange={(e) => {
-              dirtyRef.current = true;
-              const nextCity = e.target.value || null;
-              setProfile({
-                ...profile,
-                weatherCityId: nextCity,
-                weatherHeatAdjust: profile.weatherHeatAdjust ?? true,
-              });
-            }}
-            className="h-10 w-full appearance-none rounded-xl border border-zinc-200 bg-zinc-50 pl-3 pr-10 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
-          >
-            <option value="">{t.weatherCityOff}</option>
-            {(
-              [
-                ['TW', t.weatherRegionTw],
-                ['CN', t.weatherRegionCn],
-                ['ASIA', t.weatherRegionAsia],
-                ['WORLD', t.weatherRegionWorld],
-              ] as Array<[WeatherCityRegion, string]>
-            ).map(([regionCode, regionLabel]) => {
-              const cities = WEATHER_CITIES.filter((c: WeatherCity) => c.region === regionCode);
-              return (
-                <optgroup key={regionCode} label={regionLabel}>
-                  {cities.map((c: WeatherCity) => (
-                    <option key={c.id} value={c.id}>
-                      {lang === 'zh-TW' ? c.nameZhTw : lang === 'zh-CN' ? c.nameZhCn : c.nameEn}
-                    </option>
-                  ))}
-                </optgroup>
-              );
-            })}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-        </div>
-        <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-          {t.weatherCityPrivacyHint}
-        </p>
-        {profile.weatherCityId && (
+      {!IS_DEMO_MODE && (
+        <div>
           <label
-            htmlFor="profile-weather-heat-adjust"
-            className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300"
+            htmlFor="profile-sync-interval"
+            className="mb-1 block text-xs leading-snug text-zinc-600 dark:text-zinc-400"
           >
-            <input
-              id="profile-weather-heat-adjust"
-              type="checkbox"
-              checked={profile.weatherHeatAdjust !== false}
-              onChange={(e) => {
-                dirtyRef.current = true;
-                setProfile({ ...profile, weatherHeatAdjust: e.target.checked });
-              }}
-              className="h-3.5 w-3.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500 dark:border-white/20 dark:bg-zinc-950"
-            />
-            <span>{t.weatherHeatAdjustLabel}</span>
+            {t.syncInterval}
           </label>
-        )}
-      </div>
+          <input
+            id="profile-sync-interval"
+            type="number"
+            min={0}
+            max={1440}
+            value={syncIntervalDraft}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              const val = e.target.value;
+              setSyncIntervalDraft(val);
+              const n = Number(val);
+              if (val.trim() !== '' && Number.isFinite(n)) {
+                setProfile({ ...profile, syncIntervalMinutes: n });
+              }
+            }}
+            onBlur={() => {
+              const clamped = Math.min(
+                1440,
+                Math.max(
+                  0,
+                  Math.round(
+                    syncIntervalDraft.trim() === '' ? 0 : Number(syncIntervalDraft) || 0,
+                  ),
+                ),
+              );
+              setSyncIntervalDraft(String(clamped));
+              setProfile({ ...profile, syncIntervalMinutes: clamped });
+            }}
+            className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-400/60 dark:focus:bg-zinc-950"
+          />
+        </div>
+      )}
 
       <button
         type="submit"

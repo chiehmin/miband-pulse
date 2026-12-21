@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { ActivityView } from '../components/ActivityView';
 import { CardioFitnessTrendChart } from '../components/charts/CardioFitnessTrendChart';
-import { ProfileSettingsCard } from '../components/settings/ProfileSettingsCard';
+import { AnalyticsPreferencesCard } from '../components/settings/AnalyticsPreferencesCard';
 import { SleepStagesCard } from '../components/today/SleepStagesCard';
 import { TodayView } from '../components/TodayView';
 import { TrendsView } from '../components/TrendsView';
@@ -262,12 +262,12 @@ describe('App render smoke check', () => {
     expect(settingsBefore.profile.stressSource).toBe('autonomic');
 
     const settingsHtml = renderToString(
-      createElement(ProfileSettingsCard, {
+      createElement(AnalyticsPreferencesCard, {
         lang: 'zh-TW',
         api: new PulseApiClient(),
         initialLoading: false,
-        initialProfile: settingsBefore.profile,
-        onChangeLang: () => {},
+        profile: settingsBefore.profile,
+        onProfileSaved: () => {},
         onDataChanged: () => {},
       }),
     );
@@ -488,14 +488,14 @@ describe('App render smoke check', () => {
       uncalibratedHtml.indexOf(copy['zh-TW'].cardioFitnessCompactHint),
     );
 
-    // Settings card exposes zero-GPS city picker and hides heat-adjust checkbox when weather is off
+    // AnalyticsPreferencesCard renders clean opt-in switch (off vs coarse location enabled)
     const api = new PulseApiClient('');
     const settingsOffHtml = renderToString(
-      createElement(ProfileSettingsCard, {
+      createElement(AnalyticsPreferencesCard, {
         lang: 'en',
         api,
         initialLoading: false,
-        initialProfile: {
+        profile: {
           age: 32,
           sex: 'male',
           customMaxHr: null,
@@ -506,23 +506,25 @@ describe('App render smoke check', () => {
           syncIntervalMinutes: 60,
           language: 'en',
           stressSource: 'autonomic',
-          weatherCityId: null,
-          weatherHeatAdjust: true,
+          weatherHeatAdjust: false,
+          weatherLat: null,
+          weatherLon: null,
+          weatherTzOffsetMin: null,
         },
-        onChangeLang: () => {},
+        onProfileSaved: () => {},
         onDataChanged: () => {},
       }),
     );
-    expect(settingsOffHtml).toContain(copy.en.weatherCityLabel);
-    expect(settingsOffHtml).toContain(copy.en.weatherCityOff);
-    expect(settingsOffHtml).not.toContain('profile-weather-heat-adjust');
+    expect(settingsOffHtml).toContain(copy.en.weatherHeatAdjustTitle.replace('&', '&amp;'));
+    expect(settingsOffHtml).toContain(copy.en.weatherLocationOff);
+    expect(settingsOffHtml).toContain('aria-checked="false"');
 
     const settingsOnHtml = renderToString(
-      createElement(ProfileSettingsCard, {
+      createElement(AnalyticsPreferencesCard, {
         lang: 'en',
         api,
         initialLoading: false,
-        initialProfile: {
+        profile: {
           age: 32,
           sex: 'male',
           customMaxHr: null,
@@ -533,14 +535,19 @@ describe('App render smoke check', () => {
           syncIntervalMinutes: 60,
           language: 'en',
           stressSource: 'autonomic',
-          weatherCityId: 'taipei',
           weatherHeatAdjust: true,
+          weatherLat: 25.0,
+          weatherLon: 121.6,
+          weatherTzOffsetMin: 480,
         },
-        onChangeLang: () => {},
+        onProfileSaved: () => {},
         onDataChanged: () => {},
       }),
     );
     expect(settingsOnHtml).toContain('profile-weather-heat-adjust');
-    expect(settingsOnHtml).toContain(copy.en.weatherHeatAdjustLabel.replace('&', '&amp;'));
+    expect(settingsOnHtml).toContain('role="switch"');
+    expect(settingsOnHtml).toContain('aria-checked="true"');
+    expect(settingsOnHtml).toContain('25.0°');
+    expect(settingsOnHtml).toContain('121.6°');
   });
 });

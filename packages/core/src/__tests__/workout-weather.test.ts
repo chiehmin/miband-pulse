@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCardioFitnessSeries,
+  buildWeatherLocationKey,
   DEFAULT_USER_PROFILE,
   evaluateHeatStress,
   evaluateWorkoutVo2Detailed,
   fetchOutdoorWorkoutWeather,
-  findWeatherCity,
-  isWorkoutTimezoneCompatibleWithCity,
+  isValidCoarseLocation,
+  isWorkoutTimezoneCompatible,
   normalizeUserProfilePatch,
+  roundCoarseCoord,
   type StoredWorkoutRow,
   type WorkoutRecord,
 } from '../index.js';
@@ -42,22 +44,19 @@ function makeOutdoorRun(
   };
 }
 
-describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Issue #59)', () => {
-  it('validates offline city timezone compatibility strictly to prevent travel misattribution', () => {
-    const taipei = findWeatherCity('taipei')!;
-    const sf = findWeatherCity('san-francisco')!;
-    expect(taipei).toBeTruthy();
-    expect(sf).toBeTruthy();
+describe('Opt-in coarse-location outdoor workout weather & heat-stress VO2 adjustment (Issue #59)', () => {
+  it('rounds coordinates to 0.1° (~11 km) and guards timezone compatibility against travel misattribution', () => {
+    expect(roundCoarseCoord(25.033964)).toBe(25.0);
+    expect(roundCoarseCoord(121.564468)).toBe(121.6);
+    expect(buildWeatherLocationKey(25.033964, 121.564468)).toBe('25.0,121.6');
+    expect(isValidCoarseLocation(25.0, 121.6)).toBe(true);
+    expect(isValidCoarseLocation(95, 121.6)).toBe(false);
+    expect(isValidCoarseLocation(null, 121.6)).toBe(false);
 
-    expect(isWorkoutTimezoneCompatibleWithCity(480, taipei)).toBe(true);
-    expect(isWorkoutTimezoneCompatibleWithCity(540, taipei)).toBe(false); // Tokyo != Taipei
-    expect(isWorkoutTimezoneCompatibleWithCity(-480, taipei)).toBe(false); // LA != Taipei
-    expect(isWorkoutTimezoneCompatibleWithCity(null, taipei)).toBe(true); // unknown TZ allowed
-
-    // DST city accepts both PST (-480) and PDT (-420)
-    expect(isWorkoutTimezoneCompatibleWithCity(-480, sf)).toBe(true);
-    expect(isWorkoutTimezoneCompatibleWithCity(-420, sf)).toBe(true);
-    expect(isWorkoutTimezoneCompatibleWithCity(-300, sf)).toBe(false);
+    expect(isWorkoutTimezoneCompatible(480, 480)).toBe(true);
+    expect(isWorkoutTimezoneCompatible(540, 480)).toBe(false); // Tokyo != Taipei
+    expect(isWorkoutTimezoneCompatible(-480, 480)).toBe(false); // LA != Taipei
+    expect(isWorkoutTimezoneCompatible(null, 480)).toBe(true); // unknown TZ allowed
   });
 
   it('keeps cool runs strictly unadjusted (1.000x) and applies bounded upward compensation in heat/humidity', () => {
@@ -92,13 +91,13 @@ describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Is
       weatherTempC: 30.5,
       weatherHumidityPct: 80,
       weatherDewPointC: 26.5,
-      weatherCityId: 'taipei',
+      weatherCityId: '25.0,121.6',
     });
     const coolRun = makeOutdoorRun('2026-12-10', {
       weatherTempC: 15.0,
       weatherHumidityPct: 65,
       weatherDewPointC: 8.5,
-      weatherCityId: 'taipei',
+      weatherCityId: '25.0,121.6',
     });
 
     const hotRaw = evaluateWorkoutVo2Detailed(hotRun, { ...ctxBase, applyHeatAdjustment: false });
@@ -113,11 +112,12 @@ describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Is
     expect(coolAdj.estimate!.vo2Max).toBe(coolRaw.estimate!.vo2Max);
   });
 
-  it('fetches Open-Meteo hourly weather only for uncached compatible outdoor workouts and skips when disabled', async () => {
+  it('fetches Open-Meteo hourly weather using coarse coords only and skips when disabled or incompatible', async () => {
     let calls = 0;
     const mockGet = async (url: string) => {
       calls += 1;
-      expect(url).toContain('latitude=25.03&longitude=121.56');
+      // Must send rounded 0.1° coordinates (never fine GPS)
+      expect(url).toContain('latitude=25&longitude=121.6');
       return {
         hourly: {
           time: [
@@ -136,13 +136,13 @@ describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Is
       makeOutdoorRun('2026-12-01'), // archive candidate
       makeOutdoorRun('2026-12-19'), // recent forecast candidate
       makeOutdoorRun('2026-12-18', { sportKey: 'indoor_running' }), // indoor -> skip
-      makeOutdoorRun('2026-12-17', { tzOffsetMin: 540 }), // Tokyo run -> skip for Taipei
-      makeOutdoorRun('2026-12-16', { weatherCityId: 'taipei', weatherTempC: 18 }), // already cached -> skip
+      makeOutdoorRun('2026-12-17', { tzOffsetMin: 540 }), // Tokyo run -> skip for UTC+8 location
+      makeOutdoorRun('2026-12-16', { weatherCityId: '25.0,121.6', weatherTempC: 18 }), // cached -> skip
     ];
 
     // Disabled -> zero HTTP requests
     const disabled = await fetchOutdoorWorkoutWeather({
-      cityId: null,
+      location: null,
       workouts,
       nowSec,
       httpGetJson: mockGet,
@@ -150,9 +150,9 @@ describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Is
     expect(disabled).toEqual([]);
     expect(calls).toBe(0);
 
-    // Enabled for Taipei -> fetches archive + recent, updates only the 2 matching outdoor runs
+    // Enabled with fine input -> rounded to coarse 25.0, 121.6 and updates only the 2 matching outdoor runs
     const updates = await fetchOutdoorWorkoutWeather({
-      cityId: 'taipei',
+      location: { lat: 25.033964, lon: 121.564468, tzOffsetMin: 480 },
       workouts,
       nowSec,
       httpGetJson: mockGet,
@@ -163,31 +163,34 @@ describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Is
       weatherTempC: 25.4,
       weatherHumidityPct: 78,
       weatherDewPointC: 21.3,
-      weatherCityId: 'taipei',
+      weatherCityId: '25.0,121.6',
     });
     expect(updates[1]).toMatchObject({
       weatherTempC: 16.2,
       weatherHumidityPct: 64,
       weatherDewPointC: 9.4,
-      weatherCityId: 'taipei',
+      weatherCityId: '25.0,121.6',
     });
   });
 
-  it('normalizes weatherCityId & weatherHeatAdjust safely and propagates weather to cardioFitnessSeries', () => {
+  it('normalizes coarse coordinates safely, clears them when turned off, and propagates to cardioFitnessSeries', () => {
     const enabled = normalizeUserProfilePatch(DEFAULT_USER_PROFILE, {
-      weatherCityId: 'TAIPEI',
       weatherHeatAdjust: true,
+      weatherLat: 25.033964,
+      weatherLon: 121.564468,
+      weatherTzOffsetMin: 480,
     });
-    expect(enabled.weatherCityId).toBe('taipei');
     expect(enabled.weatherHeatAdjust).toBe(true);
+    expect(enabled.weatherLat).toBe(25.0);
+    expect(enabled.weatherLon).toBe(121.6);
+    expect(enabled.weatherTzOffsetMin).toBe(480);
 
-    const invalidIgnored = normalizeUserProfilePatch(enabled, {
-      weatherCityId: 'unknown-mars-city',
-    });
-    expect(invalidIgnored.weatherCityId).toBe('taipei');
-
-    const cleared = normalizeUserProfilePatch(enabled, { weatherCityId: '' });
-    expect(cleared.weatherCityId).toBeNull();
+    // Turning weatherHeatAdjust off clears coordinates completely
+    const disabled = normalizeUserProfilePatch(enabled, { weatherHeatAdjust: false });
+    expect(disabled.weatherHeatAdjust).toBe(false);
+    expect(disabled.weatherLat).toBeNull();
+    expect(disabled.weatherLon).toBeNull();
+    expect(disabled.weatherTzOffsetMin).toBeNull();
 
     const series = buildCardioFitnessSeries({
       age: 32,
@@ -198,13 +201,13 @@ describe('Privacy-first outdoor workout weather & heat-stress VO2 adjustment (Is
           weatherTempC: 29.0,
           weatherHumidityPct: 80,
           weatherDewPointC: 25.1,
-          weatherCityId: 'taipei',
+          weatherCityId: '25.0,121.6',
         }),
         makeOutdoorRun('2026-12-15', {
           weatherTempC: 15.5,
           weatherHumidityPct: 65,
           weatherDewPointC: 8.9,
-          weatherCityId: 'taipei',
+          weatherCityId: '25.0,121.6',
         }),
       ],
       resolveRhrForDate: () => 52,

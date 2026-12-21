@@ -8,7 +8,7 @@ import {
   StressSample,
   WorkoutRecord,
 } from '../domain/types.js';
-import { isValidWeatherCityId } from '../weather/cities.js';
+import { isValidCoarseLocation, roundCoarseCoord } from '../weather/location.js';
 
 export const DEFAULT_USER_ID = 'default';
 
@@ -29,10 +29,14 @@ export interface UserProfileSettings {
   syncIntervalMinutes: number;
   language: ProfileLanguage;
   stressSource: StressSourcePreference;
-  /** Opt-in offline city ID for outdoor workout weather lookup (null = disabled, zero network calls). */
-  weatherCityId?: string | null;
-  /** When `weatherCityId` is set, apply conservative heat-stress VO2 max compensation in hot/humid runs. */
+  /** Opt-in outdoor running weather & heat-stress VO2 max compensation (off by default). */
   weatherHeatAdjust?: boolean;
+  /** Coarse latitude rounded to 0.1° (~11 km city-level accuracy, never exact GPS). */
+  weatherLat?: number | null;
+  /** Coarse longitude rounded to 0.1° (~11 km city-level accuracy, never exact GPS). */
+  weatherLon?: number | null;
+  /** Recorded UTC offset in minutes when coarse location was captured. */
+  weatherTzOffsetMin?: number | null;
 }
 
 export const DEFAULT_USER_PROFILE: UserProfileSettings = {
@@ -46,14 +50,43 @@ export const DEFAULT_USER_PROFILE: UserProfileSettings = {
   syncIntervalMinutes: 60,
   language: 'zh-TW',
   stressSource: 'autonomic',
-  weatherCityId: null,
-  weatherHeatAdjust: true,
+  weatherHeatAdjust: false,
+  weatherLat: null,
+  weatherLon: null,
+  weatherTzOffsetMin: null,
 };
 
 export function normalizeUserProfilePatch(
   current: UserProfileSettings,
   partial: Partial<UserProfileSettings>,
 ): UserProfileSettings {
+  const nextWeatherHeatAdjust =
+    typeof partial.weatherHeatAdjust === 'boolean'
+      ? partial.weatherHeatAdjust
+      : Boolean(current.weatherHeatAdjust);
+  const rawLat =
+    partial.weatherLat === null
+      ? null
+      : typeof partial.weatherLat === 'number'
+        ? partial.weatherLat
+        : (current.weatherLat ?? null);
+  const rawLon =
+    partial.weatherLon === null
+      ? null
+      : typeof partial.weatherLon === 'number'
+        ? partial.weatherLon
+        : (current.weatherLon ?? null);
+  const hasValidLoc = nextWeatherHeatAdjust && isValidCoarseLocation(rawLat, rawLon);
+  const rawTz =
+    partial.weatherTzOffsetMin === null
+      ? null
+      : typeof partial.weatherTzOffsetMin === 'number' &&
+          Number.isFinite(partial.weatherTzOffsetMin) &&
+          partial.weatherTzOffsetMin >= -720 &&
+          partial.weatherTzOffsetMin <= 840
+        ? Math.round(partial.weatherTzOffsetMin)
+        : (current.weatherTzOffsetMin ?? null);
+
   return {
     age:
       typeof partial.age === 'number' && partial.age >= 10 && partial.age <= 110
@@ -113,16 +146,10 @@ export function normalizeUserProfilePatch(
       partial.stressSource === 'autonomic' || partial.stressSource === 'device'
         ? partial.stressSource
         : current.stressSource,
-    weatherCityId:
-      partial.weatherCityId === null || partial.weatherCityId === ''
-        ? null
-        : typeof partial.weatherCityId === 'string' && isValidWeatherCityId(partial.weatherCityId)
-          ? partial.weatherCityId.trim().toLowerCase()
-          : (current.weatherCityId ?? null),
-    weatherHeatAdjust:
-      typeof partial.weatherHeatAdjust === 'boolean'
-        ? partial.weatherHeatAdjust
-        : (current.weatherHeatAdjust ?? true),
+    weatherHeatAdjust: hasValidLoc,
+    weatherLat: hasValidLoc ? roundCoarseCoord(rawLat as number) : null,
+    weatherLon: hasValidLoc ? roundCoarseCoord(rawLon as number) : null,
+    weatherTzOffsetMin: hasValidLoc ? rawTz : null,
   };
 }
 

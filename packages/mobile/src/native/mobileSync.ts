@@ -8,6 +8,7 @@ import {
   fetchOutdoorWorkoutWeather,
   formatDateInTz,
   isScheduledSyncDue,
+  isValidCoarseLocation,
   MiAuthExpiredError,
   MiHttpTransport,
   MobileSyncPhase,
@@ -239,14 +240,20 @@ export class MobileSyncManager {
     if (this.disposed) return 0;
     const expectedGen = this.generation;
     const profile = await this.store.getUserProfile();
-    if (!profile.weatherCityId) return 0;
+    if (!profile.weatherHeatAdjust || !isValidCoarseLocation(profile.weatherLat, profile.weatherLon)) {
+      return 0;
+    }
     const timeZone = this.getTimeZone();
     const todayIso = formatDateInTz(Math.floor(Date.now() / 1000), timeZone);
     const startDate = shiftIsoDate(todayIso, -120);
     const workouts = await this.store.getWorkoutsByDateRange(startDate, todayIso);
     if (workouts.length === 0) return 0;
     const updates = await fetchOutdoorWorkoutWeather({
-      cityId: profile.weatherCityId,
+      location: {
+        lat: profile.weatherLat as number,
+        lon: profile.weatherLon as number,
+        tzOffsetMin: profile.weatherTzOffsetMin ?? null,
+      },
       workouts,
     });
     if (updates.length === 0 || this.disposed || this.generation !== expectedGen) return 0;

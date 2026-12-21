@@ -15,6 +15,7 @@ import {
   resetAnalyticsFallbackCacheForTests,
   sanitizeAnalyticsDeviceModel,
   setAnalyticsEnabled,
+  trackFeatureFlagChanged,
   trackHeartbeat,
   trackMiLoginResult,
   trackMiRegionChanged,
@@ -1209,5 +1210,47 @@ describe('Umami cookieless anonymous app analytics', () => {
       UMAMI_FALLBACK_ENDPOINT,
       UMAMI_ENDPOINT,
     ]);
+  });
+
+  it('tracks non-PII feature flags in daily_active and feature_flag_changed events without coordinates', async () => {
+    const calls: Call[] = [];
+    const fetchImpl = createMockFetch(calls);
+
+    await trackHeartbeat({
+      lang: 'zh-TW',
+      theme: 'dark',
+      getSnapshot: async () => ({
+        ...snapshot,
+        stressSource: 'device',
+        weatherHeatAdjust: true,
+      }),
+      force: true,
+      nowMs: NOW,
+      versionOverride: '0.2.7',
+      fetchImpl,
+    });
+
+    const daily = umamiEvents(calls).find((e) => e.name === 'daily_active');
+    expect(daily?.data).toMatchObject({
+      stress_source: 'device',
+      weather_heat_adjust: true,
+    });
+    expect(JSON.stringify(daily?.data)).not.toMatch(/weatherLat|weatherLon|25\.0|121\.6/);
+
+    calls.length = 0;
+    const ok = await trackFeatureFlagChanged('weather_heat_adjust', true, {
+      force: true,
+      versionOverride: '0.2.7',
+      fetchImpl,
+    });
+    expect(ok).toBe(true);
+    const toggleEv = umamiEvents(calls).find((e) => e.name === 'feature_flag_changed');
+    expect(toggleEv).toMatchObject({
+      name: 'feature_flag_changed',
+      data: {
+        feature: 'weather_heat_adjust',
+        value: true,
+      },
+    });
   });
 });

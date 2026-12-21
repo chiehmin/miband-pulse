@@ -31,6 +31,8 @@ export {
   type HeartbeatSnapshot,
   isDailySnapshotReady,
   type MiLoginStep,
+  type TrackedFeatureFlag,
+  trackFeatureFlagChanged,
   trackHeartbeat,
   trackMiLoginResult,
   trackMiRegionChanged,

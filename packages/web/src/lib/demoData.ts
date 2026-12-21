@@ -1,6 +1,7 @@
 import {
   buildDailyOverview,
   buildTrends,
+  buildWeatherLocationKey,
   estimateDewPointC,
   formatDateInTz,
   HeartRateSample,
@@ -298,7 +299,7 @@ class DemoPulseDataReader implements PulseDataReader {
           weatherTempC,
           weatherHumidityPct,
           weatherDewPointC,
-          weatherCityId: 'taipei',
+          weatherCityId: '25.0,121.6',
         });
       } else if (isCyclingDay) {
         const wStart = dayStart + 17 * 3600 + 30 * 60;
@@ -523,12 +524,14 @@ class DemoPulseDataReader implements PulseDataReader {
   }
 
   getWorkoutsByDateRange(startDate: string, endDate: string): StoredWorkoutRow[] {
-    const activeCity = this.member.profile.weatherCityId ?? null;
+    const p = this.member.profile;
+    const activeKey =
+      p.weatherHeatAdjust && p.weatherLat != null && p.weatherLon != null
+        ? buildWeatherLocationKey(p.weatherLat, p.weatherLon)
+        : null;
     return this.workouts
       .filter((w) => w.date >= startDate && w.date <= endDate)
-      .map((w) =>
-        activeCity && w.weatherTempC != null ? { ...w, weatherCityId: activeCity } : w,
-      );
+      .map((w) => (activeKey && w.weatherTempC != null ? { ...w, weatherCityId: activeKey } : w));
   }
 }
 
@@ -553,8 +556,10 @@ const demoMembers: DemoMemberState[] = [
       syncIntervalMinutes: 60,
       language: 'zh-TW',
       stressSource: 'autonomic',
-      weatherCityId: 'taipei',
       weatherHeatAdjust: true,
+      weatherLat: 25.0,
+      weatherLon: 121.6,
+      weatherTzOffsetMin: 480,
     },
     miStatus: {
       connected: true,
@@ -604,8 +609,10 @@ const demoMembers: DemoMemberState[] = [
       syncIntervalMinutes: 60,
       language: 'zh-TW',
       stressSource: 'autonomic',
-      weatherCityId: null,
-      weatherHeatAdjust: true,
+      weatherHeatAdjust: false,
+      weatherLat: null,
+      weatherLon: null,
+      weatherTzOffsetMin: null,
     },
     miStatus: {
       connected: true,

@@ -2,7 +2,14 @@ import { getCurrentAppVersion } from '../appUpdate';
 import { shiftIsoDate } from '../format';
 import type { Lang } from '../i18n';
 import type { Theme } from '../theme';
-import type { DailyOverview, MiStatusResponse, SyncStatusInfo, TrendsResponse } from '../types';
+import type {
+  DailyOverview,
+  MiStatusResponse,
+  StressSourcePreference,
+  SyncStatusInfo,
+  TrendsResponse,
+  UserProfileSettings,
+} from '../types';
 import { classifyErrorMessage, sanitizeAnalyticsDeviceModel } from './errorClassifier';
 import {
   canSendAnalytics,
@@ -44,6 +51,10 @@ export interface HeartbeatSnapshot {
   workouts7d: number;
   /** True when recent sleep data includes overnight HRV. */
   hasHrv: boolean;
+  /** Active daytime stress engine preference (`autonomic` or `device`). */
+  stressSource?: StressSourcePreference;
+  /** True when opt-in outdoor running weather/heat VO2 compensation is enabled. */
+  weatherHeatAdjust?: boolean;
   /** True while initial/background sync is still in progress; defers daily_active until settled. */
   syncing?: boolean;
   /** Explicit readiness gate override (defaults to `miConnected && !syncing`). */
@@ -60,6 +71,7 @@ export interface AnalyticsApiSource {
   getMiStatus(): Promise<MiStatusResponse>;
   getToday(): Promise<DailyOverview>;
   getTrends(days?: number): Promise<TrendsResponse>;
+  getSettings?(): Promise<{ profile: UserProfileSettings }>;
 }
 
 /**
@@ -158,12 +170,23 @@ export async function collectAnalyticsSnapshot(
             fallbackTrends?.hrvBaselineMean != null,
         );
 
+  const settingsRes = api.getSettings
+    ? await api.getSettings().catch(() => null)
+    : null;
+  const profile = settingsRes?.profile ?? null;
+  const stressSource: StressSourcePreference =
+    profile?.stressSource === 'device' ? 'device' : 'autonomic';
+  const weatherHeatAdjust = Boolean(
+    profile?.weatherHeatAdjust && profile?.weatherLat != null && profile?.weatherLon != null,
+  );
+
   return {
     miConnected: true,
     miRegion: status.region,
     deviceModel: statusDeviceModel ?? today.syncStatus?.deviceModel ?? null,
     workouts7d,
     hasHrv,
+    ...(profile ? { stressSource, weatherHeatAdjust } : {}),
     syncing: activeSync || Boolean(today.syncing),
     readyForDaily: true,
   };
@@ -455,6 +478,8 @@ async function runHeartbeat(
           device_model: sanitizeAnalyticsDeviceModel(snapshot.deviceModel),
           workouts_7d: Math.max(0, Math.round(snapshot.workouts7d)),
           has_hrv: Boolean(snapshot.hasHrv),
+          stress_source: snapshot.stressSource ?? 'autonomic',
+          weather_heat_adjust: Boolean(snapshot.weatherHeatAdjust),
           install_age: installAgeBucket(plan.firstSeenMs, nowMs),
         });
         if (ok) {
@@ -576,6 +601,20 @@ export function trackMiLoginResult(
     data.error_code = classifyErrorMessage(message);
   }
   return sendAdHocEvent('mi_login_result', data, options);
+}
+
+/**
+ * Reports when a user toggles an opt-in analytics/feature flag in Settings
+ * (strictly non-PII enum/boolean values — never coordinates or health metrics).
+ */
+export type TrackedFeatureFlag = 'weather_heat_adjust' | 'stress_source';
+
+export function trackFeatureFlagChanged(
+  feature: TrackedFeatureFlag,
+  value: string | boolean,
+  options: AdHocTrackOptions = {},
+): Promise<boolean> {
+  return sendAdHocEvent('feature_flag_changed', { feature, value }, options);
 }
 
 /**
