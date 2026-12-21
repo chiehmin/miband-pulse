@@ -31,7 +31,7 @@ import {
   type WorkoutSummary,
 } from './dashboardHelpers.js';
 import { calculateBmrKcal } from './energy.js';
-import { calculateCardioFitness } from './fitness.js';
+import { buildCardioFitnessSeries, calculateCardioFitness } from './fitness.js';
 import {
   assembleTrendsSpo2FromBatch,
   mergeMissingHrMaps,
@@ -128,6 +128,18 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     weightKg: profile.weightKg,
     restingHrBaseline: fitnessRhrBaseline,
     workouts: allWorkouts.filter((w) => w.date >= fitnessWindowStart && w.date <= endDate),
+  });
+  const rangeStart = shiftIsoDate(endDate, -(clampedDays - 1));
+  const cardioFitnessSeries = buildCardioFitnessSeries({
+    age: profile.age,
+    sex: profile.sex,
+    customMaxHr: profile.customMaxHr,
+    weightKg: profile.weightKg,
+    workouts: allWorkouts,
+    resolveRhrForDate: computeRollingRhrBaseline,
+    rangeStart,
+    endDate,
+    preferredMethod: cardioFitness.method,
   });
   // Match buildDailyOverview(w.date): evaluate each workout's VO2 max using the rolling 60-day
   // RHR baseline as of that workout's own date rather than endDate's baseline.
@@ -409,6 +421,7 @@ export function computeTrends(snapshot: TrendsSnapshot): TrendsResponse {
     rhrBaselineStd,
     trainingLoad,
     cardioFitness,
+    cardioFitnessSeries,
     avgActiveCalories,
     bmrCalories,
     avgStress,

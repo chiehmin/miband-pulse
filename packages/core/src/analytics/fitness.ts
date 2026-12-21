@@ -49,8 +49,31 @@ export interface CardioFitnessResult {
   normRange: Vo2NormRange;
 }
 
+export interface CardioFitnessTrendPoint {
+  date: string;
+  startTime: number;
+  distanceM: number;
+  durationSec: number;
+  avgHr: number;
+  /** Average pace in seconds per km (`durationSec / (distanceM / 1000)`). */
+  avgPaceSecPerKm: number;
+  /** Average horizontal speed in meters per minute (`distanceM / (durationSec / 60)`). */
+  speedMPerMin: number;
+  /** Aerobic efficiency (`speedMPerMin / avgHr`, unit: `m/beat`). Higher = faster pace at lower HR. */
+  aerobicEfficiency: number;
+  /** Single-session estimated VO2 max (mL/kg/min) using the workout's rolling 60-day RHR baseline. */
+  estimatedVo2: number;
+  /** Chronological clamped EWMA smoothed VO2 max (mL/kg/min) as of this session. */
+  smoothedVo2: number;
+  method: 'running_calibrated' | 'walking_calibrated';
+}
+
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 function clamp(n: number, lo: number, hi: number): number {
@@ -450,4 +473,130 @@ export function calculateCardioFitness(input: {
     restingHrUsed,
     normRange,
   };
+}
+
+/**
+ * Builds a chronological per-session VO2 max & aerobic efficiency (`speedMPerMin / avgHr`, m/beat)
+ * trend series from qualifying flat outdoor runs (or brisk walks when walk-calibrated).
+ *
+ * Evaluates every deduplicated workout up to `endDate` using that workout's own rolling 60-day
+ * RHR baseline (matching `attachWorkoutVo2Estimates` and `buildDailyOverview`), smooths the
+ * session VO2 series with the exact same clamped EWMA recurrence as `aggregateVo2MaxEwma`
+ * (seeding seamlessly from prior workouts in `workouts` before `rangeStart`), and returns the
+ * points falling inside `[rangeStart, endDate]`.
+ */
+export type DatedWorkoutRecord = WorkoutRecord & { date: string };
+
+export function buildCardioFitnessSeries(input: {
+  age: number;
+  sex: 'male' | 'female' | 'other';
+  customMaxHr?: number | null;
+  weightKg?: number | null;
+  workouts: DatedWorkoutRecord[];
+  resolveRhrForDate: (date: string) => number | null;
+  rangeStart: string;
+  endDate: string;
+  preferredMethod?: CardioFitnessMethod;
+}): CardioFitnessTrendPoint[] {
+  const rawAge = Number.isFinite(input.age) ? input.age : 30;
+  const actualAge = Math.min(100, Math.max(12, Math.round(rawAge)));
+  const maxHrUsed = estimateMaxHr(actualAge, input.customMaxHr);
+
+  const chronological = dedupeStoredWorkouts(input.workouts)
+    .filter((w) => w.date <= input.endDate)
+    .sort((a, b) => a.startTime - b.startTime);
+
+  const runSessions: Array<{
+    w: DatedWorkoutRecord;
+    vo2Max: number;
+    method: 'running_calibrated';
+  }> = [];
+  const walkSessions: Array<{
+    w: DatedWorkoutRecord;
+    vo2Max: number;
+    method: 'walking_calibrated';
+  }> = [];
+
+  for (const w of chronological) {
+    const rhr = input.resolveRhrForDate(w.date);
+    if (rhr == null || !Number.isFinite(rhr)) continue;
+    const evalResult = evaluateWorkoutVo2Detailed(w, {
+      actualAge,
+      sex: input.sex,
+      maxHrUsed,
+      restingHrUsed: round1(rhr),
+      weightKg: input.weightKg,
+    });
+    const est = evalResult.estimate;
+    if (!est) continue;
+    if (est.method === 'running_calibrated') {
+      runSessions.push({ w, vo2Max: est.vo2Max, method: 'running_calibrated' });
+    } else {
+      walkSessions.push({ w, vo2Max: est.vo2Max, method: 'walking_calibrated' });
+    }
+  }
+
+  let chosen: Array<{
+    w: DatedWorkoutRecord;
+    vo2Max: number;
+    method: 'running_calibrated' | 'walking_calibrated';
+  }>;
+  if (input.preferredMethod === 'running_calibrated') {
+    chosen = runSessions;
+  } else if (input.preferredMethod === 'walking_calibrated') {
+    chosen = walkSessions;
+  } else {
+    chosen = runSessions.length > 0 ? runSessions : walkSessions;
+  }
+
+  if (chosen.length === 0) return [];
+
+  let ewma = 0;
+  const points: CardioFitnessTrendPoint[] = [];
+  for (let i = 0; i < chosen.length; i++) {
+    const { w, vo2Max, method } = chosen[i];
+    if (i === 0) {
+      ewma = vo2Max;
+    } else if (i === 1) {
+      ewma = (chosen[0].vo2Max + vo2Max) / 2;
+    } else {
+      const step = clamp(vo2Max - ewma, -VO2_EWMA_MAX_STEP, VO2_EWMA_MAX_STEP);
+      ewma += VO2_EWMA_ALPHA * step;
+    }
+
+    if (w.date < input.rangeStart) continue;
+    if (
+      w.distanceM == null ||
+      !Number.isFinite(w.distanceM) ||
+      w.distanceM <= 0 ||
+      !Number.isFinite(w.durationSec) ||
+      w.durationSec <= 0 ||
+      w.avgHr == null ||
+      !Number.isFinite(w.avgHr) ||
+      w.avgHr <= 0
+    ) {
+      continue;
+    }
+
+    const speedMPerMin = w.distanceM / (w.durationSec / 60);
+    const avgPaceSecPerKm = Math.round(w.durationSec / (w.distanceM / 1000));
+    const aerobicEfficiency = round2(speedMPerMin / w.avgHr);
+    if (!Number.isFinite(speedMPerMin) || !Number.isFinite(aerobicEfficiency)) continue;
+
+    points.push({
+      date: w.date,
+      startTime: w.startTime,
+      distanceM: Math.round(w.distanceM),
+      durationSec: Math.round(w.durationSec),
+      avgHr: Math.round(w.avgHr),
+      avgPaceSecPerKm,
+      speedMPerMin: round1(speedMPerMin),
+      aerobicEfficiency,
+      estimatedVo2: vo2Max,
+      smoothedVo2: round1(ewma),
+      method,
+    });
+  }
+
+  return points;
 }

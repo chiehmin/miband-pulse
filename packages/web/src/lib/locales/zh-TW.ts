@@ -225,6 +225,16 @@ export const zhTW = {
     '尚無合格的戶外有氧紀錄。佩戴手環完成一次 15 分鐘以上平地戶外跑步（≥ 1.5 km）或戶外快走（≥ 1.6 km、時速 ≥ 5 km/h，需於「設定」填寫體重）後，即可推算 VO₂ max 與體能年齡。',
   tipCardioFitness:
     '依近 60 天真實戶外有氧運動推算並採近因加權 EWMA 平滑：有戶外跑步（≥15 分、≥1.5 km）採 ACSM 跑步公式（慢於 7\'30"/km 慢跑區間套用平滑經濟性補償）；否則改採戶外快走（≥15 分、≥1.6 km、時速 ≥5 km/h，需先於設定填寫體重）Rockport 公式，自動排除坡度起伏與忘記停錶等異常紀錄，再依同齡常模換算體能年齡。',
+  cardioTrendTitle: '體能趨勢',
+  cardioTrendTabVo2: 'VO₂ max',
+  cardioTrendTabEfficiency: '有氧效率',
+  cardioTrendEwmaLabel: '趨勢',
+  cardioTrendSessionLabel: '單次',
+  cardioTrendAvgLabel: '均值',
+  cardioTrendSessionsUnit: '次',
+  cardioTrendWalksUnit: '次',
+  tipCardioTrend:
+    '追蹤平地戶外有氧的單次推估 VO₂ max（圓點＋EWMA 平滑趨勢線）與有氧效率（速度 ÷ 平均心率，單位 m/beat）。m/beat 越高代表同樣心率下能跑出更快配速。',
   workoutsTitle: '運動紀錄明細',
   todayWorkoutsTitle: '今日運動紀錄',
   workoutsEmpty: '這段期間尚未同步到運動紀錄。佩戴手環紀錄運動後，回到「今日」同步即可顯示。',

@@ -245,8 +245,15 @@ class DemoPulseDataReader implements PulseDataReader {
         const wStart = dayStart + 18 * 3600 + 15 * 60;
         const durationSec = isHillyTrailDay ? 2700 : 2100 + Math.round(u1 * 900);
         const wEnd = wStart + durationSec;
-        const distanceM = isHillyTrailDay ? 6200 : Math.round((durationSec / basePace) * 1000);
-        const avgHr = isHillyTrailDay ? 158 : Math.round(146 + (u2 - 0.5) * 8);
+        // Realistic 60-day aerobic training block: pace quickens by ~8 s/km and avg HR drops
+        // by ~4 bpm from 60 days ago to today so Demo mode showcases VO2 max & aerobic
+        // efficiency progression cleanly while preserving natural session-to-session variance.
+        const aerobicProgress = Math.max(0, Math.min(1, 1 - daysAgo / 60));
+        const runPace = basePace + Math.round((1 - aerobicProgress) * 8);
+        const distanceM = isHillyTrailDay ? 6200 : Math.round((durationSec / runPace) * 1000);
+        const avgHr = isHillyTrailDay
+          ? 158
+          : Math.round(145 + (1 - aerobicProgress) * 4 + (u2 - 0.5) * 6);
         const maxHr = avgHr + 16;
         const cal = Math.round((durationSec / 60) * (isAlex ? 10.8 : 8.9));
         workoutWindow = { start: wStart, end: wEnd, peakHr: avgHr };
@@ -264,7 +271,7 @@ class DemoPulseDataReader implements PulseDataReader {
           maxHr,
           minHr: avgHr - 28,
           avgPaceSecPerKm: Math.round(durationSec / (distanceM / 1000)),
-          maxSpeedKmh: Math.round((3600 / (basePace - 35)) * 10) / 10,
+          maxSpeedKmh: Math.round((3600 / (runPace - 35)) * 10) / 10,
           steps: Math.round((durationSec / 60) * 170),
           avgCadence: 168 + Math.round(u3 * 6),
           zonesSec: {

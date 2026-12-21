@@ -12,6 +12,7 @@ export type {
   CardioFitnessMethod,
   CardioFitnessRating,
   CardioFitnessResult,
+  CardioFitnessTrendPoint,
   ComparisonMetricKey,
   ComparisonMetricRow,
   ComparisonSentiment,

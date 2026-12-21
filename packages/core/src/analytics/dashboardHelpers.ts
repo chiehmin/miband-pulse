@@ -12,7 +12,11 @@ import type {
 import { isValidTzOffsetMin, shiftIsoDate } from '../time/index.js';
 import type { PeriodComparisonResult } from './comparison.js';
 import { calculateHrEnergy, type SleepInterval } from './energy.js';
-import { type CardioFitnessResult, evaluateWorkoutVo2Detailed } from './fitness.js';
+import {
+  type CardioFitnessResult,
+  type CardioFitnessTrendPoint,
+  evaluateWorkoutVo2Detailed,
+} from './fitness.js';
 import type { HealthMonitorResult } from './healthMonitor.js';
 import type { HrvStatusResult, RecoveryResult } from './recovery.js';
 import {
@@ -98,6 +102,8 @@ export interface TrendsResponse {
   rhrBaselineStd: number | null;
   trainingLoad: TrainingLoadSummary;
   cardioFitness: CardioFitnessResult;
+  /** Chronological per-session VO2 max & aerobic efficiency points within the selected range. */
+  cardioFitnessSeries?: CardioFitnessTrendPoint[];
   avgActiveCalories: number | null;
   bmrCalories: number | null;
   avgStress: number | null;

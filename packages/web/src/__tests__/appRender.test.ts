@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { ActivityView } from '../components/ActivityView';
+import { CardioFitnessTrendChart } from '../components/charts/CardioFitnessTrendChart';
 import { ProfileSettingsCard } from '../components/settings/ProfileSettingsCard';
 import { SleepStagesCard } from '../components/today/SleepStagesCard';
 import { TodayView } from '../components/TodayView';
@@ -392,5 +393,55 @@ describe('App render smoke check', () => {
     expect(napOnlyHtml).toContain('13:55');
     expect(napOnlyHtml).toContain('35m');
     expect(napOnlyHtml).not.toContain(copy['zh-TW'].deepRemLabel);
+  });
+
+  it('renders VO2 max & running aerobic efficiency trend chart inside ActivityView and falls back cleanly for < 2 runs (#11)', async () => {
+    const trends60 = await demoApiRequest<TrendsResponse>('/api/dashboard/trends?days=60');
+    const series = trends60.cardioFitnessSeries ?? [];
+    expect(series.length).toBeGreaterThanOrEqual(15);
+    // Demo progression: VO2 max & aerobic efficiency trend upward over 60D
+    expect(series[series.length - 1].smoothedVo2).toBeGreaterThan(series[0].smoothedVo2);
+    expect(series[series.length - 1].aerobicEfficiency).toBeGreaterThan(series[0].aerobicEfficiency);
+
+    for (const lang of ['en', 'zh-TW', 'zh-CN'] as const) {
+      const html = renderToString(
+        createElement(ActivityView, {
+          lang,
+          trends: trends60,
+          days: 60,
+          onChangeDays: () => {},
+        }),
+      );
+      expect(html).toContain(copy[lang].cardioTrendTitle);
+      expect(html).toContain(copy[lang].cardioTrendTabVo2);
+      expect(html).toContain(copy[lang].cardioTrendTabEfficiency);
+      expect(html).not.toContain('NaN');
+      expect(html).not.toContain('Infinity');
+    }
+
+    // Efficiency mode renders valid SVG without NaN/Infinity
+    const effHtml = renderToString(
+      createElement(CardioFitnessTrendChart, {
+        lang: 'en',
+        points: series,
+        normMid: trends60.cardioFitness.normRange.normMid,
+        defaultMetric: 'efficiency',
+      }),
+    );
+    expect(effHtml).toContain('m/beat');
+    expect(effHtml).toContain('<svg');
+    expect(effHtml).not.toContain('NaN');
+
+    // Graceful fallback when fewer than 2 qualifying sessions exist in range
+    const sparseHtml = renderToString(
+      createElement(ActivityView, {
+        lang: 'en',
+        trends: { ...trends60, cardioFitnessSeries: series.slice(0, 1) },
+        days: 7,
+        onChangeDays: () => {},
+      }),
+    );
+    expect(sparseHtml).toContain(copy.en.cardioFitnessTitle);
+    expect(sparseHtml).not.toContain(copy.en.cardioTrendTitle);
   });
 });

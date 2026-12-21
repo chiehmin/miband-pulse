@@ -2,6 +2,7 @@ import { Flame, Footprints, HeartPulse } from 'lucide-react';
 import { copy, Lang } from '../lib/i18n';
 import { CardioFitnessRating, TrainingLoadStatus, TrendsResponse } from '../lib/types';
 import { CaloriesTrendChart } from './charts/CaloriesTrendChart';
+import { CardioFitnessTrendChart } from './charts/CardioFitnessTrendChart';
 import { InfoTip } from './InfoTip';
 import { DayRangeToggle } from './ui';
 import { WorkoutsCard } from './WorkoutsCard';
@@ -262,7 +263,14 @@ export function ActivityView({
                       mL/kg/min
                     </p>
                   )}
-                  {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
+                  {(trends?.cardioFitnessSeries?.length ?? 0) >= 2 && (
+                  <CardioFitnessTrendChart
+                    lang={lang}
+                    points={trends!.cardioFitnessSeries!}
+                    normMid={fitness.normRange?.normMid ?? null}
+                  />
+                )}
+                {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
                     <p className="pt-0.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
                       {t.cardioFitnessHillyExcludedHint.replace(
                         '{n}',
@@ -401,6 +409,13 @@ export function ActivityView({
                       </div>
                     );
                   })()}
+                {(trends?.cardioFitnessSeries?.length ?? 0) >= 2 && (
+                  <CardioFitnessTrendChart
+                    lang={lang}
+                    points={trends!.cardioFitnessSeries!}
+                    normMid={fitness.normRange?.normMid ?? null}
+                  />
+                )}
                 {(fitness.excludedHillyWorkoutsCount ?? 0) > 0 && (
                   <p className="mt-3 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                     {t.cardioFitnessHillyExcludedHint.replace(
