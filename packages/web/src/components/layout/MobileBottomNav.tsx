@@ -21,7 +21,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       aria-label="Primary"
       className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200/85 bg-white dark:border-white/10 dark:bg-zinc-950 md:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-2 pt-1.5">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;

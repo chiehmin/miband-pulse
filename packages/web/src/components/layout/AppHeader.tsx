@@ -7,6 +7,7 @@ import {
   Flame,
   Moon,
   Settings,
+  Sparkles,
   Sun,
   User,
 } from 'lucide-react';
@@ -17,7 +18,7 @@ import type { Theme } from '../../lib/theme';
 import type { AuthUser, FamilyMemberSummary } from '../../lib/types';
 import { LanguageSwitcher } from '../LanguageSwitcher';
 
-export type AppTab = 'today' | 'trends' | 'activity' | 'settings';
+export type AppTab = 'today' | 'trends' | 'activity' | 'ai' | 'settings';
 
 export function buildNavItems(lang: Lang, dict?: CopyDict) {
   const t = dict ?? copy[lang];
@@ -25,6 +26,7 @@ export function buildNavItems(lang: Lang, dict?: CopyDict) {
     { id: 'today' as const, label: t.tabToday, icon: Activity },
     { id: 'trends' as const, label: t.tabTrends, icon: BarChart3 },
     { id: 'activity' as const, label: t.tabActivity, icon: Flame },
+    { id: 'ai' as const, label: t.tabAi, icon: Sparkles },
     { id: 'settings' as const, label: t.tabSettings, icon: Settings },
   ];
 }

@@ -5,9 +5,13 @@ import {
   ensureLocaleLoaded,
   ErrorBoundary,
   registerLocalApiAdapter,
+  registerAiHttpTransport,
+  registerAiSecretStore,
   resolveInitialLang,
 } from '@miband-pulse/web';
 import './mobile.css';
+import { isNativeAiHttpAvailable, createNativeAiHttpTransport } from './native/aiHttpTransport';
+import { isNativeAiSecretStoreAvailable, NativeAiSecretStore } from './native/aiSecretStore';
 import { createCapacitorHttpTransport } from './native/capacitorHttpTransport';
 import { createMobileBackendAdapter } from './native/mobileBackend';
 import {
@@ -55,6 +59,13 @@ async function bootstrapMobileApp(): Promise<void> {
     const store = createDefaultHealthStore();
     const credentials = new NativeSecureCredentialStore();
     const transport = createCapacitorHttpTransport();
+
+    if (isNativeAiSecretStoreAvailable()) {
+      registerAiSecretStore(new NativeAiSecretStore());
+    }
+    if (isNativeAiHttpAvailable()) {
+      registerAiHttpTransport(createNativeAiHttpTransport());
+    }
 
     const { adapter, syncManager } = createMobileBackendAdapter({
       store,

@@ -54,13 +54,20 @@ const ActivityView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
 );
+const AiView = lazy(() =>
+  import('./components/AiView').then((m) => ({ default: m.AiView })),
+);
 const UnlockScreen = IS_MOBILE_BUILD
   ? null
   : lazy(() => import('./components/UnlockScreen').then((m) => ({ default: m.UnlockScreen })));
 
 function resolveInitialTab(): AppTab {
   const param = new URLSearchParams(window.location.search).get('tab');
-  return param === 'today' || param === 'trends' || param === 'activity' || param === 'settings'
+  return param === 'today' ||
+    param === 'trends' ||
+    param === 'activity' ||
+    param === 'ai' ||
+    param === 'settings'
     ? param
     : 'today';
 }
@@ -413,7 +420,8 @@ export function App() {
     if (
       initialDashLoadedRef.current ||
       tabRef.current === 'trends' ||
-      tabRef.current === 'activity'
+      tabRef.current === 'activity' ||
+      tabRef.current === 'ai'
     ) {
       trendsFetchedForApiRef.current = api;
       void loadTrends(trendDays);
@@ -424,7 +432,10 @@ export function App() {
   // kick off the initial trends fetch immediately once.
   useEffect(() => {
     if (!api) return;
-    if ((tab === 'trends' || tab === 'activity') && trendsFetchedForApiRef.current !== api) {
+    if (
+      (tab === 'trends' || tab === 'activity' || tab === 'ai') &&
+      trendsFetchedForApiRef.current !== api
+    ) {
       trendsFetchedForApiRef.current = api;
       void loadTrends(trendDaysRef.current);
     }
@@ -495,11 +506,35 @@ export function App() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+      if (
+        next === 'ai' &&
+        selectedDateRef.current &&
+        todayDateRef.current &&
+        selectedDateRef.current !== todayDateRef.current
+      ) {
+        handleGoToday();
+      }
       setTab(next);
       window.scrollTo({ top: 0 });
     },
-    [tab],
+    [tab, handleGoToday],
   );
+
+  const handleOpenAiSettings = useCallback(() => {
+    setTab('settings');
+    window.scrollTo({ top: 0 });
+    const scrollToCard = (attempt: number) => {
+      const el = document.getElementById('ai-settings-card');
+      if (el) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      if (attempt < 12) {
+        window.setTimeout(() => scrollToCard(attempt + 1), 150);
+      }
+    };
+    window.setTimeout(() => scrollToCard(0), 120);
+  }, []);
 
   async function handleSyncNow() {
     const activeApi = apiRef.current;
@@ -796,6 +831,31 @@ export function App() {
                       days={trendDays}
                       loading={trendsLoading}
                       onChangeDays={setTrendDays}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              )}
+              {tab === 'ai' && (
+                <ErrorBoundary key="ai">
+                  <Suspense
+                    fallback={
+                      <div className="space-y-4">
+                        <div className="h-36 animate-pulse rounded-2xl bg-zinc-200/70 dark:bg-zinc-900/70" />
+                        <div className="h-24 animate-pulse rounded-2xl bg-zinc-200/70 dark:bg-zinc-900/70" />
+                        <div className="h-44 animate-pulse rounded-2xl bg-zinc-200/70 dark:bg-zinc-900/70" />
+                      </div>
+                    }
+                  >
+                    <AiView
+                      key={`ai-${currentUser?.id ?? 'default'}`}
+                      lang={lang}
+                      userId={currentUser?.id ?? 'default'}
+                      dayData={dayData}
+                      trends={trends}
+                      loading={loading || trendsLoading}
+                      keyboardOpen={keyboardOpen}
+                      onGoSettings={() => handleSelectTab('settings')}
+                      onGoAiSettings={handleOpenAiSettings}
                     />
                   </Suspense>
                 </ErrorBoundary>

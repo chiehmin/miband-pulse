@@ -50,7 +50,7 @@ Modern Xiaomi wearables (like **Mi Band 11** / **Mi Band 10 Pro** and Xiaomi wat
 
 ### What MiBand Pulse Calculates
 
-Every metric is implemented transparently in [`packages/core/src/analytics/`](packages/core/src/analytics) and organized across **4 clean tabs** (`Today`, `Trends`, `Activity`, `Settings`):
+Every metric is implemented transparently in [`packages/core/src/analytics/`](packages/core/src/analytics) and organized across **5 clean tabs** (`Today`, `Trends`, `Activity`, `AI`, `Settings`):
 
 | Metric | What It Measures |
 |---|---|
@@ -62,6 +62,10 @@ Every metric is implemented transparently in [`packages/core/src/analytics/`](pa
 | **Today vs. 7D vs. 30D Comparison** | Leakage-free `[D-7..D-1]` & `[D-30..D-1]` comparison table across 9 recovery & activity metrics with polarity-aware deltas |
 | **Elevation-Aware VO₂ max & Fitness Age** | Flat outdoor run (ACSM) & brisk walk (Rockport) calibration with automatic hill & forgotten-timer filtering, per-workout VO₂ max & FRIEND age norms |
 | **Training Load (ACWR) & Workouts** | 7-day acute vs. 28-day chronic balance, weekly Z2+ cardio goal, sport-filterable workout logs with expandable HR zones/pace/elevation/SpO₂ & Flex-HR calorie burn |
+
+### Optional: AI Health Analysis
+
+Bring your own key for an OpenAI-compatible provider (DeepSeek, OpenAI, OpenRouter, Moonshot or a custom endpoint) and open the **AI** tab for a conversation grounded in your recent health summary. The settings card can fetch the provider's model list, supports reasoning-model parameter compatibility, and shows the health-data snapshot before data leaves the app. Chat and in-flight thinking survive in-app tab switches, with a **Stop generating** action, safe Markdown rendering and light/dark styling. The feature is optional and sends data only to the provider you configure. See [AI Health Analysis](docs/ai-health-analysis.md) for setup, privacy details and limitations.
 
 ### Spotlight: Health Monitor (Body Anomaly Radar)
 
