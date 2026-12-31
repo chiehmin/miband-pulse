@@ -191,6 +191,32 @@ describe('Physiology algorithm upgrades (EWMA ACWR, Karvonen %HRR, Flex-HR/NEAT,
     expect(ladderStrain.zones.zone5).toBe(10);
   });
 
+  it.each([
+    { seconds: 89, step: 1, minutes: 1 },
+    { seconds: 90, step: 1, minutes: 2 },
+    { seconds: 91, step: 1, minutes: 2 },
+    { seconds: 90, step: 5, minutes: 2 },
+    { seconds: 90, step: 15, minutes: 2 },
+  ])(
+    'rounds $seconds seconds in Z2 to $minutes min at $step-second intervals',
+    ({ seconds, step, minutes }) => {
+      // Start below Z1 so the first sample's inferred duration adds no zone time.
+      const base = 1765200000;
+      const samples = [{ timestamp: base, bpm: 60 }];
+      for (let t = step; t <= seconds; t += step) {
+        samples.push({ timestamp: base + t, bpm: 138 }); // 65% HRR
+      }
+
+      const { zones } = calculateDailyStrain(samples, {
+        age: 30,
+        sex: 'other',
+        restingHr: 60,
+        customMaxHr: 180,
+      });
+      expect(zones.zone2).toBe(minutes);
+    },
+  );
+
   it('P0-3: uses Spurr Flex-HR, continuous Keytel Eq2, cycling-safe NEAT, and calibrated resolveActiveCalories priority', () => {
     // 1. Keytel Eq2 continuity (uncalibrated FRIEND norm vs calibrated VO2) & extreme demographic safety
     const uncal = keytelKcalPerMin(145, 70, 35, 'male', null);

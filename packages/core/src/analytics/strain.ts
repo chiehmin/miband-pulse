@@ -178,6 +178,10 @@ export function resolveEffectiveMaxHrForDate(
   );
 }
 
+function emptyZones() {
+  return { zone1: 0, zone2: 0, zone3: 0, zone4: 0, zone5: 0 };
+}
+
 /**
  * Computes daily cardiovascular strain using Banister's exponential TRIMP model:
  *   %HRR = clamp((HR - RHR) / (HRmax - RHR), 0, 1.05)
@@ -206,8 +210,6 @@ export function calculateDailyStrain(
   const a = options.sex === 'male' ? 0.64 : options.sex === 'female' ? 0.86 : 0.75;
   const k = options.sex === 'male' ? 1.92 : options.sex === 'female' ? 1.67 : 1.8;
 
-  const zones: HrZonesMinutes = { zone1: 0, zone2: 0, zone3: 0, zone4: 0, zone5: 0 };
-
   if (samples.length === 0) {
     return {
       strainPct: 0,
@@ -218,7 +220,7 @@ export function calculateDailyStrain(
       peakBpm: null,
       avgBpm: null,
       sampleCount: 0,
-      zones,
+      zones: emptyZones(),
     };
   }
 
@@ -275,10 +277,12 @@ export function calculateDailyStrain(
       peakBpm: null,
       avgBpm: null,
       sampleCount: 0,
-      zones,
+      zones: emptyZones(),
     };
   }
 
+  // Sum seconds so fractional minutes don't drift below a half-minute rounding boundary.
+  const zoneSeconds = emptyZones();
   let totalTrimp = 0;
   let peakBpm = 0;
   let weightedBpmSum = 0;
@@ -288,25 +292,25 @@ export function calculateDailyStrain(
     const s = sorted[i];
     if (s.bpm > peakBpm) peakBpm = s.bpm;
 
-    const inferBoundaryMin = (): number => {
+    const inferBoundarySec = (): number => {
       const next = sorted[i + 1];
       if (next) {
         const nextGap = next.timestamp - s.timestamp;
-        if (nextGap > 0 && nextGap < 60) return nextGap / 60;
+        if (nextGap > 0 && nextGap < 60) return nextGap;
       }
-      return 1;
+      return 60;
     };
 
-    let dtMin = i === 0 ? inferBoundaryMin() : 1;
+    let dtSec = i === 0 ? inferBoundarySec() : 60;
     let effectiveBpm = s.bpm;
     if (i > 0) {
       const gapSec = s.timestamp - sorted[i - 1].timestamp;
       if (gapSec <= 0) continue;
       if (gapSec > 900) {
         // Off-wrist gap (> 15 min): credit only a single slice (inferred for 1s bursts, else 1 min)
-        dtMin = inferBoundaryMin();
+        dtSec = inferBoundarySec();
       } else {
-        dtMin = Math.min(10, gapSec / 60);
+        dtSec = Math.min(600, gapSec);
         // For multi-minute periodic gaps, use midpoint HR so isolated spikes don't inflate the whole interval
         if (gapSec > 60) {
           effectiveBpm = (sorted[i - 1].bpm + s.bpm) / 2;
@@ -314,17 +318,18 @@ export function calculateDailyStrain(
       }
     }
 
+    const dtMin = dtSec / 60;
     weightedBpmSum += effectiveBpm * dtMin;
     totalWeightMin += dtMin;
 
     const hrr = Math.max(0, Math.min(1.05, (effectiveBpm - restingHr) / hrrSpan));
     // Karvonen %HRR five-zone model (Swain & Leutholtz 1997; ACSM): anchors intensity to
     // personal Heart Rate Reserve rather than raw %HRmax so low-RHR users aren't over-credited.
-    if (hrr >= 0.9) zones.zone5 += dtMin;
-    else if (hrr >= 0.8) zones.zone4 += dtMin;
-    else if (hrr >= 0.7) zones.zone3 += dtMin;
-    else if (hrr >= 0.6) zones.zone2 += dtMin;
-    else if (hrr >= 0.5) zones.zone1 += dtMin;
+    if (hrr >= 0.9) zoneSeconds.zone5 += dtSec;
+    else if (hrr >= 0.8) zoneSeconds.zone4 += dtSec;
+    else if (hrr >= 0.7) zoneSeconds.zone3 += dtSec;
+    else if (hrr >= 0.6) zoneSeconds.zone2 += dtSec;
+    else if (hrr >= 0.5) zoneSeconds.zone1 += dtSec;
 
     if (hrr > 0.25) {
       // Smooth quadratic ramp from light daily movement (0.25 HRR, weight 0.12)
@@ -354,11 +359,11 @@ export function calculateDailyStrain(
     avgBpm: totalWeightMin > 0 ? Math.round(weightedBpmSum / totalWeightMin) : null,
     sampleCount: sorted.length,
     zones: {
-      zone1: Math.round(zones.zone1),
-      zone2: Math.round(zones.zone2),
-      zone3: Math.round(zones.zone3),
-      zone4: Math.round(zones.zone4),
-      zone5: Math.round(zones.zone5),
+      zone1: Math.round(zoneSeconds.zone1 / 60),
+      zone2: Math.round(zoneSeconds.zone2 / 60),
+      zone3: Math.round(zoneSeconds.zone3 / 60),
+      zone4: Math.round(zoneSeconds.zone4 / 60),
+      zone5: Math.round(zoneSeconds.zone5 / 60),
     },
   };
 }
