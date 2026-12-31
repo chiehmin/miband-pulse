@@ -25,3 +25,11 @@ export type { PingResult } from './lib/api';
 export type { Theme } from './lib/theme';
 export { ensureLocaleLoaded } from './lib/i18n';
 export { resolveInitialLang } from './lib/connection';
+export { registerAiHttpTransport } from './lib/ai/transport';
+export type {
+  AiHttpRequest,
+  AiHttpResponse,
+  AiHttpTransport,
+} from './lib/ai/transport';
+export { registerAiSecretStore } from './lib/ai/settings';
+export type { AiSecretStore } from './lib/ai/settings';

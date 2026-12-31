@@ -14,6 +14,7 @@ import type {
 } from '../lib/types';
 import { AppFooter, DONATE_URL } from './AppFooter';
 import { AccountCard } from './settings/AccountCard';
+import { AiSettingsCard } from './settings/AiSettingsCard';
 import { AnalyticsPreferencesCard } from './settings/AnalyticsPreferencesCard';
 import { AppUpdateAndPrivacyCard } from './settings/AppUpdateAndPrivacyCard';
 import { FamilyMembersCard } from './settings/FamilyMembersCard';
@@ -207,6 +208,8 @@ export function SettingsView({
         onUnauthorized={onUnauthorized}
         onSyncBusyChange={setSyncBusy}
       />
+
+      <AiSettingsCard lang={lang} />
 
       <ProfileSettingsCard
         lang={lang}
