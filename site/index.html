@@ -1338,7 +1338,7 @@
       /* Quick start */
       section[id],
       #android-download,
-      #altstore-source,
+      #ios-download,
       #nightly-channel,
       #docker-deploy {
         scroll-margin-top: 100px;
@@ -2128,10 +2128,16 @@
             <span>Google Play</span>
             <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
           </a>
-          <a class="store-chip" href="#altstore-source" data-umami-event="hero-appstore-status">
+          <a
+            class="store-chip is-live"
+            href="https://apps.apple.com/app/id6853649802"
+            target="_blank"
+            rel="noopener"
+            data-umami-event="hero-appstore"
+          >
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
             <span>App Store</span>
-            <span class="store-tag"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">上架準備中</span><span lang="zh-CN">上架准备中</span><span lang="en">Coming Soon</span></span>
+            <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
           </a>
         </div>
 
@@ -2500,7 +2506,7 @@
           </div>
           <div class="step reveal">
             <h3><span lang="zh-TW">安裝手機 App</span><span lang="zh-CN">安装手机 App</span><span lang="en">Install the App</span></h3>
-            <p><span lang="zh-TW">從 Google Play 下載 Android 版（或側載 APK），iOS 可透過 AltStore／IPA 安裝。</span><span lang="zh-CN">从 Google Play 下载 Android 版（或侧载 APK），iOS 可通过 AltStore／IPA 安装。</span><span lang="en">Install on Android from Google Play (or sideload the APK), or on iOS via AltStore / IPA.</span></p>
+            <p><span lang="zh-TW">從 Google Play（Android）或 App Store（iOS）下載安裝，也可於下方取得獨立 APK／IPA。</span><span lang="zh-CN">从 Google Play（Android）或 App Store（iOS）下载安装，也可在下方获取独立 APK／IPA。</span><span lang="en">Install from Google Play (Android) or the App Store (iOS), or grab the standalone APK / IPA below.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh-TW">登入小米帳號</span><span lang="zh-CN">登录小米账号</span><span lang="en">Link Mi account</span></h3>
@@ -2650,9 +2656,9 @@
           <div class="eyebrow"><span lang="zh-TW">下載與快速開始</span><span lang="zh-CN">下载与快速开始</span><span lang="en">Download &amp; quick start</span></div>
           <h2><span lang="zh-TW">在手機上下載安裝，馬上開用</span><span lang="zh-CN">在手机上下载安装，立刻开启</span><span lang="en">Install on your phone in minutes</span></h2>
           <p class="sub">
-            <span lang="zh-TW"><strong>Android 已於 Google Play 正式上架，並保留獨立 APK 側載；App Store 上架準備中</strong>，iOS 可先透過 AltStore／IPA 側載體驗，資料全留手機本機。</span>
-            <span lang="zh-CN"><strong>Android 已在 Google Play 正式上架，并保留独立 APK 侧载；App Store 上架准备中</strong>，iOS 可先通过 AltStore／IPA 侧载体验，数据全留手机本地。</span>
-            <span lang="en"><strong>Now live on Google Play for Android (with standalone APK sideloading); App Store coming soon</strong> — preview on iOS via AltStore / IPA in the meantime.</span>
+            <span lang="zh-TW"><strong>Android（Google Play）與 iOS（App Store）皆已正式上架</strong>，也保留獨立 APK 與未簽章 IPA 供手動安裝，資料全留手機本機。</span>
+            <span lang="zh-CN"><strong>Android（Google Play）与 iOS（App Store）均已正式上架</strong>，也保留独立 APK 与未签名 IPA 供手动安装，数据全留手机本地。</span>
+            <span lang="en"><strong>Now live on Google Play (Android) and the App Store (iOS)</strong>, with standalone APK and unsigned IPA downloads also available — all data stays on your phone.</span>
           </p>
         </div>
 
@@ -2677,16 +2683,16 @@
                 <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
               </div>
               <p class="platform-desc">
-                <span lang="zh-TW">推薦透過 <strong>Google Play</strong> 直接安裝並享自動更新；無法使用商店時也可直接下載獨立 <code>.apk</code> 側載安裝，所有資料均留在本機。</span>
-                <span lang="zh-CN">推荐通过 <strong>Google Play</strong> 直接安装并享自动更新；无法使用商店（如中国大陆设备）时也可直接下载独立 <code>.apk</code> 侧载安装，所有数据均留在本地。</span>
-                <span lang="en">Install from <strong>Google Play</strong> for automatic updates, or sideload the standalone signed <code>.apk</code> on devices without Google Play — all data stays on your phone.</span>
+                <span lang="zh-TW">推薦透過 <strong>Google Play</strong> 直接安裝並享自動更新；無法使用商店時也可直接下載獨立 <code>.apk</code> 手動安裝，所有資料均留在本機。</span>
+                <span lang="zh-CN">推荐通过 <strong>Google Play</strong> 直接安装并享自动更新；无法使用商店（如中国大陆设备）时也可直接下载独立 <code>.apk</code> 手动安装，所有数据均留在本地。</span>
+                <span lang="en">Install from <strong>Google Play</strong> for automatic updates, or download the standalone signed <code>.apk</code> on devices without Google Play — all data stays on your phone.</span>
               </p>
               <ul class="mini-steps">
                 <li>
                   <span class="n">1</span>
                   <span lang="zh-TW">點擊下方 <strong>Google Play</strong> 安裝（無商店請改點 <strong>下載 APK</strong> 並允許安裝）</span>
                   <span lang="zh-CN">点击下方 <strong>Google Play</strong> 安装（无商店请改点 <strong>下载 APK</strong> 并允许安装）</span>
-                  <span lang="en">Tap <strong>Google Play</strong> below (or <strong>Download APK</strong> to sideload)</span>
+                  <span lang="en">Tap <strong>Google Play</strong> below (or <strong>Download APK</strong> to install manually)</span>
                 </li>
                 <li>
                   <span class="n">2</span>
@@ -2745,7 +2751,7 @@
           </div>
 
           <!-- iOS Card -->
-          <div class="platform-card ios reveal" id="altstore-source">
+          <div class="platform-card ios reveal" id="ios-download">
             <div>
               <div class="platform-head">
                 <h3 class="platform-title">
@@ -2756,36 +2762,36 @@
                 </h3>
                 <span class="ver-pill" data-latest-ipa-version>__LATEST_IPA_VERSION__</span>
               </div>
-              <div class="store-notice">
+              <div class="store-notice is-live">
                 <span class="store-notice-main">
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
                   <span>App Store</span>
                 </span>
-                <span class="store-tag"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">上架準備中</span><span lang="zh-CN">上架准备中</span><span lang="en">Coming Soon</span></span>
+                <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
               </div>
               <p class="platform-desc">
-                <span lang="zh-TW">App Store 上架前可先透過免費 <strong>AltStore</strong> 安裝——使用一般免費 Apple ID 即可，日後新版會自動通知更新。</span>
-                <span lang="zh-CN">App Store 上架前可先通过免费 <strong>AltStore</strong> 安装——使用普通免费 Apple ID 即可，日后新版会自动通知更新。</span>
-                <span lang="en">While the App Store release is in preparation, install with free <strong>AltStore</strong> using a regular Apple ID — with automatic update alerts.</span>
+                <span lang="zh-TW">推薦透過 <strong>App Store</strong> 直接安裝並享自動更新；如需手動安裝，也可自行下載未簽章 <code>.ipa</code> 並使用 <strong>Sideloadly</strong> 安裝，所有資料均留在本機。</span>
+                <span lang="zh-CN">推荐通过 <strong>App Store</strong> 直接安装并享自动更新；无法使用商店（如中国大陆地区）时也可自行下载未签名 <code>.ipa</code> 并使用 <strong>Sideloadly</strong> 安装，所有数据均留在本地。</span>
+                <span lang="en">Install from the <strong>App Store</strong> for automatic updates, or download the unsigned <code>.ipa</code> and install it yourself with <strong>Sideloadly</strong> — all data stays on your phone.</span>
               </p>
               <ul class="mini-steps">
                 <li>
                   <span class="n">1</span>
-                  <span lang="zh-TW">先以電腦在 iPhone 安裝 <strong>AltStore</strong>（免費 Apple ID）</span>
-                  <span lang="zh-CN">先用电脑在 iPhone 安装 <strong>AltStore</strong>（免费 Apple ID）</span>
-                  <span lang="en">Install <strong>AltStore</strong> on iPhone from macOS/Windows</span>
+                  <span lang="zh-TW">點擊下方 <strong>App Store</strong> 安裝（或點 <strong>下載 IPA</strong> 自行以 Sideloadly 安裝）</span>
+                  <span lang="zh-CN">点击下方 <strong>App Store</strong> 安装（或点 <strong>下载 IPA</strong> 自行用 Sideloadly 安装）</span>
+                  <span lang="en">Tap <strong>App Store</strong> below (or <strong>Download IPA</strong> to install with Sideloadly)</span>
                 </li>
                 <li>
                   <span class="n">2</span>
-                  <span lang="zh-TW">用 Safari 點下方<strong>「一鍵加入 AltStore」</strong></span>
-                  <span lang="zh-CN">用 Safari 点击下方<strong>「一键加入 AltStore」</strong></span>
-                  <span lang="en">Tap <strong>Add to AltStore</strong> in iPhone Safari</span>
+                  <span lang="zh-TW">開啟 App，可先試用範例資料或直接登入小米帳號</span>
+                  <span lang="zh-CN">打开 App，可先试用示例数据或直接登录小米账号</span>
+                  <span lang="en">Open the app — try sample data or sign in to Mi Account</span>
                 </li>
                 <li>
                   <span class="n">3</span>
-                  <span lang="zh-TW">在 AltStore 內完成安裝；與電腦同 Wi-Fi 時會自動保持有效</span>
-                  <span lang="zh-CN">在 AltStore 内完成安装；与电脑同 Wi-Fi 时会自动保持有效</span>
-                  <span lang="en">Install inside AltStore; stays active automatically over home Wi-Fi</span>
+                  <span lang="zh-TW">自動補齊 60 天基準線；商店版自動更新，憑證僅存本機 Keychain</span>
+                  <span lang="zh-CN">自动补齐 60 天基线；商店版自动更新，凭证仅存本地 Keychain</span>
+                  <span lang="en">Backfills a 60-day baseline; store auto-updates, login stays in Keychain</span>
                 </li>
               </ul>
             </div>
@@ -2793,50 +2799,40 @@
             <div class="platform-actions">
               <div class="platform-btns">
                 <a
+                  id="ios-appstore-btn"
                   class="btn btn-primary btn-sm"
-                  href="altstore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-source.json"
-                  data-umami-event="add-altstore-source"
-                >
-                  <span lang="zh-TW">一鍵加入 AltStore</span><span lang="zh-CN">一键加入 AltStore</span><span lang="en">Add to AltStore</span>
-                </a>
-                <a
-                  class="btn btn-ghost btn-sm"
-                  href="https://altstore.io/"
+                  href="https://apps.apple.com/app/id6853649802"
                   target="_blank"
                   rel="noopener"
-                  data-umami-event="get-altstore"
+                  data-umami-event="open-app-store"
                 >
-                  <span lang="zh-TW">下載 AltStore</span><span lang="zh-CN">下载 AltStore</span><span lang="en">Get AltStore</span>
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
+                  <span lang="zh-TW">前往 App Store</span>
+                  <span lang="zh-CN">前往 App Store</span>
+                  <span lang="en">Get on App Store</span>
                 </a>
-              </div>
-              <div class="platform-foot">
-                <a
-                  href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md"
-                  target="_blank"
-                  rel="noopener"
-                  data-umami-event="open-ios-sideload-guide"
-                >
-                  <span lang="zh-TW">完整 iOS 安裝指南</span><span lang="zh-CN">完整 iOS 安装指南</span><span lang="en">Full iOS guide</span>
-                </a>
-                <span>·</span>
                 <a
                   id="ios-ipa-link"
+                  class="btn btn-ghost btn-sm"
                   href="__LATEST_IPA_URL__"
                   data-umami-event="download-ios-ipa"
                 >
-                  <span lang="zh-TW">手動下載 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
-                  <span lang="zh-CN">手动下载 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
-                  <span lang="en">Manual IPA (<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>)</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+                  <span lang="zh-TW">下載 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
+                  <span lang="zh-CN">下载 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
+                  <span lang="en">Download IPA (<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>)</span>
+                </a>
+              </div>
+              <div class="platform-foot">
+                <span>iOS 15.0+</span>
+                <span>·</span>
+                <a href="https://github.com/chiehmin/miband-pulse/releases" target="_blank" rel="noopener">
+                  <span lang="zh-TW">查看歷史版本</span><span lang="zh-CN">查看历史版本</span><span lang="en">All releases</span>
                 </a>
                 <span>·</span>
-                <button
-                  type="button"
-                  class="foot-btn copy-inline"
-                  data-copy-text="https://cmwang.dev/miband-pulse/altstore-source.json"
-                  data-umami-event="copy-altstore-source"
-                >
-                  <span lang="zh-TW">複製軟體源網址</span><span lang="zh-CN">复制软件源地址</span><span lang="en">Copy source URL</span>
-                </button>
+                <span lang="zh-TW">IPA 可自行下載後使用 Sideloadly 安裝</span>
+                <span lang="zh-CN">IPA 可自行下载后使用 Sideloadly 安装</span>
+                <span lang="en">Unsigned IPA can be installed yourself via Sideloadly</span>
               </div>
             </div>
           </div>
@@ -2846,9 +2842,9 @@
           <div class="star-callout-copy">
             <strong>
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.2 2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.15l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95L12 2.2Z" /></svg>
-              <span lang="zh-TW">喜歡 MiBand Pulse，或正在等 App Store 上架嗎？</span>
-              <span lang="zh-CN">喜欢 MiBand Pulse，或正在等 App Store 上架吗？</span>
-              <span lang="en">Like MiBand Pulse, or waiting for the App Store release?</span>
+              <span lang="zh-TW">喜歡 MiBand Pulse 嗎？</span>
+              <span lang="zh-CN">喜欢 MiBand Pulse 吗？</span>
+              <span lang="en">Like MiBand Pulse?</span>
             </strong>
             <p>
               <span lang="zh-TW">歡迎到 GitHub 點一顆 Star 收藏支持——你的星星是持續免費無廣告維護最大的動力，也方便日後隨時回來追蹤新版本與新裝置相容。</span>
@@ -2875,9 +2871,9 @@
             <div class="nightly-summary-copy">
               <div class="nightly-summary-title">
                 <span class="nightly-pill">Nightly</span>
-                <span lang="zh-TW">搶先體驗測試通道（APK · AltStore · 網頁 Demo）</span>
-                <span lang="zh-CN">抢先体验测试通道（APK · AltStore · 网页 Demo）</span>
-                <span lang="en">Nightly Preview (APK · AltStore · Web Demo)</span>
+                <span lang="zh-TW">搶先體驗測試通道（APK · IPA · 網頁 Demo）</span>
+                <span lang="zh-CN">抢先体验测试通道（APK · IPA · 网页 Demo）</span>
+                <span lang="en">Nightly Preview (APK · IPA · Web Demo)</span>
               </div>
               <p>
                 <span lang="zh-TW">一般使用者請安裝上方正式版；想搶先試用新功能再展開此區。</span>
@@ -2924,39 +2920,29 @@
             <!-- iOS Nightly -->
             <div class="nightly-col">
               <div>
-                <h3>iOS Nightly (AltStore)</h3>
+                <h3>iOS Nightly (IPA)</h3>
                 <p>
-                  <span lang="zh-TW">加入 Nightly 軟體源後下拉即更新，設定頁標示 <code>-nightly+sha</code>。</span>
-                  <span lang="zh-CN">添加 Nightly 软件源后下拉即更新，设置页标示 <code>-nightly+sha</code>。</span>
-                  <span lang="en">Add once in AltStore and pull to refresh; Settings shows <code>-nightly+sha</code>.</span>
+                  <span lang="zh-TW">未簽章預覽版，可自行下載後使用 Sideloadly 安裝，設定頁標示 <code>-nightly+sha</code>。</span>
+                  <span lang="zh-CN">未签名预览版，可自行下载后使用 Sideloadly 安装，设置页标示 <code>-nightly+sha</code>。</span>
+                  <span lang="en">Unsigned preview IPA — download and install yourself via Sideloadly; Settings shows <code>-nightly+sha</code>.</span>
                 </p>
               </div>
               <div class="platform-actions">
                 <div class="platform-btns">
                   <a
                     class="btn btn-violet btn-xs"
-                    href="altstore://source?url=https%3A%2F%2Fcmwang.dev%2Fmiband-pulse%2Faltstore-nightly-source.json"
-                    data-umami-event="add-altstore-nightly-source"
-                  >
-                    <span lang="zh-TW">一鍵加入 AltStore</span><span lang="zh-CN">一键加入 AltStore</span><span lang="en">Add to AltStore</span>
-                  </a>
-                  <a
-                    class="btn btn-ghost btn-xs"
                     href="https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa"
                     data-umami-event="download-ios-nightly-ipa"
                   >
-                    <span lang="zh-TW">下載 Nightly IPA</span><span lang="zh-CN">下载 Nightly IPA</span><span lang="en">Direct IPA</span>
+                    <span lang="zh-TW">下載 Nightly IPA</span><span lang="zh-CN">下载 Nightly IPA</span><span lang="en">Download Nightly IPA</span>
                   </a>
                 </div>
                 <div class="platform-foot">
-                  <button
-                    type="button"
-                    class="foot-btn copy-inline"
-                    data-copy-text="https://cmwang.dev/miband-pulse/altstore-nightly-source.json"
-                    data-umami-event="copy-altstore-nightly-source"
-                  >
-                    <span lang="zh-TW">複製 Nightly 軟體源網址</span><span lang="zh-CN">复制 Nightly 软件源地址</span><span lang="en">Copy Nightly source URL</span>
-                  </button>
+                  <span>iOS 15.0+</span>
+                  <span>·</span>
+                  <a href="https://github.com/chiehmin/miband-pulse/releases/tag/nightly" target="_blank" rel="noopener">
+                    <span lang="zh-TW">查看建置紀錄</span><span lang="zh-CN">查看构建记录</span><span lang="en">Build notes</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -3011,8 +2997,8 @@
                 <span lang="en">Self-Hosted Web App (Docker / Node.js)</span>
               </h3>
               <p>
-                <span lang="zh-TW">若需要 24 小時自動同步、多人共用、瀏覽器 Web App（加入主畫面免重簽）或 Apple Health 匯出，也提供自架版本。</span>
-                <span lang="zh-CN">若需要 24 小时自动同步、多人共用、浏览器 Web App（添加到主屏幕免续签）或 Apple 健康导出，也提供自建版本。</span>
+                <span lang="zh-TW">若需要 24 小時自動同步、多人共用、瀏覽器 Web App（可加入主畫面）或 Apple Health 匯出，也提供自架版本。</span>
+                <span lang="zh-CN">若需要 24 小时自动同步、多人共用、浏览器 Web App（可添加到主屏幕）或 Apple 健康导出，也提供自建版本。</span>
                 <span lang="en">Optional self-hosted Web App (add to home screen in Chrome or Safari) with 24/7 sync, multi-user accounts, and Apple Health export.</span>
               </p>
             </div>
@@ -3121,9 +3107,9 @@
                 <span lang="en">Do I need a server? Are my Xiaomi credentials or health data sent to third parties?</span>
               </summary>
               <p>
-                <span lang="zh-TW">不需要伺服器，Android 從 Google Play 安裝（或直接下載 APK 側載）、iOS 透過 AltStore 安裝 IPA 即可在手機本機獨立運作。小米登入憑證加密存放於 Android Keystore 或 iOS 僅限本機 Keychain，僅直連小米官方端點（account.xiaomi.com 與 *.hlth.io.mi.com），所有健康資料絕不經過任何開發者伺服器。若需要 24 小時背景同步或家人多帳號，也可選配 Docker 自架。</span>
-                <span lang="zh-CN">不需要服务器，Android 从 Google Play 安装（或直接下载 APK 侧载）、iOS 通过 AltStore 安装 IPA 即可在手机本地独立运行。小米登录凭证加密保存在 Android Keystore 或 iOS 仅限本地 Keychain，仅直连小米官方接口（account.xiaomi.com 与 *.hlth.io.mi.com），健康数据绝不经过任何开发者服务器。如需 24 小时后台同步或家庭多账号，也可选配 Docker 自建。</span>
-                <span lang="en">No server is needed — install from Google Play on Android (or sideload the APK) or via AltStore (IPA) on iOS, and everything runs locally on your phone. Credentials are encrypted in Android Keystore or local-only iOS Keychain and connect strictly to official Xiaomi endpoints (account.xiaomi.com and *.hlth.io.mi.com) with zero developer health servers. Optional Docker self-hosting is also available for 24/7 sync.</span>
+                <span lang="zh-TW">不需要伺服器，Android 從 Google Play、iOS 從 App Store 安裝即可在手機本機獨立運作（亦提供獨立 APK 與未簽章 IPA 供自行下載安裝）。小米登入憑證加密存放於 Android Keystore 或 iOS 僅限本機 Keychain，僅直連小米官方端點（account.xiaomi.com 與 *.hlth.io.mi.com），所有健康資料絕不經過任何開發者伺服器。若需要 24 小時背景同步或家人多帳號，也可選配 Docker 自架。</span>
+                <span lang="zh-CN">不需要服务器，Android 从 Google Play、iOS 从 App Store 安装即可在手机本地独立运行（亦提供独立 APK 与未签名 IPA 供自行下载安装）。小米登录凭证加密保存在 Android Keystore 或 iOS 仅限本地 Keychain，仅直连小米官方接口（account.xiaomi.com 与 *.hlth.io.mi.com），健康数据绝不经过任何开发者服务器。如需 24 小时后台同步或家庭多账号，也可选配 Docker 自建。</span>
+                <span lang="en">No server is needed — install from Google Play on Android or the App Store on iOS (standalone APK and unsigned IPA downloads are also available), and everything runs locally on your phone. Credentials are encrypted in Android Keystore or local-only iOS Keychain and connect strictly to official Xiaomi endpoints (account.xiaomi.com and *.hlth.io.mi.com) with zero developer health servers. Optional Docker self-hosting is also available for 24/7 sync.</span>
               </p>
             </details>
 
@@ -3219,7 +3205,6 @@
           <a href="#start">Android / iOS</a> ·
           <a href="#faq">FAQ</a> ·
           <a href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener">Wiki</a> ·
-          <a href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ios-sideload.md" target="_blank" rel="noopener"><span lang="zh-TW">iOS 安裝指南</span><span lang="zh-CN">iOS 安装指南</span><span lang="en">iOS Install Guide</span></a> ·
           <a href="https://github.com/chiehmin/miband-pulse" target="_blank" rel="noopener">GitHub</a> ·
           <a href="./privacy.html"><span lang="zh-TW">隱私權</span><span lang="zh-CN">隐私权</span><span lang="en">Privacy</span></a> ·
           <a href="./terms.html"><span lang="zh-TW">條款</span><span lang="zh-CN">条款</span><span lang="en">Terms</span></a> ·
@@ -3241,21 +3226,18 @@
             htmlLang: 'zh-Hant',
             slug: 'zh-tw',
             title: 'MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷',
-            copiedSource: '✓ 已複製軟體源網址',
             copiedCode: '✓ 已複製',
           },
           'zh-CN': {
             htmlLang: 'zh-Hans',
             slug: 'zh-cn',
             title: 'MiBand Pulse — 小米手环免费开源 App：WHOOP 风格恢复度、HRV、异常雷达与运动负载',
-            copiedSource: '✓ 已复制软件源地址',
             copiedCode: '✓ 已复制',
           },
           en: {
             htmlLang: 'en',
             slug: 'en',
             title: 'MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV & Strain App for Xiaomi Mi Band',
-            copiedSource: '✓ Copied source URL',
             copiedCode: '✓ Copied',
           },
         };
@@ -3365,25 +3347,6 @@
                 resetTimer = setTimeout(function () {
                   btn.innerHTML = originalHtml;
                 }, 1500);
-              })
-              .catch(function () {});
-          });
-        });
-        document.querySelectorAll('.copy-inline').forEach(function (btn) {
-          var originalHtml = btn.innerHTML;
-          var resetTimer = null;
-          btn.addEventListener('click', function () {
-            var text = btn.dataset.copyText;
-            if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return;
-            navigator.clipboard
-              .writeText(text)
-              .then(function () {
-                var meta = LANG_META[root.dataset.lang] || LANG_META.en;
-                btn.textContent = meta.copiedSource;
-                if (resetTimer) clearTimeout(resetTimer);
-                resetTimer = setTimeout(function () {
-                  btn.innerHTML = originalHtml;
-                }, 1600);
               })
               .catch(function () {});
           });

@@ -350,7 +350,7 @@ export const zhCN: CopyDict = {
   supportBtn: '通过 PayPal 赞助',
   updateAvailableBanner: '发现新版本 v{version}',
   updateBannerAndroidHint: '点击下载签名版 APK 直接覆盖安装升级，数据与登录状态都会保留。',
-  updateBannerIosHint: '点击下载最新 IPA 通过 AltStore / Sideloadly 覆盖安装，数据与登录状态都会保留。',
+  updateBannerIosHint: '点击下载最新 IPA 通过 Sideloadly 覆盖安装，数据与登录状态都会保留。',
   updateBannerGenericHint: 'GitHub Releases 已发布最新版本。',
   updateDownloadApkBtn: '下载新版 APK',
   updateDownloadIpaBtn: '下载新版 IPA',

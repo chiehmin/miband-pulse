@@ -6,7 +6,7 @@ Monorepo using npm workspaces (`Node >= 22.13.0`, TypeScript, Vitest, Vite, Capa
 - `packages/server` (`@miband-pulse/server`) — Self-hosted Hono HTTP server, multi-user SQLite storage (`node:sqlite`), AES-256-GCM credential encryption, scheduled background sync, and server-side telemetry claim/ack deduplication.
 - `packages/web` (`@miband-pulse/web`) — Shared React 19 + Tailwind CSS v4 frontend used by Docker/Server PWA, GitHub Pages Demo, and Capacitor Mobile apps, including cookieless Umami telemetry (`src/lib/analytics/{identity,errorClassifier,umamiTransport,heartbeat}.ts` via `src/lib/analytics.ts`).
 - `packages/mobile` (`@miband-pulse/mobile`) — Standalone Capacitor Android/iOS app using on-device SQLite, native Keystore/Keychain credentials, and direct native HTTPS (`MiHttpPlugin`) to Xiaomi endpoints.
-- `site/` & `scripts/` — Static landing page (`cmwang.dev/miband-pulse`), AltStore source generator, version sync, architecture boundary checker (`lint:arch`), and Umami telemetry verification script.
+- `site/` & `scripts/` — Static landing page (`cmwang.dev/miband-pulse`), GitHub Releases metadata helper (`fetch-latest-release.mjs`), version sync, architecture boundary checker (`lint:arch`), and Umami telemetry verification script.
 
 ## Safety & Local Workspace Rules
 - **Never mutate or commit `data/`**: `data/miband-pulse.db` and `data/.secret` hold local user data. For read-only diagnostics against real data, always copy to a temporary scratch folder outside the repo and delete the scratch copy when done.

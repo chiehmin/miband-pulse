@@ -6,7 +6,7 @@
 //
 // Outputs:
 //   - site/screenshots/<lang>/{desktop-today,today,trends,activity,settings}.webp (Landing page)
-//   - docs/screenshots/{desktop-today,desktop-trends,today,trends,activity,settings}.png (AltStore / fallback)
+//   - docs/screenshots/{desktop-today,desktop-trends,today,trends,activity,settings}.png (fallback PNG)
 //   - docs/screenshots/readme-{hero,mobile,trends}.png                     (README.md — en)
 //   - docs/screenshots/zh-TW/readme-{hero,mobile,trends}.png               (README.zh-TW.md — zh-TW)
 //   - docs/screenshots/zh-CN/readme-{hero,mobile,trends}.png               (README.zh-CN.md — zh-CN)
@@ -219,7 +219,7 @@ Options:
   --readme-langs <list>  Locales to render README composite mockups for (default: en,zh-TW,zh-CN)
   --no-readme            Skip generating README composite mockups (readme-*.png)
   --skip-build           Reuse existing packages/web/dist demo build
-  --no-sync-docs         Do not overwrite docs/screenshots/*.png (en fallback / AltStore)
+  --no-sync-docs         Do not overwrite docs/screenshots/*.png (en fallback PNGs)
   --chrome <path>        Path to Chrome / Chromium executable
   --quality <50-100>     WebP quality (default: 84)
   --dry-run              Verify Chrome & WebP encoder and print capture plan
@@ -1003,7 +1003,7 @@ async function main() {
 
     console.log(`\nCaptured ${results.length} localized site screenshots cleanly.`);
     if (opts.syncDocs && targetLangs.some((l) => l.code === 'en')) {
-      console.log(`Synced English PNG fallbacks & AltStore previews to docs/screenshots/.`);
+      console.log(`Synced English PNG fallbacks to docs/screenshots/.`);
     }
   } finally {
     cdp?.close();

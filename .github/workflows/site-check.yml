@@ -10,8 +10,10 @@ on:
       - "README.zh-TW.md"
       - "README.zh-CN.md"
       - "scripts/store-links.test.mjs"
-      - "scripts/generate-altstore-source.test.mjs"
+      - "scripts/fetch-latest-release.mjs"
+      - "scripts/fetch-latest-release.test.mjs"
       - "scripts/site-i18n.test.mjs"
+      - "scripts/site-seo.test.mjs"
       - "scripts/site-guides.mjs"
       - "scripts/site-seo.mjs"
   push:
@@ -23,6 +25,10 @@ on:
       - "README.zh-TW.md"
       - "README.zh-CN.md"
       - "scripts/store-links.test.mjs"
+      - "scripts/fetch-latest-release.mjs"
+      - "scripts/fetch-latest-release.test.mjs"
+      - "scripts/site-i18n.test.mjs"
+      - "scripts/site-seo.test.mjs"
       - "scripts/site-guides.mjs"
       - "scripts/site-seo.mjs"
 
@@ -35,7 +41,7 @@ concurrency:
 
 jobs:
   verify-site-contracts:
-    name: Verify Site i18n, Store & AltStore Links
+    name: Verify Site i18n & Store Links
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,4 +50,4 @@ jobs:
           node-version: "24"
           cache: "npm"
       - run: npm ci
-      - run: npx vitest run scripts/store-links.test.mjs scripts/generate-altstore-source.test.mjs scripts/site-i18n.test.mjs
+      - run: npx vitest run scripts/store-links.test.mjs scripts/fetch-latest-release.test.mjs scripts/site-i18n.test.mjs scripts/site-seo.test.mjs

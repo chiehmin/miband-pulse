@@ -4,13 +4,13 @@ description: >-
   Automatically captures fresh, localized WebP & PNG app screenshots from the latest
   MiBand Pulse Demo build across every supported language (zh-TW, zh-CN, en, and any
   future locales registered in SUPPORTED_LANGUAGES) using headless Chrome CDP. Use
-  whenever the user asks to refresh or regenerate landing page / AltStore screenshots,
+  whenever the user asks to refresh or regenerate landing page / README screenshots,
   sync preview images with UI changes, or add screenshots for a newly added language.
 ---
 
 # MiBand Pulse Localized Screenshot Generator
 
-Automates capturing up-to-date landing page & AltStore screenshots directly from the latest `@miband-pulse/web` Demo build so every supported language shows authentic, current UI screens instead of stale English-only captures.
+Automates capturing up-to-date landing page & README screenshots directly from the latest `@miband-pulse/web` Demo build so every supported language shows authentic, current UI screens instead of stale English-only captures.
 
 ## 1. Run the Capture Script
 
@@ -31,7 +31,7 @@ What this does automatically (zero external npm packages required — uses Node 
    - `activity.webp` — `414×860 @ 2x` (`828×1720`, dark theme, `?tab=activity`)
    - `settings.webp` — `414×860 @ 2x` (`828×1720`, dark theme, `?tab=settings`)
 4. Encodes optimized WebP files into `site/screenshots/<lang>/<shot>.webp`.
-5. Syncs the fresh English PNGs to `docs/screenshots/<shot>.png` (including `desktop-trends.png`) so AltStore (`altstore-source.json`) and `<img onerror>` fallbacks stay current.
+5. Syncs the fresh English PNGs to `docs/screenshots/<shot>.png` (including `desktop-trends.png`) so `<img onerror>` fallbacks stay current.
 6. Composes fresh framed README showcase mockups (`readme-hero.png`, `readme-mobile.png`, `readme-trends.png`) for `README.md` (`docs/screenshots/readme-*.png`), `README.zh-TW.md` (`docs/screenshots/zh-TW/readme-*.png`), and `README.zh-CN.md` (`docs/screenshots/zh-CN/readme-*.png`) directly in Headless Chrome.
 
 ### Useful CLI Options

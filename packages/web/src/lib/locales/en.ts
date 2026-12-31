@@ -358,7 +358,7 @@ export const en: CopyDict = {
   supportBtn: 'Support via PayPal',
   updateAvailableBanner: 'Update v{version} available',
   updateBannerAndroidHint: 'Download the signed APK to upgrade in place — your data and login stay intact.',
-  updateBannerIosHint: 'Download the latest IPA to re-sign & upgrade via AltStore / Sideloadly — your data stays intact.',
+  updateBannerIosHint: 'Download the latest IPA to re-sign & upgrade via Sideloadly — your data stays intact.',
   updateBannerGenericHint: 'A newer release is available on GitHub Releases.',
   updateDownloadApkBtn: 'Download APK',
   updateDownloadIpaBtn: 'Download IPA',

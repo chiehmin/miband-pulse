@@ -273,7 +273,7 @@ export function getBuildAppVersion(): string {
 export async function getCurrentAppVersion(): Promise<string> {
   const envVer = getBuildAppVersion();
   // Nightly builds embed `X.Y.Z-nightly+<sha>` in VITE_APP_VERSION while native
-  // manifests stay SemVer-clean (`X.Y.Z`) for iOS CFBundleShortVersionString / AltStore.
+  // manifests stay SemVer-clean (`X.Y.Z`) for iOS CFBundleShortVersionString.
   if (envVer && isNightlyVersion(envVer)) {
     return envVer;
   }

@@ -348,7 +348,7 @@ export const zhTW = {
   supportBtn: '透過 PayPal 贊助',
   updateAvailableBanner: '發現新版本 v{version}',
   updateBannerAndroidHint: '點擊下載簽章版 APK 直接覆蓋升級，資料與登入狀態都會保留。',
-  updateBannerIosHint: '點擊下載最新 IPA 透過 AltStore / Sideloadly 覆蓋安裝，資料與登入狀態都會保留。',
+  updateBannerIosHint: '點擊下載最新 IPA 透過 Sideloadly 覆蓋安裝，資料與登入狀態都會保留。',
   updateBannerGenericHint: 'GitHub Releases 已發布最新版本。',
   updateDownloadApkBtn: '下載新版 APK',
   updateDownloadIpaBtn: '下載新版 IPA',

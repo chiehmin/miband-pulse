@@ -42,7 +42,7 @@ jobs:
           cache: "npm"
       - run: npm ci
       - name: Verify landing-page & distribution link contracts
-        run: npx vitest run scripts/store-links.test.mjs scripts/generate-altstore-source.test.mjs scripts/site-i18n.test.mjs
+        run: npx vitest run scripts/store-links.test.mjs scripts/fetch-latest-release.test.mjs scripts/site-i18n.test.mjs scripts/site-seo.test.mjs
       - name: Build @miband-pulse/core
         run: npm run build -w @miband-pulse/core
       - name: Build Nightly Web Demo (from main)
@@ -73,7 +73,7 @@ jobs:
             echo "Building /demo/ from main..."
             npm run build:demo -w @miband-pulse/web
           fi
-      - name: Assemble landing page, AltStore source, stable & nightly demos
+      - name: Assemble landing page, release metadata, stable & nightly demos
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/build-site.mjs

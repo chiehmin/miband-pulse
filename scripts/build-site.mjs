@@ -1,13 +1,13 @@
 // Assembles the GitHub Pages site:
 //   _site/                      ← landing page (site/) + shared icons + README screenshots
-//   _site/altstore-source.json  ← live AltStore source feed from GitHub Releases
+//   _site/latest-release.json   ← latest APK / IPA metadata from GitHub Releases
 //   _site/demo/                 ← stable demo build of the real PWA (packages/web/dist)
 //   _site/demo/nightly/         ← nightly demo build from main (packages/web/dist-nightly)
 // Run `npm run build:pages` (builds both demos first) and preview with `npx serve _site`.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateAltStoreSourceFile } from './generate-altstore-source.mjs';
+import { fetchLatestReleaseMeta } from './fetch-latest-release.mjs';
 import { getGuideSitemapUrls, renderGuideHtml, SEO_GUIDES } from './site-guides.mjs';
 import {
   buildRobotsTxt,
@@ -63,9 +63,8 @@ if (existsSync(join(nightlyDemoDist, 'index.html'))) {
   }
 }
 
-const { latestRelease } = await generateAltStoreSourceFile(join(out, 'altstore-source.json'), {
-  latestReleaseOutputPath: join(out, 'latest-release.json'),
-  nightlyOutputPath: join(out, 'altstore-nightly-source.json'),
+const latestRelease = await fetchLatestReleaseMeta({
+  outputPath: join(out, 'latest-release.json'),
 });
 
 // Bake latest direct APK / IPA download URLs & version badges into the built landing page HTML

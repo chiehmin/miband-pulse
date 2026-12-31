@@ -1,6 +1,6 @@
 # MiBand Pulse iOS App Store 上架與送審實戰手冊
 
-本文件記錄 MiBand Pulse（`dev.cmwang.mibandpulse`，首版為 **iPhone Only**）提交至 Apple App Store 所需的開發者設定、Nightly TestFlight 自動上傳、問卷對照表、商店文案與審核員備忘錄。
+本文件記錄 MiBand Pulse（`dev.cmwang.mibandpulse`，首版為 **iPhone Only**，App Store ID `6853649802`，已上架：[https://apps.apple.com/app/id6853649802](https://apps.apple.com/app/id6853649802)）提交至 Apple App Store 所需的開發者設定、Nightly TestFlight 自動上傳、問卷對照表、商店文案與審核員備忘錄。
 
 ---
 

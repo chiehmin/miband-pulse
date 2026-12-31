@@ -8,12 +8,12 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
-**[项目官网](https://cmwang.dev/miband-pulse/zh-cn/)** · **[在线体验 Demo](https://cmwang.dev/miband-pulse/demo/?lang=zh-CN)** · **[Google Play 下载](https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse)** · **[指标算法 Wiki](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-CN)** · **[iOS 侧载指南](docs/ios-sideload.md#简体中文指南)**
+**[项目官网](https://cmwang.dev/miband-pulse/zh-cn/)** · **[在线体验 Demo](https://cmwang.dev/miband-pulse/demo/?lang=zh-CN)** · **[Google Play 下载](https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse)** · **[App Store 下载](https://apps.apple.com/app/id6853649802)** · **[指标算法 Wiki](https://github.com/chiehmin/miband-pulse/wiki/Metrics-and-Algorithms-zh-CN)**
 
 [![Latest Release](https://img.shields.io/github/v/release/chiehmin/miband-pulse?style=flat&label=Release&color=10b981)](https://github.com/chiehmin/miband-pulse/releases/latest)
 [![CI & Docker](https://img.shields.io/github/actions/workflow/status/chiehmin/miband-pulse/ci.yml?style=flat&label=CI%20%26%20Docker)](https://github.com/chiehmin/miband-pulse/actions)
 [![Google Play](https://img.shields.io/badge/Google%20Play-Download-10b981?style=flat&logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse)
-[![App Store](https://img.shields.io/badge/App%20Store-Coming%20Soon-f59e0b?style=flat&logo=apple&logoColor=white)](#ios)
+[![App Store](https://img.shields.io/badge/App%20Store-Download-10b981?style=flat&logo=apple&logoColor=white)](https://apps.apple.com/app/id6853649802)
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-6b7280?style=flat)](LICENSE)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-PayPal-f59e0b?style=flat&logo=paypal&logoColor=white)](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)
 
@@ -87,24 +87,24 @@
 | 平台 | 商店状态 | 获取方式 |
 | :--- | :--- | :--- |
 | **Web 在线体验** | 免安装立即可用 | [正式版 Demo](https://cmwang.dev/miband-pulse/demo/?lang=zh-CN) · [Nightly Demo](https://cmwang.dev/miband-pulse/demo/nightly/?lang=zh-CN) |
-| **Android** | 🟢 **Google Play 已上架** | [Google Play 下载](https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse) · [独立 APK 侧载](#android) |
-| **iOS** | 🟡 **App Store 上架准备中** | [通过 AltStore / IPA 侧载](#ios) |
+| **Android** | 🟢 **Google Play 已上架** | [Google Play 下载](https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse) · [独立 APK 下载](#android) |
+| **iOS** | 🟢 **App Store 已上架** | [App Store 下载](https://apps.apple.com/app/id6853649802) · [独立 IPA 下载](#ios) |
 | **桌面端 / NAS** | 可选自建 Web App | [自建部署指南 (Wiki)](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-CN) |
 
 <a id="android"></a>
 
 ### Android
 - 👉 **[前往 Google Play 下载](https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse)** *（推荐 — 支持自动更新）*
-- 📦 **侧载安装（无 Google Play 设备，如中国大陆设备）：** [前往 GitHub Releases 下载最新正式签名 APK](https://github.com/chiehmin/miband-pulse/releases/latest) *（新版会在 App 内提醒，可直接覆盖旧版 APK 升级）*
+- 📦 **手动安装（无 Google Play 设备，如中国大陆设备）：** [前往 GitHub Releases 下载最新正式签名 APK](https://github.com/chiehmin/miband-pulse/releases/latest) *（新版会在 App 内提醒，可直接覆盖旧版 APK 升级）*
 - 支持 Android 7.0+，所有历史记录均保存在手机本地。
 - *提醒：Google Play 版与 GitHub APK 版签名密钥不同，互相切换前请先卸载旧版再安装（重新登录小米账号即可自动同步补齐数据）。*
 
 <a id="ios"></a>
 
-### iOS（`.ipa` 通过 AltStore 侧载）
-- App Store 上架准备中；正式上架前无需付费 Apple Developer 账号，使用免费 Apple ID 通过 **AltStore** 或 **Sideloadly** 即可安装（AltStore + AltServer 可在同一局域网 Wi-Fi 下自动续签与检查更新）。
-- ✨ **[一键加入 AltStore 官方软件源](https://cmwang.dev/miband-pulse/zh-cn/#altstore-source)**（`https://cmwang.dev/miband-pulse/altstore-source.json`）
-- 👉 **[前往 GitHub Releases 下载最新未签名 iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest)** · 📖 **[完整 iOS 侧载指南](docs/ios-sideload.md#简体中文指南)**
+### iOS
+- 👉 **[前往 App Store 下载](https://apps.apple.com/app/id6853649802)** *（推荐 — 支持自动更新）*
+- 📦 **手动安装（IPA，如无法使用商店的中国大陆地区）：** [前往 GitHub Releases 下载最新未签名 iOS IPA](https://github.com/chiehmin/miband-pulse/releases/latest) *（可自行下载后使用 [Sideloadly](https://sideloadly.io/) 安装）*
+- 支持 iOS 15.0+（iPhone），所有历史记录均保存在手机本地。
 
 ### 首次绑定小米账号
 1. 打开底部 **「设置 → 小米运动健康账号」**，输入你的小米账号（邮箱／手机号／ID）与密码并登录。
@@ -112,24 +112,20 @@
 3. 系统会优先快速探测所属小米区域节点（如中国大陆为 `cn`，新加坡／台湾为 `sg`），几秒内拉出「今日」数据后，在后台自动补齐 **60 天历史基线**。
 
 <details>
-<summary><b>🧪 Nightly 测试版（抢先体验／发版前实测）</b> — Android APK、iOS AltStore &amp; 网页 Nightly Demo</summary>
+<summary><b>🧪 Nightly 测试版（抢先体验／发版前实测）</b> — Android APK、iOS IPA &amp; 网页 Nightly Demo</summary>
 
 Nightly 预览版在通过 CI 与 Android 模拟器启动测试后自动发布，设置页会显示 `vX.Y.Z-nightly+<sha>`，完全不影响正式版更新：
 - **网页版 Nightly Demo** *（实时预览 `main` 最新界面）*：https://cmwang.dev/miband-pulse/demo/nightly/?lang=zh-CN
 - **Nightly Pre-release 页面：** https://github.com/chiehmin/miband-pulse/releases/tag/nightly
 - **Android Nightly（APK）：** [`miband-pulse-nightly-android.apk`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk)
-- **iOS Nightly（AltStore）：** [官网 Nightly 通道一键加入](https://cmwang.dev/miband-pulse/zh-cn/#nightly-channel) · 直接下载 IPA：[`miband-pulse-nightly-ios-unsigned.ipa`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa)
-- **iOS Nightly AltStore 软件源地址** *（在 AltStore → Sources → `+` 中粘贴即可）*：
-  ```text
-  https://cmwang.dev/miband-pulse/altstore-nightly-source.json
-  ```
+- **iOS Nightly（IPA）：** [`miband-pulse-nightly-ios-unsigned.ipa`](https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa) *（可自行下载后使用 Sideloadly 安装）*
 - **Docker Nightly 镜像** *（支持 `linux/amd64` &amp; `linux/arm64`，同时保留 `:main` 别名）*：`ghcr.io/chiehmin/miband-pulse:nightly`
 
 </details>
 
 ### 可选：自建 Web App（Docker / Node.js）
 
-如果需要 24 小时后台同步、多人共用、浏览器 Web App（通过 Chrome / Safari 添加到主屏幕，无需每 7 天续签），或通过 iOS 快捷指令将夜间 HRV 写入 Apple Health，项目也提供 Docker / Node.js 自建方案（支持 `linux/amd64` & `linux/arm64`）。完整步骤请参阅 **[自建部署指南（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-CN)**，或展开下方快速配置：
+如果需要 24 小时后台同步、多人共用、浏览器 Web App（通过 Chrome / Safari 添加到主屏幕），或通过 iOS 快捷指令将夜间 HRV 写入 Apple Health，项目也提供 Docker / Node.js 自建方案（支持 `linux/amd64` & `linux/arm64`）。完整步骤请参阅 **[自建部署指南（Wiki）](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-CN)**，或展开下方快速配置：
 
 <details>
 <summary><b>快速 Docker Compose 示例</b></summary>
