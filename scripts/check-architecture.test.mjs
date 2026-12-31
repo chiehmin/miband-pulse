@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   collectModuleSpecifiers,
@@ -84,14 +85,13 @@ describe('AST architecture checker (scripts/check-architecture.mjs)', () => {
   });
 
   it('normalizes relative boundary paths and detects quoted SQLite metric table DDL', () => {
-    const existing = new Set(['/repo/packages/core/src/foo.ts', '/repo/packages/core/src/bar/index.ts']);
+    const from = path.resolve('packages/core/src/a.ts');
+    const foo = path.resolve('packages/core/src/foo.ts');
+    const bar = path.resolve('packages/core/src/bar/index.ts');
+    const existing = new Set([foo, bar]);
     const exists = (p) => existing.has(p);
-    expect(resolveRelativeTsModule('/repo/packages/core/src/a.ts', './foo', exists)).toBe(
-      '/repo/packages/core/src/foo.ts',
-    );
-    expect(resolveRelativeTsModule('/repo/packages/core/src/a.ts', './bar', exists)).toBe(
-      '/repo/packages/core/src/bar/index.ts',
-    );
+    expect(resolveRelativeTsModule(from, './foo', exists)).toBe(foo);
+    expect(resolveRelativeTsModule(from, './bar', exists)).toBe(bar);
 
     expect(
       isForbiddenMobileWebSpecifier(

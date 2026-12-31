@@ -322,17 +322,21 @@ describe('Audit Wave 1 + Wave 2 Server Security & Reliability Regression Suite',
     const key = resolveMasterKey(dataDir);
     const dbPath = path.join(dataDir, 'pulse.db');
     const fileDb = new PulseDatabase(dbPath, key);
-    // Migrations already wrote schema_version under WAL mode; check permissions before clean close removes -wal/-shm
-    expect(fs.statSync(dataDir).mode & 0o777).toBe(0o700);
-    expect(fs.statSync(dbPath).mode & 0o777).toBe(0o600);
-    if (fs.existsSync(`${dbPath}-wal`)) {
-      expect(fs.statSync(`${dbPath}-wal`).mode & 0o777).toBe(0o600);
+    try {
+      fileDb.kv.setKv('perm_probe', '1');
+      expect(fileDb.kv.getKv('perm_probe')).toBe('1');
+      // Windows ACLs are not represented by POSIX owner/group/other mode bits.
+      if (process.platform !== 'win32') {
+        expect(fs.statSync(dataDir).mode & 0o777).toBe(0o700);
+        expect(fs.statSync(dbPath).mode & 0o777).toBe(0o600);
+        for (const suffix of ['-wal', '-shm']) {
+          const file = dbPath + suffix;
+          if (fs.existsSync(file)) expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+        }
+      }
+    } finally {
+      fileDb.close();
     }
-    if (fs.existsSync(`${dbPath}-shm`)) {
-      expect(fs.statSync(`${dbPath}-shm`).mode & 0o777).toBe(0o600);
-    }
-    fileDb.kv.setKv('perm_probe', '1');
-    fileDb.close();
 
     // 2. API_ACCESS_TOKEN-only mode: default admin mpk_* works, passwordless member mpk_* rejected
     const db = new PulseDatabase(':memory:', masterKey);

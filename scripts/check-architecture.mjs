@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Architecture boundary & static hygiene checker for MiBand Pulse monorepo.
  *
