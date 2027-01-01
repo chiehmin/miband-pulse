@@ -4,6 +4,8 @@ const config: CapacitorConfig = {
   appId: 'dev.cmwang.mibandpulse',
   appName: 'MiBand Pulse',
   webDir: 'dist',
+  // Native bridge logs can include Passport requests and responses.
+  loggingBehavior: 'none',
   server: {
     androidScheme: 'https',
     iosScheme: 'capacitor',

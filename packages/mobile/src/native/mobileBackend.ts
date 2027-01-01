@@ -330,7 +330,17 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         if (!challengeId || !code) {
           throw new Error('challengeId and code are required.');
         }
-        const creds = await verifyEmailOtp(challengeId, code, transport);
+        const creds = await verifyEmailOtp(challengeId, code, transport, {
+          confirmPhone(phone) {
+            const lang = document.documentElement.lang;
+            const message = lang === 'zh-Hant'
+              ? `小米帳號安全確認\n\n你仍在使用 ${phone} 嗎？確認後將通知小米並繼續登入。若號碼有誤，請取消。`
+              : lang.startsWith('zh')
+                ? `小米账号安全确认\n\n你仍在使用 ${phone} 吗？确认后将通知小米并继续登录。如果号码有误，请取消。`
+                : `Xiaomi account security\n\nDo you still use ${phone}? Confirm to notify Xiaomi and continue signing in. Cancel if this number is incorrect.`;
+            return window.confirm(message);
+          },
+        });
         const saved = await completeMobileMiLogin(creds);
         return {
           ok: true,

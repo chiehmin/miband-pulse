@@ -30,6 +30,7 @@ import {
   fetchFollowingRedirects,
   followStsRedirects,
   isAllowedXiaomiHost,
+  parseLoginResponse,
   refreshSession,
 } from './sts.js';
 
@@ -518,7 +519,7 @@ async function postLoginStep2(
     body: form.toString(),
   });
   const rawText = stripXiaomiJsonPrefix(res.text);
-  const obj = parsePassportJson(res, 'loginStep2');
+  const obj = parseLoginResponse(res, 'loginStep2');
   return { res, obj, rawText };
 }
 
@@ -549,7 +550,7 @@ export async function verifyEmailOtp(
   challengeId: string,
   otpCode: string,
   transportOverride?: MiHttpTransport,
-  options: AuthSessionScopeOptions = {},
+  options: AuthSessionScopeOptions & { confirmPhone?: (maskedPhone: string) => boolean } = {},
 ): Promise<MiCredentials> {
   const store = options.store ?? defaultAuthChallengeStore;
   const session = store.get(challengeId);
@@ -632,6 +633,32 @@ export async function verifyEmailOtp(
     }
   }
 
+  // Xiaomi may stop the redirect chain at an interactive phone ownership check.
+  const page = finishSts?.finalUrl || finishUrl;
+  if (page && new URL(page).pathname === '/fe/service/verifyPhone') {
+    const prompt = new URL(page);
+    const target = prompt.searchParams.get('confirmUrl');
+    const phone = prompt.searchParams.get('phone')?.trim() ?? '';
+    const setupError = 'Please confirm your phone number at account.xiaomi.com and sign in again.';
+    store.delete(challengeId);
+    if (prompt.origin !== ACCOUNT_DOMAIN || !target || !options.confirmPhone ||
+        !/^[+0-9 ()*-]{5,32}$/.test(phone) || !phone.includes('*')) {
+      throw new Error(setupError);
+    }
+    const action = new URL(target, ACCOUNT_DOMAIN);
+    if (action.origin !== ACCOUNT_DOMAIN || action.pathname !== '/pass2/userinfo/start' ||
+        action.username || action.password || !action.searchParams.get('sign') || !action.searchParams.get('token')) {
+      throw new Error(setupError);
+    }
+    if (!options.confirmPhone(phone)) {
+      throw new Error('Phone confirmation cancelled. Please sign in again.');
+    }
+    finishSts = await followStsRedirects(transport, session.jar, action.href, 12, false);
+    if (new URL(finishSts.finalUrl).pathname === '/fe/service/verifyPhone') {
+      throw new Error(setupError);
+    }
+  }
+
   const inlineUserId = obj.userId ? String(obj.userId).trim() : '';
   const rawInlinePass = obj.passToken ? String(obj.passToken).trim() : '';
   const validInlinePass = isValidTokenValue(rawInlinePass) ? rawInlinePass : '';
@@ -705,7 +732,7 @@ export async function verifyEmailOtp(
     `&d=${encodeURIComponent(session.deviceId)}`;
   const slRes = await fetchWithJar(transport, session.jar, slUrl, { method: 'GET' });
   const slRaw = stripXiaomiJsonPrefix(slRes.text);
-  const slObj = parsePassportJson(slRes, 'post-OTP serviceLogin');
+  const slObj = parseLoginResponse(slRes, 'post-OTP serviceLogin');
 
   if (Number(slObj.code ?? -1) === 0 && slObj.location && slObj.ssecurity) {
     const creds = await exchangeAuthObject(transport, session.jar, slRes, slObj, session.deviceId, '', slRaw);
@@ -736,7 +763,7 @@ export async function verifyEmailOtp(
     body: authForm.toString(),
   });
   const authRaw = stripXiaomiJsonPrefix(authRes.text);
-  const authObj = parsePassportJson(authRes, 'post-OTP serviceLoginAuth2');
+  const authObj = parseLoginResponse(authRes, 'post-OTP serviceLoginAuth2');
   const authCode = Number(authObj.code ?? -1);
 
   if (authCode === 0 && authObj.location && authObj.ssecurity) {
@@ -745,9 +772,14 @@ export async function verifyEmailOtp(
     return creds;
   }
 
-  // Attempt 4: If a valid passToken cookie is present, refresh directly
-  const passToken = session.jar.find('passToken');
-  const userId = inlineUserId || session.jar.find('userId') || session.userId || '';
+  // Attempt 4: Auth2 may return a refresh token without setting a cookie.
+  const bodyPass = authCode === 0 ? String(authObj.passToken ?? '').trim() : '';
+  const headerPass = authCode === 0 ? getHeader(authRes, 'passToken')?.trim() : '';
+  const passToken = [headerPass, bodyPass, session.jar.find('passToken')].find(isValidTokenValue);
+  const authUserId = authCode === 0
+    ? String(authObj.userId ?? '').trim() || getHeader(authRes, 'userId')?.trim()
+    : '';
+  const userId = authUserId || inlineUserId || session.jar.find('userId') || session.userId || '';
   if (passToken && userId) {
     const creds = await refreshSession(
       {
@@ -772,6 +804,9 @@ export async function verifyEmailOtp(
     throw new Error(
       'Xiaomi requires completing account security setup (such as binding a recovery email) before signing in. Please sign in once at account.xiaomi.com, finish the prompt, and then sign in here again.',
     );
+  }
+  if (authCode === 0) {
+    throw new Error('OTP verified, but Xiaomi did not issue login credentials. Please try signing in again.');
   }
   throw new Error(
     `OTP verified, but final login returned code ${authCode} (${String(authObj.desc ?? authObj.description ?? '')}). Please try signing in again.`,

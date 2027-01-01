@@ -1117,10 +1117,17 @@ describe('Xiaomi Passport OTP Login (Phone SMS & Email)', () => {
     expect(creds.passToken).toBe('pt_step2');
   });
 
-  it('completes OTP via Attempt 3 (re-auth serviceLoginAuth2) when Attempts 0-2 do not issue credentials', async () => {
+  it.each(['body', 'pragma', 'refresh', 'missing'])('handles post-OTP serviceLoginAuth2 credentials via %s', async (source) => {
     let auth2Calls = 0;
     const transport: MiHttpTransport = {
       async request(req: MiHttpRequest): Promise<MiHttpResponse> {
+        if (auth2Calls === 2 && source === 'refresh' && req.url.includes('/pass/serviceLogin?')) {
+          expect(req.headers?.Cookie ?? req.headers?.cookie).toContain('passToken=pt_a3');
+          return jsonRes({
+            code: 0, userId: '888005', ssecurity: 'ssec_a3',
+            location: 'https://sts-hlth.io.mi.com/healthapp/sts?p_idc=UnitedStates',
+          });
+        }
         if (req.url.includes('/pass/serviceLogin?sid=miothealth') && !req.url.includes('&d=')) {
           return jsonRes({ _sign: 's0', qs: '?sid=miothealth', callback: 'https://sts-hlth.io.mi.com/healthapp/sts' });
         }
@@ -1133,16 +1140,17 @@ describe('Xiaomi Passport OTP Login (Phone SMS & Email)', () => {
               notificationUrl: 'https://account.xiaomi.com/identity/authStart?context=ctx_a3',
             });
           }
-          // Attempt 3 succeeds with fresh sign
           expect(req.body).toContain('_sign=fresh_sign_a3');
+          if (source === 'missing') return jsonRes({ code: 0, desc: '成功' });
+          if (source === 'refresh') return jsonRes({ code: 0, userId: '888005', passToken: 'pt_a3' });
           return jsonRes({
             code: 0,
             userId: '888005',
-            ssecurity: 'ssec_a3',
+            ssecurity: source === 'body' ? 'ssec_a3' : undefined,
             passToken: 'pt_a3',
             nonce: 55555,
             location: 'https://sts-hlth.io.mi.com/healthapp/sts?p_idc=UnitedStates',
-          });
+          }, { headers: { 'extension-pragma': '{"ssecurity":"ssec_a3"}' } });
         }
         if (req.url.includes('/identity/authStart')) {
           return { status: 200, ok: true, headers: {}, setCookies: [], text: 'ok' };
@@ -1187,19 +1195,32 @@ describe('Xiaomi Passport OTP Login (Phone SMS & Email)', () => {
     const login = await loginWithPassword('a3@example.com', 'secret', 'wb_a3', undefined, transport);
     expect(login.status).toBe('challenge');
     if (login.status !== 'challenge') return;
+    if (source === 'missing') {
+      await expect(verifyEmailOtp(login.challenge.challengeId, '778899', transport))
+        .rejects.toThrow('did not issue login credentials');
+      return;
+    }
     const creds = await verifyEmailOtp(login.challenge.challengeId, '778899', transport);
     expect(auth2Calls).toBe(2);
     expect(creds.ssecurity).toBe('ssec_a3');
     expect(creds.region).toBe('us');
   });
 
-  it('surfaces friendly security-setup interstitial error when Xiaomi redirects to /fe/service/setEmail', async () => {
+  it.each(['setEmail', 'confirm', 'cancel', 'invalid', 'repeat', 'unsupported'])('handles post-SMS security prompt: %s', async (mode) => {
+    const host = mode === 'invalid' ? 'account.xiaomi.com.example.org' : 'account.xiaomi.com';
+    const action = `https://${host}/pass2/userinfo/start?token=test&sign=test&sid=passport`;
+    const page = 'https://account.xiaomi.com/fe/service/verifyPhone?phone=138****0006&confirmUrl=' +
+      encodeURIComponent(action);
+    let confirmations = 0;
+    let visits = 0;
+    let authCalls = 0;
     const transport: MiHttpTransport = {
       async request(req: MiHttpRequest): Promise<MiHttpResponse> {
         if (req.url.includes('/pass/serviceLogin?sid=miothealth') && !req.url.includes('&d=')) {
           return jsonRes({ _sign: 's0', qs: '?sid=miothealth', callback: 'https://sts-hlth.io.mi.com/healthapp/sts' });
         }
         if (req.url.includes('/pass/serviceLoginAuth2')) {
+          authCalls++;
           return jsonRes({
             code: 0,
             userId: '888006',
@@ -1221,8 +1242,25 @@ describe('Xiaomi Passport OTP Login (Phone SMS & Email)', () => {
         if (req.method === 'POST' && req.url.includes('/identity/auth/verifyPhone')) {
           return jsonRes({
             code: 0,
-            location: 'https://account.xiaomi.com/fe/service/setEmail?context=ctx_setup',
+            location: mode === 'setEmail' ? 'https://account.xiaomi.com/fe/service/setEmail?context=ctx_setup'
+              : 'https://account.xiaomi.com/identity/result/check',
           });
+        }
+        if (req.url.includes('/identity/result/check')) {
+          return jsonRes({}, { status: 302, headers: { location: page }, setCookies: ['trust=test; Domain=.xiaomi.com; Path=/'] });
+        }
+        if (req.url === page) return jsonRes({});
+        if (req.url === action) {
+          visits++;
+          expect(req.headers?.Cookie ?? req.headers?.cookie).toContain('trust=test');
+          if (mode === 'repeat') return jsonRes({}, { status: 302, headers: { location: page } });
+          return jsonRes({}, {
+            status: 302, headers: { location: 'https://sts-hlth.io.mi.com/healthapp/sts',
+              'extension-pragma': '{"ssecurity":"test-key"}' },
+          });
+        }
+        if (req.url === 'https://sts-hlth.io.mi.com/healthapp/sts') {
+          return jsonRes({}, { setCookies: ['miothealth_serviceToken=test-service; Domain=.hlth.io.mi.com'] });
         }
         if (req.url.includes('/fe/service/setEmail')) {
           return { status: 200, ok: true, headers: {}, setCookies: [], text: '<html>bind email</html>' };
@@ -1237,9 +1275,23 @@ describe('Xiaomi Passport OTP Login (Phone SMS & Email)', () => {
     const login = await loginWithPassword('13800000006', 'secret', 'wb_setup', undefined, transport);
     expect(login.status).toBe('challenge');
     if (login.status !== 'challenge') return;
-    await expect(verifyOtp(login.challenge.challengeId, '123456', transport)).rejects.toThrow(
-      /security setup/i,
-    );
+    const result = verifyOtp(login.challenge.challengeId, '123456', transport, {
+      confirmPhone: mode === 'unsupported' ? undefined : (phone) => {
+        confirmations++;
+        expect(phone).toBe('138****0006');
+        return mode !== 'cancel';
+      },
+    });
+    if (mode === 'confirm') {
+      await expect(result).resolves.toMatchObject({ ssecurity: 'test-key', serviceToken: 'test-service' });
+    } else {
+      await expect(result).rejects.toThrow(
+        mode === 'setEmail' ? /security setup/i : mode === 'cancel' ? /cancelled/i : /confirm your phone/i,
+      );
+    }
+    expect(confirmations).toBe(['confirm', 'cancel', 'repeat'].includes(mode) ? 1 : 0);
+    expect(visits).toBe(['confirm', 'repeat'].includes(mode) ? 1 : 0);
+    if (mode !== 'setEmail') expect(authCalls).toBe(1);
   });
 
   it('enforces AuthChallengeStore owner isolation and purges sessions via cancelAuthChallengesForOwner', async () => {

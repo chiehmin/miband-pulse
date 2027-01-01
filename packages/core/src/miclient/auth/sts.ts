@@ -105,6 +105,12 @@ function parseExtensionPragmaSsecurity(res: MiHttpResponse): string {
   }
 }
 
+export function parseLoginResponse(res: MiHttpResponse, context: string): Record<string, unknown> {
+  const obj = parsePassportJson(res, context);
+  if (obj.location && !obj.ssecurity) obj.ssecurity = parseExtensionPragmaSsecurity(res);
+  return obj;
+}
+
 export async function followStsRedirects(
   transport: MiHttpTransport,
   jar: SimpleCookieJar,
@@ -314,7 +320,7 @@ export async function refreshSession(
     { method: 'GET' },
   );
   const rawText = stripXiaomiJsonPrefix(res.text);
-  const obj = parsePassportJson(res, 'refreshSession serviceLogin');
+  const obj = parseLoginResponse(res, 'refreshSession serviceLogin');
   const code = Number(obj.code ?? -1);
 
   if (code !== 0 || !obj.location || !obj.ssecurity) {
