@@ -9,10 +9,10 @@
 - **iPhone Only 目標**：`packages/mobile/ios/App/App.xcodeproj/project.pbxproj` 設為 `TARGETED_DEVICE_FAMILY = 1`。
 - **App Store 建置通道**：`npm run build:mobile:appstore` 帶入 `VITE_DISTRIBUTION_CHANNEL=appstore`，於編譯期移除所有 GitHub Releases 更新檢查與 PayPal 贊助連結／卡片，僅保留設定頁目前版本號顯示。
 - **自願性消耗型內購（僅限 App Store／TestFlight 版本，Guideline 3.1.1）**：透過原生 `MiBillingPlugin`（StoreKit 2，無須 `.entitlements`）支援 4 個一次性消耗型咖啡贊助項目（純屬自願、不解鎖任何功能，故無須「恢復購買」按鈕；UI 永遠顯示 StoreKit 回傳的在地化 `displayPrice`，不寫死價格；無任何外部付款連結）：
-  - `dev.cmwang.mibandpulse.tip.espresso`（Americano / 一杯美式）
-  - `dev.cmwang.mibandpulse.tip.latte`（Latte / 一杯拿鐵）
-  - `dev.cmwang.mibandpulse.tip.double`（Pour-Over / 一杯手沖）
-  - `dev.cmwang.mibandpulse.tip.beans`（Single Origin / 一杯單品）
+  - `dev.cmwang.mibandpulse.tip.espresso`（Americano / 一杯美式，USD `$2.99`，Apple ID `6854960440`）
+  - `dev.cmwang.mibandpulse.tip.latte`（Latte / 一杯拿鐵，USD `$4.99`，Apple ID `6854960756`）
+  - `dev.cmwang.mibandpulse.tip.double`（Pour-Over / 一杯手沖，USD `$9.99`，Apple ID `6854961187`）
+  - `dev.cmwang.mibandpulse.tip.beans`（Single Origin / 一杯單品，USD `$19.99`，Apple ID `6854960968`）
 - **Privacy Manifest**：`packages/mobile/ios/App/App/PrivacyInfo.xcprivacy` 已註冊於 Xcode target Resources，宣告 `NSPrivacyTracking = false`、`UserDefaults` 必要原因 API（`CA92.1`），以及非關聯身分之產品互動、診斷、隨機 Device ID 與選用約略定位。
 - **Info.plist**：`ITSAppUsesNonExemptEncryption = false`、`NSLocationWhenInUseUsageDescription`、`CFBundleLocalizations = ["zh-Hant", "zh-Hans", "en"]`。
 - **對外合規網頁**：`https://cmwang.dev/miband-pulse/{privacy,terms,support}.html`（並於 App 設定頁直接提供連結與非醫療免責聲明）。
