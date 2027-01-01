@@ -52,6 +52,7 @@ describe('Store & direct download links across landing page and READMEs', () => 
     expect(siteHtml).not.toContain('store-notice');
     expect(siteHtml).not.toContain('store-tag');
     expect(siteHtml).not.toContain('star-callout');
+    expect(siteHtml).not.toContain('class="final');
     expect(siteHtml).not.toContain('已上架');
     for (const readme of [readmeEn, readmeZhTw, readmeZhCn]) {
       expect(readme).toContain(NIGHTLY_APK_URL);

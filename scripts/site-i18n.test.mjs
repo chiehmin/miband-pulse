@@ -44,7 +44,7 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
 
   it('wires demo links with data-demo-base so language preference carries into the live Demo', () => {
     const demoBases = siteHtml.match(/data-demo-base="\.\/demo\/(?:nightly\/)?"/g) ?? [];
-    expect(demoBases.length).toBeGreaterThanOrEqual(3);
+    expect(demoBases.length).toBeGreaterThanOrEqual(2);
   });
 
   it('provides localized WebP screenshots for every language and wires dynamic screenshot switching', () => {

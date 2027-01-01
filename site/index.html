@@ -556,14 +556,31 @@
         font-weight: 750;
         letter-spacing: -0.02em;
       }
-      .hero .cta .btn-ghost,
-      .final .cta .btn-ghost {
+      .hero .cta .btn-ghost {
         height: 50px;
       }
       .hero-note {
         margin-top: 16px;
         font-size: 13px;
         color: var(--faint);
+      }
+      .hero-alt {
+        margin-top: 8px;
+        font-size: 12.5px;
+        color: var(--faint);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 4px 8px;
+        flex-wrap: wrap;
+      }
+      .hero-alt a {
+        color: var(--muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .hero-alt a:hover {
+        color: var(--text);
       }
 
       /* Rings strip */
@@ -1433,49 +1450,7 @@
         color: var(--muted);
       }
 
-      /* Final CTA */
-      .final {
-        margin-top: 96px;
-        border-radius: 26px;
-        padding: 52px 28px;
-        text-align: center;
-        border: 1px solid var(--border);
-        background: radial-gradient(500px 220px at 50% 0%, rgba(16, 185, 129, 0.18), transparent 70%),
-          var(--card);
-      }
-      .final h2 {
-        margin: 0;
-      }
-      .final .cta .btn {
-        justify-content: center;
-      }
       @media (max-width: 600px) {
-        .final {
-          margin-top: 64px;
-          padding: 34px 20px;
-          border-radius: 22px;
-        }
-        .final .sub {
-          font-size: 14.5px;
-        }
-        .final .cta {
-          margin-top: 24px;
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 10px;
-        }
-        .final .cta .btn {
-          width: 100%;
-          justify-content: center;
-        }
-        .final .cta .btn-ghost {
-          grid-column: 1 / -1;
-          height: 46px;
-        }
-        .support-card {
-          padding: 22px 20px;
-          border-radius: 20px;
-        }
         .support-card .btn-coffee {
           width: 100%;
           justify-content: center;
@@ -1485,7 +1460,7 @@
 
       /* Support banner */
       .support-card {
-        margin-top: 24px;
+        margin-top: 72px;
         border-radius: 22px;
         padding: 24px 28px;
         border: 1px solid rgba(245, 158, 11, 0.28);
@@ -1610,6 +1585,7 @@
           justify-content: center;
         }
         .support-card {
+          margin-top: 48px;
           padding: 22px 20px;
           border-radius: 20px;
         }
@@ -1741,6 +1717,12 @@
           <span lang="zh-TW">免費開源 · 資料僅存於手機本機</span>
           <span lang="zh-CN">免费开源 · 数据仅存于手机本地</span>
           <span lang="en">Open source · Your data stays on your phone</span>
+        </div>
+        <div class="hero-alt">
+          <span lang="zh-TW">無法使用商店？</span><span lang="zh-CN">无法使用商店？</span><span lang="en">No app store access?</span>
+          <a href="__LATEST_APK_URL__" data-latest-apk-link data-umami-event="hero-download-apk"><span lang="zh-TW">下載 APK</span><span lang="zh-CN">下载 APK</span><span lang="en">Download APK</span></a>
+          <span aria-hidden="true">·</span>
+          <a href="__LATEST_IPA_URL__" data-latest-ipa-link data-umami-event="hero-download-ipa"><span lang="zh-TW">下載 IPA（Sideloadly）</span><span lang="zh-CN">下载 IPA（Sideloadly）</span><span lang="en">Download IPA (Sideloadly)</span></a>
         </div>
 
         <div class="rings">
@@ -2304,6 +2286,7 @@
                 <a
                   id="android-apk-btn"
                   href="__LATEST_APK_URL__"
+                  data-latest-apk-link
                   data-umami-event="download-android-apk"
                 >
                   <span lang="zh-TW">下載 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
@@ -2357,6 +2340,7 @@
                 <a
                   id="ios-ipa-link"
                   href="__LATEST_IPA_URL__"
+                  data-latest-ipa-link
                   data-umami-event="download-ios-ipa"
                 >
                   <span lang="zh-TW">下載 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
@@ -2452,44 +2436,6 @@
             <span lang="zh-CN">延伸阅读：<a href="./zh-cn/guides/mi-band-whoop-alternative/">小米手环 WHOOP 免费替代实测对比</a> · <a href="./zh-cn/guides/mi-band-hrv-apple-health/">解决 iPhone Apple 健康没有小米手环 HRV 的方法</a></span>
             <span lang="en">Guides: <a href="./en/guides/mi-band-whoop-alternative/">Xiaomi Mi Band as a Free WHOOP Alternative</a> · <a href="./en/guides/mi-band-hrv-apple-health/">Fix Missing Mi Band HRV in Apple Health on iOS</a></span>
           </p>
-        </div>
-
-        <div class="final reveal">
-          <h2><span lang="zh-TW">準備好解鎖你的<wbr /><span style="white-space: nowrap">小米手環</span>數據了嗎？</span><span lang="zh-CN">准备好解锁你的<wbr /><span style="white-space: nowrap">小米手环</span>数据了吗？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
-          <p class="sub" style="margin: 14px auto 0">
-            <span lang="zh-TW">免費下載 App 馬上開始，或先免登入開啟線上 Demo 試玩。</span>
-            <span lang="zh-CN">免费下载 App 立刻开始，或先免登录打开在线 Demo 体验。</span>
-            <span lang="en">Download free to get started, or try the live demo with zero sign-in.</span>
-          </p>
-          <div class="cta">
-            <a
-              class="btn store-btn"
-              href="https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse"
-              target="_blank"
-              rel="noopener"
-              data-umami-event="footer-playstore"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.609 1.814 13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.33V3.144c0-.523.23-.993.609-1.33Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" /></svg>
-              <span class="store-btn-text">
-                <span class="store-btn-sub"><span lang="zh-TW">立即下載</span><span lang="zh-CN">立即下载</span><span lang="en">Get it on</span></span>
-                <span class="store-btn-name">Google Play</span>
-              </span>
-            </a>
-            <a
-              class="btn store-btn"
-              href="https://apps.apple.com/app/id6853649802"
-              target="_blank"
-              rel="noopener"
-              data-umami-event="footer-appstore"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
-              <span class="store-btn-text">
-                <span class="store-btn-sub"><span lang="zh-TW">下載於</span><span lang="zh-CN">下载于</span><span lang="en">Download on the</span></span>
-                <span class="store-btn-name">App Store</span>
-              </span>
-            </a>
-            <a class="btn btn-ghost" href="./demo/" data-demo-base="./demo/" data-umami-event="open-demo-footer"><span lang="zh-TW">開啟 Demo</span><span lang="zh-CN">打开 Demo</span><span lang="en">Open Demo</span></a>
-          </div>
         </div>
 
         <div class="support-card reveal" id="support">
@@ -2677,18 +2623,20 @@
         });
         // Keep direct APK / IPA links & version badges fresh from GitHub Releases even between Pages rebuilds.
         function applyReleaseLinks(apkUrl, apkVer, ipaUrl, ipaVer) {
-          var apkBtn = document.getElementById('android-apk-btn');
-          if (apkBtn && apkUrl && /^https:\/\/github\.com\/chiehmin\/miband-pulse\/releases\/download\//.test(apkUrl)) {
-            apkBtn.href = apkUrl;
+          if (apkUrl && /^https:\/\/github\.com\/chiehmin\/miband-pulse\/releases\/download\//.test(apkUrl)) {
+            document.querySelectorAll('[data-latest-apk-link]').forEach(function (el) {
+              el.href = apkUrl;
+            });
           }
           if (apkVer) {
             document.querySelectorAll('[data-latest-apk-version]').forEach(function (el) {
               el.textContent = apkVer;
             });
           }
-          var ipaLink = document.getElementById('ios-ipa-link');
-          if (ipaLink && ipaUrl && /^https:\/\/github\.com\/chiehmin\/miband-pulse\/releases\/download\//.test(ipaUrl)) {
-            ipaLink.href = ipaUrl;
+          if (ipaUrl && /^https:\/\/github\.com\/chiehmin\/miband-pulse\/releases\/download\//.test(ipaUrl)) {
+            document.querySelectorAll('[data-latest-ipa-link]').forEach(function (el) {
+              el.href = ipaUrl;
+            });
           }
           if (ipaVer) {
             document.querySelectorAll('[data-latest-ipa-version]').forEach(function (el) {
