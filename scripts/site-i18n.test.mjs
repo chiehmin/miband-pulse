@@ -28,9 +28,9 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
     expect(siteHtml).toContain('data-lang-option="en"');
   });
 
-  it('preserves latest APK & IPA version placeholders across pills and all 3 languages', () => {
-    expect(siteHtml.match(/__LATEST_APK_VERSION__/g) ?? []).toHaveLength(4);
-    expect(siteHtml.match(/__LATEST_IPA_VERSION__/g) ?? []).toHaveLength(4);
+  it('preserves latest APK & IPA version placeholders across all 3 languages', () => {
+    expect(siteHtml.match(/__LATEST_APK_VERSION__/g) ?? []).toHaveLength(3);
+    expect(siteHtml.match(/__LATEST_IPA_VERSION__/g) ?? []).toHaveLength(3);
     expect(siteHtml).toContain('__LATEST_APK_URL__');
     expect(siteHtml).toContain('__LATEST_IPA_URL__');
   });
@@ -44,7 +44,7 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
 
   it('wires demo links with data-demo-base so language preference carries into the live Demo', () => {
     const demoBases = siteHtml.match(/data-demo-base="\.\/demo\/(?:nightly\/)?"/g) ?? [];
-    expect(demoBases.length).toBeGreaterThanOrEqual(4);
+    expect(demoBases.length).toBeGreaterThanOrEqual(3);
   });
 
   it('provides localized WebP screenshots for every language and wires dynamic screenshot switching', () => {

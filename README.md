@@ -164,4 +164,4 @@ Start with `docker compose up -d` and open `http://localhost:3000`.
 - ☕ **[Buy Me a Coffee via PayPal](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)** *(optional — MiBand Pulse is 100% free, open-source, and ad-free)*
 - **Acknowledgments:** Xiaomi Passport crypto (`SkippedRC4`, `MiCloudSigner`, STS `clientSign`) and payload keys were inspired by [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync).
 - **Development:** Run `npm test`, `npm run typecheck`, `npm run build`, and `npm run build:mobile` — full build & mobile dev commands are documented on the [Wiki](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting#local-development--mobile-builds).
-- **License:** Copyright © 2026 **Chieh-Min Wang (chiehmin)** — licensed under **[CC BY-NC-SA 4.0](LICENSE)** (Attribution-NonCommercial-ShareAlike 4.0 International).
+- **License:** Copyright © 2026–2027 **Chieh-Min Wang (chiehmin)** — licensed under **[CC BY-NC-SA 4.0](LICENSE)** (Attribution-NonCommercial-ShareAlike 4.0 International).

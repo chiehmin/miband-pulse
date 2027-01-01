@@ -164,4 +164,4 @@ services:
 - ☕ **[透過 PayPal 請我喝杯咖啡](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)** *（選配贊助 — MiBand Pulse 完全免費開源、無廣告）*
 - **致謝：** 小米 Passport 加密協議（`SkippedRC4`、`MiCloudSigner`、STS `clientSign` 與欄位規格）參考自開源專案 [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync)。
 - **開發與本機編譯：** 可執行 `npm test`、`npm run typecheck`、`npm run build`、`npm run build:mobile` — 完整本機與行動端編譯步驟請見 [Wiki](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW#本機開發與行動端編譯指令)。
-- **授權條款：** Copyright © 2026 **Chieh-Min Wang (chiehmin)** — 採用 **[CC BY-NC-SA 4.0](LICENSE)**（姓名標示－非商業性－相同方式分享 4.0 國際）授權。
+- **授權條款：** Copyright © 2026–2027 **Chieh-Min Wang (chiehmin)** — 採用 **[CC BY-NC-SA 4.0](LICENSE)**（姓名標示－非商業性－相同方式分享 4.0 國際）授權。

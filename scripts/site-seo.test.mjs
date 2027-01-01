@@ -91,11 +91,16 @@ describe('Build-time multi-language SEO generation (scripts/site-seo.mjs)', () =
       const faqItems = extractFaqItems(rendered);
       expect(faqItems).toHaveLength(5);
 
-      // Relative links adjusted for subdirectory while Docker volume path stays intact
+      // Relative links adjusted for subdirectory while non-attribute relative paths stay intact
       expect(rendered).toContain('href="../icon.svg"');
       expect(rendered).toContain('data-demo-base="../demo/"');
       expect(rendered).not.toContain('href="./demo/"');
-      expect(rendered).toContain('./data:/app/data');
+      expect(
+        renderLocaleSeoHtml('<html lang="zh-Hant"><head></head><body><pre>./data:/app/data</pre></body></html>', {
+          lang,
+          version: '0.2.7',
+        }),
+      ).toContain('./data:/app/data');
 
       // Language switcher dropdown options stay intact so users can switch locales
       expect(rendered).toContain('data-lang-option="zh-TW"');

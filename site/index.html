@@ -519,102 +519,51 @@
         border: 1px solid var(--border);
         background: var(--card);
       }
-      .btn-star {
-        border: 1px solid color-mix(in srgb, var(--amber) 46%, var(--border));
-        background: color-mix(in srgb, var(--amber) 14%, var(--card));
-        color: #fde68a;
-        white-space: nowrap;
+      .store-btn {
+        height: 50px;
+        padding: 0 18px;
+        border-radius: 14px;
+        gap: 10px;
+        background: #fafafa;
+        color: #09090b;
+        border: 1px solid rgba(255, 255, 255, 0.9);
+        box-shadow: 0 12px 28px -14px rgba(255, 255, 255, 0.45);
+        text-align: left;
       }
-      .btn-star:hover {
-        border-color: color-mix(in srgb, var(--amber) 72%, var(--border));
-        background: color-mix(in srgb, var(--amber) 22%, var(--card));
+      .store-btn:hover {
+        background: #ffffff;
+        box-shadow: 0 14px 32px -12px rgba(255, 255, 255, 0.55);
       }
-      .btn-star svg {
-        color: var(--amber);
+      .store-btn svg {
+        width: 21px;
+        height: 21px;
         flex: none;
       }
-      .btn-star-count {
-        padding-left: 8px;
-        border-left: 1px solid currentColor;
-        opacity: 0.85;
-        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-        font-size: 0.85em;
-        font-variant-numeric: tabular-nums;
+      .store-btn-text {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.12;
+        white-space: nowrap;
+      }
+      .store-btn-sub {
+        font-size: 10.5px;
+        font-weight: 500;
+        opacity: 0.72;
+        letter-spacing: 0.01em;
+      }
+      .store-btn-name {
+        font-size: 15px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+      }
+      .hero .cta .btn-ghost,
+      .final .cta .btn-ghost {
+        height: 50px;
       }
       .hero-note {
-        margin-top: 14px;
+        margin-top: 16px;
         font-size: 13px;
         color: var(--faint);
-      }
-      .store-strip {
-        margin-top: 18px;
-        display: flex;
-        gap: 10px;
-        justify-content: center;
-        flex-wrap: wrap;
-      }
-      .store-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 38px;
-        padding: 6px 10px 6px 13px;
-        border-radius: 999px;
-        border: 1px dashed color-mix(in srgb, var(--amber) 38%, var(--border));
-        background: color-mix(in srgb, var(--card) 86%, var(--amber) 4%);
-        color: var(--text);
-        font-size: 13px;
-        font-weight: 600;
-        touch-action: manipulation;
-        transition: border-color 0.15s ease, background 0.15s ease;
-      }
-      .store-chip:hover {
-        border-color: color-mix(in srgb, var(--amber) 62%, var(--border));
-        background: color-mix(in srgb, var(--card) 78%, var(--amber) 9%);
-      }
-      .store-chip svg {
-        width: 15px;
-        height: 15px;
-        flex: none;
-        color: var(--muted);
-      }
-      .store-chip.is-live {
-        border-style: solid;
-        border-color: color-mix(in srgb, var(--emerald) 44%, var(--border));
-        background: color-mix(in srgb, var(--card) 84%, var(--emerald) 7%);
-      }
-      .store-chip.is-live:hover {
-        border-color: color-mix(in srgb, var(--emerald) 72%, var(--border));
-        background: color-mix(in srgb, var(--card) 74%, var(--emerald) 13%);
-      }
-      .store-chip.is-live svg {
-        color: var(--emerald);
-      }
-      .store-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 2px 8px;
-        border-radius: 999px;
-        font-size: 11.5px;
-        font-weight: 700;
-        line-height: 1.4;
-        white-space: nowrap;
-        color: var(--amber);
-        background: color-mix(in srgb, var(--amber) 14%, transparent);
-        border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent);
-      }
-      .store-tag.is-live {
-        color: var(--emerald);
-        background: color-mix(in srgb, var(--emerald) 14%, transparent);
-        border-color: color-mix(in srgb, var(--emerald) 32%, transparent);
-      }
-      .store-tag .sdot {
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        background: currentColor;
-        flex: none;
       }
 
       /* Rings strip */
@@ -758,15 +707,23 @@
         .wrap {
           width: calc(100% - 32px);
         }
+        [data-lang='zh-TW'] h1,
+        [data-lang='zh-CN'] h1 {
+          font-size: clamp(30px, 8.9vw, 35px);
+        }
         .hero .cta {
           margin-top: 26px;
           display: grid;
-          grid-template-columns: 1fr;
+          grid-template-columns: 1fr 1fr;
           gap: 10px;
         }
         .hero .cta .btn {
           width: 100%;
           justify-content: center;
+        }
+        .hero .cta .btn-ghost {
+          grid-column: 1 / -1;
+          height: 46px;
         }
         .rings {
           margin-top: 38px;
@@ -1223,61 +1180,6 @@
           grid-template-columns: 1fr;
         }
       }
-      .selfhost-box {
-        margin-top: 24px;
-        border-radius: 18px;
-        border: 1px solid var(--border);
-        background: var(--card);
-        padding: 18px 22px;
-      }
-      .selfhost-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px 18px;
-        flex-wrap: wrap;
-      }
-      .selfhost-head h3 {
-        margin: 0;
-        font-size: 15.5px;
-        letter-spacing: -0.01em;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .selfhost-pill {
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--cyan);
-        background: rgba(6, 182, 212, 0.12);
-        border: 1px solid rgba(6, 182, 212, 0.25);
-        border-radius: 999px;
-        padding: 2px 8px;
-      }
-      .selfhost-head p {
-        margin: 4px 0 0;
-        font-size: 13.5px;
-        color: var(--muted);
-        line-height: 1.55;
-      }
-      details.selfhost-details {
-        margin-top: 10px;
-      }
-      details.selfhost-details summary {
-        cursor: pointer;
-        padding: 8px 0;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--muted);
-        user-select: none;
-      }
-      details.selfhost-details summary:hover {
-        color: var(--text);
-      }
-      details.selfhost-details[open] .code {
-        margin-top: 12px;
-      }
 
       /* Gallery */
       .gallery {
@@ -1338,9 +1240,7 @@
       /* Quick start */
       section[id],
       #android-download,
-      #ios-download,
-      #nightly-channel,
-      #docker-deploy {
+      #ios-download {
         scroll-margin-top: 100px;
       }
       .platform-grid {
@@ -1413,103 +1313,32 @@
         width: 20px;
         height: 20px;
       }
-      .ver-pill {
-        font-size: 12px;
-        font-weight: 700;
-        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-        padding: 3px 9px;
-        border-radius: 999px;
-        color: var(--emerald);
-        background: rgba(16, 185, 129, 0.12);
-        border: 1px solid rgba(16, 185, 129, 0.28);
-      }
-      .platform-card.ios .ver-pill {
-        color: var(--cyan);
-        background: rgba(34, 211, 238, 0.12);
-        border-color: rgba(34, 211, 238, 0.28);
+      .platform-req {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--faint);
       }
       .platform-desc {
-        margin: 12px 0 0;
+        margin: 14px 0 0;
         color: var(--muted);
         font-size: 14.5px;
-        line-height: 1.65;
-      }
-      .store-notice {
-        margin-top: 12px;
-        padding: 9px 12px;
-        border-radius: 12px;
-        border: 1px dashed color-mix(in srgb, var(--amber) 36%, var(--border));
-        background: color-mix(in srgb, var(--amber) 7%, var(--bg-soft));
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px 12px;
-        flex-wrap: wrap;
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .store-notice.is-live {
-        border-style: solid;
-        border-color: color-mix(in srgb, var(--emerald) 38%, var(--border));
-        background: color-mix(in srgb, var(--emerald) 8%, var(--bg-soft));
-      }
-      .store-notice-main {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        font-weight: 650;
-        color: var(--text);
-      }
-      .store-notice-main svg {
-        width: 15px;
-        height: 15px;
-        flex: none;
-        color: var(--muted);
-      }
-      .store-notice.is-live .store-notice-main svg {
-        color: var(--emerald);
-      }
-      .mini-steps {
-        margin: 14px 0 0;
-        padding: 0;
-        list-style: none;
-        display: grid;
-        gap: 8px;
-        font-size: 13.5px;
-        color: var(--muted);
-      }
-      .mini-steps li {
-        display: flex;
-        gap: 8px;
-        align-items: flex-start;
-      }
-      .mini-steps .n {
-        flex: none;
-        width: 20px;
-        height: 20px;
-        border-radius: 999px;
-        display: grid;
-        place-items: center;
-        font-size: 11px;
-        font-weight: 800;
-        margin-top: 2px;
-        background: color-mix(in srgb, var(--cyan) 16%, transparent);
-        color: var(--cyan);
-      }
-      .platform-card.android .mini-steps .n {
-        background: color-mix(in srgb, var(--emerald) 16%, transparent);
-        color: var(--emerald);
+        line-height: 1.68;
       }
       .platform-actions {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 12px;
+        margin-top: 4px;
       }
       .platform-btns {
         display: flex;
         gap: 10px;
         flex-wrap: wrap;
         align-items: center;
+      }
+      .platform-btns .btn-primary {
+        height: 44px;
+        padding: 0 22px;
       }
       .platform-foot {
         font-size: 12.5px;
@@ -1535,128 +1364,6 @@
       .platform-foot .foot-btn:hover {
         color: var(--text);
       }
-
-      /* Nightly Preview Channel (default collapsed) */
-      details.nightly-box {
-        margin-top: 18px;
-        border-radius: 18px;
-        border: 1px solid rgba(139, 92, 246, 0.24);
-        background: radial-gradient(360px 140px at 0% 0%, rgba(139, 92, 246, 0.08), transparent 72%),
-          var(--card);
-        padding: 16px 22px;
-      }
-      details.nightly-box > summary {
-        list-style: none;
-        cursor: pointer;
-        user-select: none;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px 16px;
-      }
-      details.nightly-box > summary::-webkit-details-marker {
-        display: none;
-      }
-      .nightly-summary-copy {
-        min-width: 0;
-      }
-      .nightly-summary-title {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-        font-size: 15px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-        color: var(--text);
-      }
-      .nightly-pill {
-        font-size: 11px;
-        font-weight: 700;
-        color: #c4b5fd;
-        background: rgba(139, 92, 246, 0.16);
-        border: 1px solid rgba(139, 92, 246, 0.34);
-        border-radius: 999px;
-        padding: 2px 8px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .nightly-summary-copy p {
-        margin: 4px 0 0;
-        font-size: 13px;
-        color: var(--muted);
-        line-height: 1.5;
-      }
-      .nightly-chevron {
-        flex: none;
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        display: grid;
-        place-items: center;
-        color: var(--muted);
-        transition: transform 0.2s ease, color 0.15s ease;
-      }
-      .nightly-chevron svg {
-        width: 16px;
-        height: 16px;
-      }
-      details.nightly-box[open] .nightly-chevron {
-        transform: rotate(180deg);
-        color: var(--text);
-      }
-      .nightly-grid {
-        margin-top: 16px;
-        padding-top: 16px;
-        border-top: 1px solid var(--border);
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-      }
-      @media (max-width: 900px) {
-        .nightly-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-      .nightly-col {
-        border: 1px solid var(--border);
-        background: color-mix(in srgb, var(--bg-soft) 70%, transparent);
-        border-radius: 14px;
-        padding: 16px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 12px;
-        min-width: 0;
-      }
-      .nightly-col h3 {
-        margin: 0;
-        font-size: 14.5px;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 7px;
-      }
-      .nightly-col p {
-        margin: 6px 0 0;
-        font-size: 12.5px;
-        color: var(--muted);
-        line-height: 1.55;
-      }
-      .btn-xs {
-        min-height: 36px;
-        height: auto;
-        padding: 6px 12px;
-        border-radius: 10px;
-        font-size: 13px;
-        line-height: 1.25;
-      }
-      .btn-violet {
-        background: linear-gradient(135deg, #8b5cf6, #6366f1);
-        color: #ffffff;
-        box-shadow: 0 8px 22px -10px rgba(139, 92, 246, 0.55);
-      }
       .btn-sm {
         min-height: 40px;
         height: auto;
@@ -1665,56 +1372,6 @@
         font-size: 14px;
         line-height: 1.3;
         text-align: center;
-      }
-      .code {
-        position: relative;
-        border-radius: 18px;
-        background: var(--code-bg);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        overflow: hidden;
-        min-width: 0;
-        max-width: 100%;
-      }
-      .code .head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        padding: 10px 14px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-        color: #a1a1aa;
-        font-size: 12.5px;
-        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-      }
-      .copy {
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        background: rgba(255, 255, 255, 0.05);
-        color: #e4e4e7;
-        border-radius: 8px;
-        min-height: 36px;
-        padding: 6px 12px;
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-      }
-      .code pre {
-        margin: 0;
-        padding: 16px 18px;
-        overflow-x: auto;
-        color: #e4e4e7;
-        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-        font-size: 13px;
-        line-height: 1.65;
-      }
-      .code .k {
-        color: #67e8f9;
-      }
-      .code .s {
-        color: #86efac;
-      }
-      .code .c {
-        color: #71717a;
       }
 
       /* FAQ */
@@ -1809,23 +1466,11 @@
         }
         .final .cta .btn {
           width: 100%;
-          height: 44px;
-          padding: 0 12px;
-          font-size: 14px;
+          justify-content: center;
         }
-        .final .cta .btn-primary,
-        .final .cta .btn-star {
+        .final .cta .btn-ghost {
           grid-column: 1 / -1;
           height: 46px;
-          font-size: 15px;
-        }
-        .star-callout {
-          padding: 18px 18px;
-          border-radius: 18px;
-        }
-        .star-callout .btn {
-          width: 100%;
-          justify-content: center;
         }
         .support-card {
           padding: 22px 20px;
@@ -1836,44 +1481,6 @@
           justify-content: center;
           height: 44px;
         }
-      }
-
-      /* Star Support Callout */
-      .star-callout {
-        margin-top: 22px;
-        padding: 18px 22px;
-        border-radius: 18px;
-        border: 1px solid color-mix(in srgb, var(--amber) 34%, var(--border));
-        background: radial-gradient(360px 160px at 100% 0%, color-mix(in srgb, var(--amber) 12%, transparent), transparent 70%),
-          var(--card);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px 24px;
-        flex-wrap: wrap;
-      }
-      .star-callout-copy {
-        flex: 1 1 320px;
-        min-width: 0;
-      }
-      .star-callout-copy strong {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        font-size: 15px;
-        color: var(--text);
-      }
-      .star-callout-copy strong svg {
-        width: 16px;
-        height: 16px;
-        color: var(--amber);
-        flex: none;
-      }
-      .star-callout-copy p {
-        margin: 5px 0 0;
-        font-size: 13.5px;
-        line-height: 1.6;
-        color: var(--muted);
       }
 
       /* Support banner */
@@ -1979,18 +1586,20 @@
         }
       }
       @media (max-width: 600px) {
-        .store-strip {
+        .store-btn {
+          height: 48px;
+          padding: 0 12px;
           gap: 8px;
         }
-        .store-chip {
-          min-height: 40px;
-          padding: 6px 9px 6px 11px;
-          font-size: 12.5px;
-          gap: 6px;
+        .store-btn svg {
+          width: 19px;
+          height: 19px;
         }
-        .store-tag {
-          font-size: 11px;
-          padding: 2px 7px;
+        .store-btn-sub {
+          font-size: 10px;
+        }
+        .store-btn-name {
+          font-size: 14px;
         }
         .card,
         .platform-card {
@@ -2016,7 +1625,7 @@
         <div class="nav-links">
           <a href="#features"><span lang="zh-TW">功能</span><span lang="zh-CN">功能</span><span lang="en">Features</span></a>
           <a href="#science"><span lang="zh-TW">計算原理</span><span lang="zh-CN">计算原理</span><span lang="en">The Science</span></a>
-          <a href="#start"><span lang="zh-TW">下載安裝</span><span lang="zh-CN">下载安装</span><span lang="en">Download</span></a>
+          <a href="#start"><span lang="zh-TW">下載</span><span lang="zh-CN">下载</span><span lang="en">Download</span></a>
           <a href="#support" class="nav-support">☕ <span lang="zh-TW">贊助</span><span lang="zh-CN">赞助</span><span lang="en">Support</span></a>
         </div>
         <div class="nav-actions">
@@ -2075,9 +1684,9 @@
       <div class="wrap">
         <span class="pill"
           ><span class="dot"></span
-          ><span lang="zh-TW">免費開源 · Android &amp; iOS 手機 App · 免訂閱</span
-          ><span lang="zh-CN">免费开源 · Android &amp; iOS 手机 App · 免订阅</span
-          ><span lang="en">Free &amp; open source · Android &amp; iOS App</span></span
+          ><span lang="zh-TW">免費 · 無廣告 · 免訂閱</span
+          ><span lang="zh-CN">免费 · 无广告 · 免订阅</span
+          ><span lang="en">Free · Ad-free · No subscription</span></span
         >
         <h1>
           <span lang="zh-TW">你的小米手環，<br /><span class="grad">其實知道你今天該不該練</span></span>
@@ -2098,47 +1707,40 @@
         </p>
         <div class="cta">
           <a
-            class="btn btn-primary"
-            href="#start"
-            data-umami-event="download-app-hero"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
-            <span lang="zh-TW">下載與安裝 App</span><span lang="zh-CN">下载与安装 App</span><span lang="en">Download Mobile App</span>
-          </a>
-          <a class="btn btn-ghost" href="./demo/" data-demo-base="./demo/" data-umami-event="open-demo-hero">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" /></svg>
-            <span lang="zh-TW">立即試玩 Demo</span><span lang="zh-CN">立即试玩 Demo</span><span lang="en">Try live demo</span>
-          </a>
-        </div>
-        <div class="hero-note">
-          <span lang="zh-TW">支援 Android 與 iOS · 資料存於手機本機，免費開源無廣告</span>
-          <span lang="zh-CN">支持 Android 与 iOS · 数据存于手机本地，免费开源无广告</span>
-          <span lang="en">Available for Android &amp; iOS · Local on-device data, free &amp; ad-free</span>
-        </div>
-
-        <div class="store-strip">
-          <a
-            class="store-chip is-live"
+            class="btn store-btn"
             href="https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse"
             target="_blank"
             rel="noopener"
             data-umami-event="hero-playstore"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.609 1.814 13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.33V3.144c0-.523.23-.993.609-1.33Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" /></svg>
-            <span>Google Play</span>
-            <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
+            <span class="store-btn-text">
+              <span class="store-btn-sub"><span lang="zh-TW">立即下載</span><span lang="zh-CN">立即下载</span><span lang="en">Get it on</span></span>
+              <span class="store-btn-name">Google Play</span>
+            </span>
           </a>
           <a
-            class="store-chip is-live"
+            class="btn store-btn"
             href="https://apps.apple.com/app/id6853649802"
             target="_blank"
             rel="noopener"
             data-umami-event="hero-appstore"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
-            <span>App Store</span>
-            <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
+            <span class="store-btn-text">
+              <span class="store-btn-sub"><span lang="zh-TW">下載於</span><span lang="zh-CN">下载于</span><span lang="en">Download on the</span></span>
+              <span class="store-btn-name">App Store</span>
+            </span>
           </a>
+          <a class="btn btn-ghost" href="./demo/" data-demo-base="./demo/" data-umami-event="open-demo-hero">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3" /></svg>
+            <span lang="zh-TW">線上試玩 Demo</span><span lang="zh-CN">在线体验 Demo</span><span lang="en">Try live demo</span>
+          </a>
+        </div>
+        <div class="hero-note">
+          <span lang="zh-TW">免費開源 · 資料僅存於手機本機</span>
+          <span lang="zh-CN">免费开源 · 数据仅存于手机本地</span>
+          <span lang="en">Open source · Your data stays on your phone</span>
         </div>
 
         <div class="rings">
@@ -2505,8 +2107,8 @@
             <p><span lang="zh-TW">照常使用小米運動健康，數據自動同步雲端。</span><span lang="zh-CN">照常使用小米运动健康，数据自动同步云端。</span><span lang="en">Use Mi Fitness as usual; data syncs to Mi Cloud.</span></p>
           </div>
           <div class="step reveal">
-            <h3><span lang="zh-TW">安裝手機 App</span><span lang="zh-CN">安装手机 App</span><span lang="en">Install the App</span></h3>
-            <p><span lang="zh-TW">從 Google Play（Android）或 App Store（iOS）下載安裝，也可於下方取得獨立 APK／IPA。</span><span lang="zh-CN">从 Google Play（Android）或 App Store（iOS）下载安装，也可在下方获取独立 APK／IPA。</span><span lang="en">Install from Google Play (Android) or the App Store (iOS), or grab the standalone APK / IPA below.</span></p>
+            <h3><span lang="zh-TW">安裝 App</span><span lang="zh-CN">安装 App</span><span lang="en">Install the App</span></h3>
+            <p><span lang="zh-TW">從 Google Play 或 App Store 免費下載安裝即可開始。</span><span lang="zh-CN">从 Google Play 或 App Store 免费下载安装即可开始。</span><span lang="en">Download free from Google Play or the App Store.</span></p>
           </div>
           <div class="step reveal">
             <h3><span lang="zh-TW">登入小米帳號</span><span lang="zh-CN">登录小米账号</span><span lang="en">Link Mi account</span></h3>
@@ -2653,12 +2255,12 @@
     <section id="start">
       <div class="wrap">
         <div class="reveal">
-          <div class="eyebrow"><span lang="zh-TW">下載與快速開始</span><span lang="zh-CN">下载与快速开始</span><span lang="en">Download &amp; quick start</span></div>
-          <h2><span lang="zh-TW">在手機上下載安裝，馬上開用</span><span lang="zh-CN">在手机上下载安装，立刻开启</span><span lang="en">Install on your phone in minutes</span></h2>
+          <div class="eyebrow"><span lang="zh-TW">下載 App</span><span lang="zh-CN">下载 App</span><span lang="en">Download</span></div>
+          <h2><span lang="zh-TW">立即下載，馬上開始</span><span lang="zh-CN">立即下载，立刻开始</span><span lang="en">Get MiBand Pulse free</span></h2>
           <p class="sub">
-            <span lang="zh-TW"><strong>Android（Google Play）與 iOS（App Store）皆已正式上架</strong>，也保留獨立 APK 與未簽章 IPA 供手動安裝，資料全留手機本機。</span>
-            <span lang="zh-CN"><strong>Android（Google Play）与 iOS（App Store）均已正式上架</strong>，也保留独立 APK 与未签名 IPA 供手动安装，数据全留手机本地。</span>
-            <span lang="en"><strong>Now live on Google Play (Android) and the App Store (iOS)</strong>, with standalone APK and unsigned IPA downloads also available — all data stays on your phone.</span>
+            <span lang="zh-TW">無廣告、免訂閱，所有健康資料都只保存在你的手機本機。</span>
+            <span lang="zh-CN">无广告、免订阅，所有健康数据都只保存在你的手机本地。</span>
+            <span lang="en">No ads, no subscriptions. Your health data stays privately on your phone.</span>
           </p>
         </div>
 
@@ -2673,79 +2275,45 @@
                   </span>
                   <span>Android</span>
                 </h3>
-                <span class="ver-pill" data-latest-apk-version>__LATEST_APK_VERSION__</span>
-              </div>
-              <div class="store-notice is-live">
-                <span class="store-notice-main">
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.609 1.814 13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.33V3.144c0-.523.23-.993.609-1.33Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" /></svg>
-                  <span>Google Play</span>
-                </span>
-                <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
+                <span class="platform-req">Android 7.0+</span>
               </div>
               <p class="platform-desc">
-                <span lang="zh-TW">推薦透過 <strong>Google Play</strong> 直接安裝並享自動更新；無法使用商店時也可直接下載獨立 <code>.apk</code> 手動安裝，所有資料均留在本機。</span>
-                <span lang="zh-CN">推荐通过 <strong>Google Play</strong> 直接安装并享自动更新；无法使用商店（如中国大陆设备）时也可直接下载独立 <code>.apk</code> 手动安装，所有数据均留在本地。</span>
-                <span lang="en">Install from <strong>Google Play</strong> for automatic updates, or download the standalone signed <code>.apk</code> on devices without Google Play — all data stays on your phone.</span>
+                <span lang="zh-TW">透過 Google Play 免費下載並自動保持最新版本。可先免登入試用範例資料，健康紀錄與帳號憑證皆安全保存在本機。</span>
+                <span lang="zh-CN">通过 Google Play 免费下载并自动保持最新版本。可先免登录试用示例数据，健康记录与账号凭证均安全保存在本地。</span>
+                <span lang="en">Download free on Google Play with automatic updates. Explore with sample data first — your history and login stay encrypted on your phone.</span>
               </p>
-              <ul class="mini-steps">
-                <li>
-                  <span class="n">1</span>
-                  <span lang="zh-TW">點擊下方 <strong>Google Play</strong> 安裝（無商店請改點 <strong>下載 APK</strong> 並允許安裝）</span>
-                  <span lang="zh-CN">点击下方 <strong>Google Play</strong> 安装（无商店请改点 <strong>下载 APK</strong> 并允许安装）</span>
-                  <span lang="en">Tap <strong>Google Play</strong> below (or <strong>Download APK</strong> to install manually)</span>
-                </li>
-                <li>
-                  <span class="n">2</span>
-                  <span lang="zh-TW">開啟 App，可先試用範例資料或直接登入小米帳號</span>
-                  <span lang="zh-CN">打开 App，可先试用示例数据或直接登录小米账号</span>
-                  <span lang="en">Open the app — try sample data or sign in to Mi Account</span>
-                </li>
-                <li>
-                  <span class="n">3</span>
-                  <span lang="zh-TW">自動補齊 60 天基準線；商店版自動更新，APK 版於 App 內提醒</span>
-                  <span lang="zh-CN">自动补齐 60 天基线；商店版自动更新，APK 版在 App 内提醒</span>
-                  <span lang="en">Backfills a 60-day baseline; store auto-updates, APK notifies in-app</span>
-                </li>
-              </ul>
             </div>
 
             <div class="platform-actions">
               <div class="platform-btns">
                 <a
                   id="android-playstore-btn"
-                  class="btn btn-primary btn-sm"
+                  class="btn btn-primary"
                   href="https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse"
                   target="_blank"
                   rel="noopener"
                   data-umami-event="open-google-play"
                 >
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.609 1.814 13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.33V3.144c0-.523.23-.993.609-1.33Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" /></svg>
-                  <span lang="zh-TW">前往 Google Play</span>
-                  <span lang="zh-CN">前往 Google Play</span>
-                  <span lang="en">Get on Google Play</span>
+                  <span lang="zh-TW">前往 Google Play 下載</span>
+                  <span lang="zh-CN">前往 Google Play 下载</span>
+                  <span lang="en">Get it on Google Play</span>
                 </a>
+              </div>
+              <div class="platform-foot">
                 <a
                   id="android-apk-btn"
-                  class="btn btn-ghost btn-sm"
                   href="__LATEST_APK_URL__"
                   data-umami-event="download-android-apk"
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
                   <span lang="zh-TW">下載 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
                   <span lang="zh-CN">下载 APK（<span data-latest-apk-version>__LATEST_APK_VERSION__</span>）</span>
                   <span lang="en">Download APK (<span data-latest-apk-version>__LATEST_APK_VERSION__</span>)</span>
                 </a>
-              </div>
-              <div class="platform-foot">
-                <span>Android 7.0+</span>
                 <span>·</span>
-                <a href="https://github.com/chiehmin/miband-pulse/releases" target="_blank" rel="noopener">
-                  <span lang="zh-TW">查看歷史版本</span><span lang="zh-CN">查看历史版本</span><span lang="en">All releases</span>
-                </a>
-                <span>·</span>
-                <span lang="zh-TW">商店版與 APK 簽章不同，切換需先移除</span>
-                <span lang="zh-CN">商店版与 APK 签名不同，切换需先卸载</span>
-                <span lang="en">Separate signing keys — uninstall before switching</span>
+                <span lang="zh-TW">無 Google Play 裝置適用</span>
+                <span lang="zh-CN">无 Google Play 设备（如中国大陆）适用</span>
+                <span lang="en">For devices without Google Play</span>
               </div>
             </div>
           </div>
@@ -2758,297 +2326,50 @@
                   <span class="platform-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" /></svg>
                   </span>
-                  <span>iOS (iPhone)</span>
+                  <span>iPhone</span>
                 </h3>
-                <span class="ver-pill" data-latest-ipa-version>__LATEST_IPA_VERSION__</span>
-              </div>
-              <div class="store-notice is-live">
-                <span class="store-notice-main">
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
-                  <span>App Store</span>
-                </span>
-                <span class="store-tag is-live"><span class="sdot" aria-hidden="true"></span><span lang="zh-TW">已上架</span><span lang="zh-CN">已上架</span><span lang="en">Available</span></span>
+                <span class="platform-req">iOS 15.0+</span>
               </div>
               <p class="platform-desc">
-                <span lang="zh-TW">推薦透過 <strong>App Store</strong> 直接安裝並享自動更新；如需手動安裝，也可自行下載未簽章 <code>.ipa</code> 並使用 <strong>Sideloadly</strong> 安裝，所有資料均留在本機。</span>
-                <span lang="zh-CN">推荐通过 <strong>App Store</strong> 直接安装并享自动更新；无法使用商店（如中国大陆地区）时也可自行下载未签名 <code>.ipa</code> 并使用 <strong>Sideloadly</strong> 安装，所有数据均留在本地。</span>
-                <span lang="en">Install from the <strong>App Store</strong> for automatic updates, or download the unsigned <code>.ipa</code> and install it yourself with <strong>Sideloadly</strong> — all data stays on your phone.</span>
+                <span lang="zh-TW">透過 App Store 免費下載並自動保持最新版本。可先免登入試用範例資料，健康紀錄與帳號憑證皆安全保存在本機。</span>
+                <span lang="zh-CN">通过 App Store 免费下载并自动保持最新版本。可先免登录试用示例数据，健康记录与账号凭证均安全保存在本地。</span>
+                <span lang="en">Download free on the App Store with automatic updates. Explore with sample data first — your history and login stay encrypted on your phone.</span>
               </p>
-              <ul class="mini-steps">
-                <li>
-                  <span class="n">1</span>
-                  <span lang="zh-TW">點擊下方 <strong>App Store</strong> 安裝（或點 <strong>下載 IPA</strong> 自行以 Sideloadly 安裝）</span>
-                  <span lang="zh-CN">点击下方 <strong>App Store</strong> 安装（或点 <strong>下载 IPA</strong> 自行用 Sideloadly 安装）</span>
-                  <span lang="en">Tap <strong>App Store</strong> below (or <strong>Download IPA</strong> to install with Sideloadly)</span>
-                </li>
-                <li>
-                  <span class="n">2</span>
-                  <span lang="zh-TW">開啟 App，可先試用範例資料或直接登入小米帳號</span>
-                  <span lang="zh-CN">打开 App，可先试用示例数据或直接登录小米账号</span>
-                  <span lang="en">Open the app — try sample data or sign in to Mi Account</span>
-                </li>
-                <li>
-                  <span class="n">3</span>
-                  <span lang="zh-TW">自動補齊 60 天基準線；商店版自動更新，憑證僅存本機 Keychain</span>
-                  <span lang="zh-CN">自动补齐 60 天基线；商店版自动更新，凭证仅存本地 Keychain</span>
-                  <span lang="en">Backfills a 60-day baseline; store auto-updates, login stays in Keychain</span>
-                </li>
-              </ul>
             </div>
 
             <div class="platform-actions">
               <div class="platform-btns">
                 <a
                   id="ios-appstore-btn"
-                  class="btn btn-primary btn-sm"
+                  class="btn btn-primary"
                   href="https://apps.apple.com/app/id6853649802"
                   target="_blank"
                   rel="noopener"
                   data-umami-event="open-app-store"
                 >
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
-                  <span lang="zh-TW">前往 App Store</span>
-                  <span lang="zh-CN">前往 App Store</span>
-                  <span lang="en">Get on App Store</span>
+                  <span lang="zh-TW">前往 App Store 下載</span>
+                  <span lang="zh-CN">前往 App Store 下载</span>
+                  <span lang="en">Download on the App Store</span>
                 </a>
+              </div>
+              <div class="platform-foot">
                 <a
                   id="ios-ipa-link"
-                  class="btn btn-ghost btn-sm"
                   href="__LATEST_IPA_URL__"
                   data-umami-event="download-ios-ipa"
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
                   <span lang="zh-TW">下載 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
                   <span lang="zh-CN">下载 IPA（<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>）</span>
                   <span lang="en">Download IPA (<span data-latest-ipa-version>__LATEST_IPA_VERSION__</span>)</span>
                 </a>
-              </div>
-              <div class="platform-foot">
-                <span>iOS 15.0+</span>
                 <span>·</span>
-                <a href="https://github.com/chiehmin/miband-pulse/releases" target="_blank" rel="noopener">
-                  <span lang="zh-TW">查看歷史版本</span><span lang="zh-CN">查看历史版本</span><span lang="en">All releases</span>
-                </a>
-                <span>·</span>
-                <span lang="zh-TW">IPA 可自行下載後使用 Sideloadly 安裝</span>
-                <span lang="zh-CN">IPA 可自行下载后使用 Sideloadly 安装</span>
-                <span lang="en">Unsigned IPA can be installed yourself via Sideloadly</span>
+                <span lang="zh-TW">可自行以 Sideloadly 安裝</span>
+                <span lang="zh-CN">可自行用 Sideloadly 安装</span>
+                <span lang="en">Install yourself via Sideloadly</span>
               </div>
             </div>
           </div>
-        </div>
-
-        <div class="star-callout reveal">
-          <div class="star-callout-copy">
-            <strong>
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.2 2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.15l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95L12 2.2Z" /></svg>
-              <span lang="zh-TW">喜歡 MiBand Pulse 嗎？</span>
-              <span lang="zh-CN">喜欢 MiBand Pulse 吗？</span>
-              <span lang="en">Like MiBand Pulse?</span>
-            </strong>
-            <p>
-              <span lang="zh-TW">歡迎到 GitHub 點一顆 Star 收藏支持——你的星星是持續免費無廣告維護最大的動力，也方便日後隨時回來追蹤新版本與新裝置相容。</span>
-              <span lang="zh-CN">欢迎去 GitHub 点一颗 Star 收藏支持——你的星星是持续免费无广告维护最大的动力，也方便日后随时回来追踪新版本与新设备适配。</span>
-              <span lang="en">Star us on GitHub to support the project — MiBand Pulse is free and ad-free, and starring keeps it bookmarked while helping more Mi Band users discover it.</span>
-            </p>
-          </div>
-          <a
-            class="btn btn-star btn-sm"
-            href="https://github.com/chiehmin/miband-pulse"
-            target="_blank"
-            rel="noopener"
-            data-umami-event="download-star-github"
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.2 2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.15l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95L12 2.2Z" /></svg>
-            <span lang="zh-TW">到 GitHub 按星星</span><span lang="zh-CN">去 GitHub 点星</span><span lang="en">Star on GitHub</span>
-            <span class="btn-star-count" data-gh-stars hidden></span>
-          </a>
-        </div>
-
-        <!-- Nightly Preview Channel (collapsed by default so regular users stay on Stable) -->
-        <details class="nightly-box reveal" id="nightly-channel">
-          <summary>
-            <div class="nightly-summary-copy">
-              <div class="nightly-summary-title">
-                <span class="nightly-pill">Nightly</span>
-                <span lang="zh-TW">搶先體驗測試通道（APK · IPA · 網頁 Demo）</span>
-                <span lang="zh-CN">抢先体验测试通道（APK · IPA · 网页 Demo）</span>
-                <span lang="en">Nightly Preview (APK · IPA · Web Demo)</span>
-              </div>
-              <p>
-                <span lang="zh-TW">一般使用者請安裝上方正式版；想搶先試用新功能再展開此區。</span>
-                <span lang="zh-CN">普通用户请安装上方正式版；想抢先试用新功能再展开此区。</span>
-                <span lang="en">Most users should use Stable above. Expand only if you want to preview upcoming features.</span>
-              </p>
-            </div>
-            <span class="nightly-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
-            </span>
-          </summary>
-
-          <div class="nightly-grid">
-            <!-- Android Nightly -->
-            <div class="nightly-col">
-              <div>
-                <h3>Android Nightly (APK)</h3>
-                <p>
-                  <span lang="zh-TW">獨立簽章預覽版，可直接覆蓋舊版 APK 升級並保留本機資料（與 Google Play 版簽章不同）。</span>
-                  <span lang="zh-CN">独立签名预览版，可直接覆盖旧版 APK 升级并保留本地数据（与 Google Play 版签名不同）。</span>
-                  <span lang="en">Standalone signed preview APK; upgrades over prior APK builds in place (separate key from Google Play).</span>
-                </p>
-              </div>
-              <div class="platform-actions">
-                <div class="platform-btns">
-                  <a
-                    class="btn btn-violet btn-xs"
-                    href="https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-android.apk"
-                    data-umami-event="download-android-nightly-apk"
-                  >
-                    <span lang="zh-TW">下載 Nightly APK</span><span lang="zh-CN">下载 Nightly APK</span><span lang="en">Download Nightly APK</span>
-                  </a>
-                </div>
-                <div class="platform-foot">
-                  <span>Android 7.0+</span>
-                  <span>·</span>
-                  <a href="https://github.com/chiehmin/miband-pulse/releases/tag/nightly" target="_blank" rel="noopener">
-                    <span lang="zh-TW">查看建置紀錄</span><span lang="zh-CN">查看构建记录</span><span lang="en">Build notes</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <!-- iOS Nightly -->
-            <div class="nightly-col">
-              <div>
-                <h3>iOS Nightly (IPA)</h3>
-                <p>
-                  <span lang="zh-TW">未簽章預覽版，可自行下載後使用 Sideloadly 安裝，設定頁標示 <code>-nightly+sha</code>。</span>
-                  <span lang="zh-CN">未签名预览版，可自行下载后使用 Sideloadly 安装，设置页标示 <code>-nightly+sha</code>。</span>
-                  <span lang="en">Unsigned preview IPA — download and install yourself via Sideloadly; Settings shows <code>-nightly+sha</code>.</span>
-                </p>
-              </div>
-              <div class="platform-actions">
-                <div class="platform-btns">
-                  <a
-                    class="btn btn-violet btn-xs"
-                    href="https://github.com/chiehmin/miband-pulse/releases/download/nightly/miband-pulse-nightly-ios-unsigned.ipa"
-                    data-umami-event="download-ios-nightly-ipa"
-                  >
-                    <span lang="zh-TW">下載 Nightly IPA</span><span lang="zh-CN">下载 Nightly IPA</span><span lang="en">Download Nightly IPA</span>
-                  </a>
-                </div>
-                <div class="platform-foot">
-                  <span>iOS 15.0+</span>
-                  <span>·</span>
-                  <a href="https://github.com/chiehmin/miband-pulse/releases/tag/nightly" target="_blank" rel="noopener">
-                    <span lang="zh-TW">查看建置紀錄</span><span lang="zh-CN">查看构建记录</span><span lang="en">Build notes</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <!-- Web Demo Nightly -->
-            <div class="nightly-col">
-              <div>
-                <h3><span lang="zh-TW">網頁版 Nightly Demo</span><span lang="zh-CN">网页版 Nightly Demo</span><span lang="en">Web Demo Nightly</span></h3>
-                <p>
-                  <span lang="zh-TW">免安裝，直接在瀏覽器搶先預覽最新開發中的介面。</span>
-                  <span lang="zh-CN">免安装，直接在浏览器抢先预览最新开发中的界面。</span>
-                  <span lang="en">Preview upcoming UI improvements right in your browser — no install needed.</span>
-                </p>
-              </div>
-              <div class="platform-actions">
-                <div class="platform-btns">
-                  <a
-                    class="btn btn-violet btn-xs"
-                    href="./demo/nightly/"
-                    data-demo-base="./demo/nightly/"
-                    data-umami-event="open-demo-nightly"
-                  >
-                    <span lang="zh-TW">開啟 Nightly Demo</span><span lang="zh-CN">打开 Nightly Demo</span><span lang="en">Open Nightly Demo</span>
-                  </a>
-                  <a
-                    class="btn btn-ghost btn-xs"
-                    href="https://github.com/chiehmin/miband-pulse/releases/tag/nightly"
-                    target="_blank"
-                    rel="noopener"
-                  >
-                    <span lang="zh-TW">查看建置紀錄</span><span lang="zh-CN">查看构建记录</span><span lang="en">Build notes</span>
-                  </a>
-                </div>
-                <div class="platform-foot">
-                  <a href="./demo/" data-demo-base="./demo/">
-                    <span lang="zh-TW">前往正式版 Demo</span><span lang="zh-CN">前往正式版 Demo</span><span lang="en">Open stable Demo</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </details>
-
-        <!-- Optional Self-Hosted Web App (compact & collapsible) -->
-        <div class="selfhost-box reveal" id="docker-deploy">
-          <div class="selfhost-head">
-            <div>
-              <h3>
-                <span class="selfhost-pill"><span lang="zh-TW">進階選配</span><span lang="zh-CN">进阶选配</span><span lang="en">Optional</span></span>
-                <span lang="zh-TW">自架 Web App（Docker / Node.js）</span>
-                <span lang="zh-CN">自建 Web App（Docker / Node.js）</span>
-                <span lang="en">Self-Hosted Web App (Docker / Node.js)</span>
-              </h3>
-              <p>
-                <span lang="zh-TW">若需要 24 小時自動同步、多人共用、瀏覽器 Web App（可加入主畫面）或 Apple Health 匯出，也提供自架版本。</span>
-                <span lang="zh-CN">若需要 24 小时自动同步、多人共用、浏览器 Web App（可添加到主屏幕）或 Apple 健康导出，也提供自建版本。</span>
-                <span lang="en">Optional self-hosted Web App (add to home screen in Chrome or Safari) with 24/7 sync, multi-user accounts, and Apple Health export.</span>
-              </p>
-            </div>
-            <a
-              class="wiki-link"
-              lang="zh-TW"
-              href="https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-TW"
-              target="_blank"
-              rel="noopener"
-              >自架完整教學（Wiki） →</a
-            >
-            <a
-              class="wiki-link"
-              lang="zh-CN"
-              href="https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-CN"
-              target="_blank"
-              rel="noopener"
-              >自建完整教程（Wiki） →</a
-            >
-            <a
-              class="wiki-link"
-              lang="en"
-              href="https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting"
-              target="_blank"
-              rel="noopener"
-              >Self-Hosting Guide →</a
-            >
-          </div>
-          <details class="selfhost-details">
-            <summary>
-              <span lang="zh-TW">展開 docker-compose.yml 與啟動指令</span>
-              <span lang="zh-CN">展开 docker-compose.yml 与启动命令</span>
-              <span lang="en">Show docker-compose.yml &amp; quick command</span>
-            </summary>
-            <div class="code">
-              <div class="head"><span>docker-compose.yml · docker compose up -d</span><button type="button" class="copy" data-copy="compose"><span lang="zh-TW">複製</span><span lang="zh-CN">复制</span><span lang="en">Copy</span></button></div>
-<pre id="compose"><span class="k">services:</span>
-  <span class="k">miband-pulse:</span>
-    <span class="k">image:</span> <span class="s">ghcr.io/chiehmin/miband-pulse:latest</span>
-    <span class="k">pull_policy:</span> always
-    <span class="k">restart:</span> unless-stopped
-    <span class="k">ports:</span>
-      - <span class="s">"127.0.0.1:3000:3000"</span>
-    <span class="k">environment:</span>
-      - TZ=Asia/Taipei
-      - API_AUTH_PASSWORD=
-    <span class="k">volumes:</span>
-      - ./data:/app/data</pre>
-            </div>
-          </details>
         </div>
 
         <div class="faq-block reveal" id="faq">
@@ -3102,14 +2423,14 @@
 
             <details class="faq-item">
               <summary>
-                <span lang="zh-TW">需要自己架伺服器嗎？我的小米帳號與健康資料會上傳到第三方嗎？</span>
-                <span lang="zh-CN">需要自己搭服务器吗？我的小米账号和健康数据会上传到第三方吗？</span>
-                <span lang="en">Do I need a server? Are my Xiaomi credentials or health data sent to third parties?</span>
+                <span lang="zh-TW">我的小米帳號與健康資料安全嗎？會上傳到第三方嗎？</span>
+                <span lang="zh-CN">我的小米账号和健康数据安全吗？会上传到第三方吗？</span>
+                <span lang="en">Are my Xiaomi account and health data private?</span>
               </summary>
               <p>
-                <span lang="zh-TW">不需要伺服器，Android 從 Google Play、iOS 從 App Store 安裝即可在手機本機獨立運作（亦提供獨立 APK 與未簽章 IPA 供自行下載安裝）。小米登入憑證加密存放於 Android Keystore 或 iOS 僅限本機 Keychain，僅直連小米官方端點（account.xiaomi.com 與 *.hlth.io.mi.com），所有健康資料絕不經過任何開發者伺服器。若需要 24 小時背景同步或家人多帳號，也可選配 Docker 自架。</span>
-                <span lang="zh-CN">不需要服务器，Android 从 Google Play、iOS 从 App Store 安装即可在手机本地独立运行（亦提供独立 APK 与未签名 IPA 供自行下载安装）。小米登录凭证加密保存在 Android Keystore 或 iOS 仅限本地 Keychain，仅直连小米官方接口（account.xiaomi.com 与 *.hlth.io.mi.com），健康数据绝不经过任何开发者服务器。如需 24 小时后台同步或家庭多账号，也可选配 Docker 自建。</span>
-                <span lang="en">No server is needed — install from Google Play on Android or the App Store on iOS (standalone APK and unsigned IPA downloads are also available), and everything runs locally on your phone. Credentials are encrypted in Android Keystore or local-only iOS Keychain and connect strictly to official Xiaomi endpoints (account.xiaomi.com and *.hlth.io.mi.com) with zero developer health servers. Optional Docker self-hosting is also available for 24/7 sync.</span>
+                <span lang="zh-TW">所有分析都在你的手機本機完成，不需要額外伺服器。從 Google Play 或 App Store 安裝後即可直接使用；登入憑證會透過手機系統安全加密保存（Android Keystore / iOS 本機 Keychain），健康資料只與小米官方伺服器同步，絕不經過任何第三方或開發者伺服器。</span>
+                <span lang="zh-CN">所有分析都在你的手机本地完成，不需要额外服务器。从 Google Play 或 App Store 安装后即可直接使用；登录凭证会通过手机系统安全加密保存（Android Keystore / iOS 本地 Keychain），健康数据只与小米官方服务器同步，绝不经过任何第三方或开发者服务器。</span>
+                <span lang="en">All analytics run directly on your phone with no external server required. Just install from Google Play or the App Store — your login is encrypted in Android Keystore or local-only iOS Keychain, and your health data syncs strictly with official Xiaomi servers, never a third-party or developer server.</span>
               </p>
             </details>
 
@@ -3120,9 +2441,9 @@
                 <span lang="en">Is MiBand Pulse completely free?</span>
               </summary>
               <p>
-                <span lang="zh-TW">100% 免費開源（CC BY-NC-SA 4.0），沒有廣告、沒有付費解鎖，也沒有月費或年費訂閱。所有演算法程式碼與公式說明皆公開於 GitHub 與 Wiki，也可以直接開啟免登入線上 Demo 搶先體驗完整介面。</span>
-                <span lang="zh-CN">100% 免费开源（CC BY-NC-SA 4.0），没有广告、没有付费墙，也没有月费或年费订阅。所有算法源码与公式说明都在 GitHub 与 Wiki 公开，也可以直接打开免登录在线 Demo 抢先体验完整界面。</span>
-                <span lang="en">100% free and open source (CC BY-NC-SA 4.0) with no ads, no paywalls, and no subscriptions. Every physiology formula and test suite is public on GitHub and the Wiki, and you can explore the full interface in the no-login live demo first.</span>
+                <span lang="zh-TW">完全免費，沒有廣告、沒有付費解鎖，也沒有月費或年費訂閱。所有演算法皆公開透明、原始碼開放檢視，也可以先免登入開啟線上 Demo 體驗完整介面。</span>
+                <span lang="zh-CN">完全免费，没有广告、没有付费墙，也没有月费或年费订阅。所有算法均公开透明、源代码开放查看，也可以先免登录打开在线 Demo 体验完整界面。</span>
+                <span lang="en">Completely free with no ads, no paywalls, and no subscriptions. Every formula is open and transparent (with open-source code), and you can explore the full interface in the no-login live demo first.</span>
               </p>
             </details>
           </div>
@@ -3136,31 +2457,38 @@
         <div class="final reveal">
           <h2><span lang="zh-TW">準備好解鎖你的<wbr /><span style="white-space: nowrap">小米手環</span>數據了嗎？</span><span lang="zh-CN">准备好解锁你的<wbr /><span style="white-space: nowrap">小米手环</span>数据了吗？</span><span lang="en">Ready to unlock your Mi Band data?</span></h2>
           <p class="sub" style="margin: 14px auto 0">
-            <span lang="zh-TW">下載 App 馬上開始，或先免登入開啟線上 Demo 試玩。</span>
-            <span lang="zh-CN">下载 App 立刻开始，或先免登录打开在线 Demo 体验。</span>
-            <span lang="en">Install the app now, or try the live demo with zero sign-in.</span>
+            <span lang="zh-TW">免費下載 App 馬上開始，或先免登入開啟線上 Demo 試玩。</span>
+            <span lang="zh-CN">免费下载 App 立刻开始，或先免登录打开在线 Demo 体验。</span>
+            <span lang="en">Download free to get started, or try the live demo with zero sign-in.</span>
           </p>
           <div class="cta">
             <a
-              class="btn btn-primary"
-              href="#start"
-              data-umami-event="download-app-footer"
-            >
-              <span lang="zh-TW">下載與安裝 App</span><span lang="zh-CN">下载与安装 App</span><span lang="en">Download &amp; Install</span>
-            </a>
-            <a class="btn btn-ghost" href="./demo/" data-demo-base="./demo/" data-umami-event="open-demo-footer"><span lang="zh-TW">開啟 Demo</span><span lang="zh-CN">打开 Demo</span><span lang="en">Open Demo</span></a>
-            <a class="btn btn-ghost" href="https://github.com/chiehmin/miband-pulse/wiki" target="_blank" rel="noopener"><span lang="zh-TW">演算法 Wiki</span><span lang="zh-CN">算法 Wiki</span><span lang="en">Formulas Wiki</span></a>
-            <a
-              class="btn btn-star"
-              href="https://github.com/chiehmin/miband-pulse"
+              class="btn store-btn"
+              href="https://play.google.com/store/apps/details?id=dev.cmwang.mibandpulse"
               target="_blank"
               rel="noopener"
-              data-umami-event="footer-star-github"
+              data-umami-event="footer-playstore"
             >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.2 2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.15l-5.87 3.09 1.12-6.53-4.74-4.62 6.56-.95L12 2.2Z" /></svg>
-              <span lang="zh-TW">到 GitHub 按星星</span><span lang="zh-CN">去 GitHub 点星</span><span lang="en">Star on GitHub</span>
-              <span class="btn-star-count" data-gh-stars hidden></span>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.609 1.814 13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.33V3.144c0-.523.23-.993.609-1.33Zm10.89 10.893 2.302 2.302-10.937 6.333 8.635-8.635Zm3.199-3.198 2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491ZM5.864 2.658 16.8 8.99l-2.302 2.302-8.634-8.634Z" /></svg>
+              <span class="store-btn-text">
+                <span class="store-btn-sub"><span lang="zh-TW">立即下載</span><span lang="zh-CN">立即下载</span><span lang="en">Get it on</span></span>
+                <span class="store-btn-name">Google Play</span>
+              </span>
             </a>
+            <a
+              class="btn store-btn"
+              href="https://apps.apple.com/app/id6853649802"
+              target="_blank"
+              rel="noopener"
+              data-umami-event="footer-appstore"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.7-1.15 1.85-1 2.96 1.07.08 2.16-.52 2.83-1.33Z" /></svg>
+              <span class="store-btn-text">
+                <span class="store-btn-sub"><span lang="zh-TW">下載於</span><span lang="zh-CN">下载于</span><span lang="en">Download on the</span></span>
+                <span class="store-btn-name">App Store</span>
+              </span>
+            </a>
+            <a class="btn btn-ghost" href="./demo/" data-demo-base="./demo/" data-umami-event="open-demo-footer"><span lang="zh-TW">開啟 Demo</span><span lang="zh-CN">打开 Demo</span><span lang="en">Open Demo</span></a>
           </div>
         </div>
 
@@ -3200,7 +2528,7 @@
 
     <footer>
       <div class="wrap">
-        <span>© 2026 <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
+        <span>© 2026–<span data-copyright-end>2027</span> <a href="https://cmwang.dev" target="_blank" rel="noopener">cmwang.dev</a> · MiBand Pulse</span>
         <span>
           <a href="#start">Android / iOS</a> ·
           <a href="#faq">FAQ</a> ·
@@ -3221,24 +2549,25 @@
     <script>
       (function () {
         var root = document.documentElement;
+        var copyrightEnd = String(Math.max(2027, new Date().getFullYear()));
+        document.querySelectorAll('[data-copyright-end]').forEach(function (el) {
+          el.textContent = copyrightEnd;
+        });
         var LANG_META = {
           'zh-TW': {
             htmlLang: 'zh-Hant',
             slug: 'zh-tw',
             title: 'MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷',
-            copiedCode: '✓ 已複製',
           },
           'zh-CN': {
             htmlLang: 'zh-Hans',
             slug: 'zh-cn',
             title: 'MiBand Pulse — 小米手环免费开源 App：WHOOP 风格恢复度、HRV、异常雷达与运动负载',
-            copiedCode: '✓ 已复制',
           },
           en: {
             htmlLang: 'en',
             slug: 'en',
             title: 'MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV & Strain App for Xiaomi Mi Band',
-            copiedCode: '✓ Copied',
           },
         };
         var langSwitcher = document.getElementById('langSwitcher');
@@ -3332,25 +2661,6 @@
             if (langBtn) langBtn.focus();
           }
         });
-        document.querySelectorAll('.copy').forEach(function (btn) {
-          var originalHtml = btn.innerHTML;
-          var resetTimer = null;
-          btn.addEventListener('click', function () {
-            var target = document.getElementById(btn.dataset.copy);
-            if (!target || !navigator.clipboard || !navigator.clipboard.writeText) return;
-            navigator.clipboard
-              .writeText(target.innerText)
-              .then(function () {
-                var meta = LANG_META[root.dataset.lang] || LANG_META.en;
-                btn.textContent = meta.copiedCode;
-                if (resetTimer) clearTimeout(resetTimer);
-                resetTimer = setTimeout(function () {
-                  btn.innerHTML = originalHtml;
-                }, 1500);
-              })
-              .catch(function () {});
-          });
-        });
         var io = new IntersectionObserver(
           function (entries) {
             entries.forEach(function (e) {
@@ -3365,22 +2675,6 @@
         document.querySelectorAll('.reveal').forEach(function (el) {
           io.observe(el);
         });
-        function syncHashDetails() {
-          var hash = (window.location.hash || '').slice(1);
-          if (!hash) return;
-          if (hash === 'nightly-channel') {
-            var nightlyBox = document.getElementById('nightly-channel');
-            if (nightlyBox && nightlyBox.tagName === 'DETAILS') {
-              nightlyBox.open = true;
-              nightlyBox.classList.add('in');
-            }
-          } else if (hash === 'docker-deploy') {
-            var dockerDetails = document.querySelector('#docker-deploy details.selfhost-details');
-            if (dockerDetails) dockerDetails.open = true;
-          }
-        }
-        syncHashDetails();
-        window.addEventListener('hashchange', syncHashDetails);
         // Keep direct APK / IPA links & version badges fresh from GitHub Releases even between Pages rebuilds.
         function applyReleaseLinks(apkUrl, apkVer, ipaUrl, ipaVer) {
           var apkBtn = document.getElementById('android-apk-btn');

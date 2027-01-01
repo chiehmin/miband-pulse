@@ -667,9 +667,10 @@ ${buildGuideJsonLd({ guide, lang, pageUrl, homeUrl })}
     </main>
     <footer>
       <div class="wrap">
-        © 2026 <a href="https://cmwang.dev">cmwang.dev</a> · <a href="../../../${meta.slug}/">MiBand Pulse</a> · <a href="https://github.com/chiehmin/miband-pulse">GitHub</a>
+        © 2026–<span id="copyright-end">${Math.max(2027, new Date().getUTCFullYear())}</span> <a href="https://cmwang.dev">cmwang.dev</a> · <a href="../../../${meta.slug}/">MiBand Pulse</a> · <a href="https://github.com/chiehmin/miband-pulse">GitHub</a>
       </div>
     </footer>
+    <script>var e=document.getElementById('copyright-end');if(e)e.textContent=String(Math.max(2027,new Date().getFullYear()));</script>
   </body>
 </html>
 `;

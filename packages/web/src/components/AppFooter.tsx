@@ -16,7 +16,7 @@ export function AppFooter({ className = '', lang, hideDonate = false }: AppFoote
       className={`text-center text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400 ${className}`.trim()}
     >
       <div>
-        © 2026{' '}
+        © 2026–{Math.max(2027, new Date().getFullYear())}{' '}
         <a
           href="https://cmwang.dev"
           target="_blank"

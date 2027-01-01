@@ -42,13 +42,17 @@ describe('Store & direct download links across landing page and READMEs', () => 
     expect(siteHtml).toContain('id="ios-appstore-btn"');
   });
 
-  it('preserves direct APK and unsigned IPA download links (stable & nightly) alongside store links', () => {
+  it('preserves direct APK and unsigned IPA download links alongside store links', () => {
     expect(siteHtml).toContain('id="android-apk-btn"');
     expect(siteHtml).toContain('__LATEST_APK_URL__');
     expect(siteHtml).toContain('id="ios-ipa-link"');
     expect(siteHtml).toContain('__LATEST_IPA_URL__');
-    expect(siteHtml).toContain(NIGHTLY_APK_URL);
-    expect(siteHtml).toContain(NIGHTLY_IPA_URL);
+    expect(siteHtml).not.toContain('id="nightly-channel"');
+    expect(siteHtml).not.toContain('id="docker-deploy"');
+    expect(siteHtml).not.toContain('store-notice');
+    expect(siteHtml).not.toContain('store-tag');
+    expect(siteHtml).not.toContain('star-callout');
+    expect(siteHtml).not.toContain('已上架');
     for (const readme of [readmeEn, readmeZhTw, readmeZhCn]) {
       expect(readme).toContain(NIGHTLY_APK_URL);
       expect(readme).toContain(NIGHTLY_IPA_URL);
@@ -63,6 +67,9 @@ describe('Store & direct download links across landing page and READMEs', () => 
       );
       expect(content, `${relPath} must not show stale Coming Soon copy`).not.toMatch(
         /coming soon|上架準備中|上架准备中/i,
+      );
+      expect(content, `${relPath} must not hardcode a bare 2026 copyright year`).not.toMatch(
+        /©\s*2026(?!\s*[–-])/,
       );
     }
   });
