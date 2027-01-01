@@ -25,3 +25,10 @@ export type { PingResult } from './lib/api';
 export type { Theme } from './lib/theme';
 export { ensureLocaleLoaded } from './lib/i18n';
 export { resolveInitialLang } from './lib/connection';
+export {
+  registerTipJarAdapter,
+  type NativeTipProduct,
+  type NativeTipProductsResult,
+  type NativeTipPurchaseResult,
+  type TipJarAdapter,
+} from './lib/tipJar';

@@ -3,7 +3,7 @@ import { Coffee, ExternalLink, LogOut } from 'lucide-react';
 import { ApiAuthError, type PulseApiClient } from '../lib/api';
 import type { UpdateCheckResult } from '../lib/appUpdate';
 import { IS_DEMO_MODE } from '../lib/demoMode';
-import { IS_STORE_BUILD, isDonateEnabled } from '../lib/distribution';
+import { CAN_SHOW_TIP_JAR_BUILD, IS_STORE_BUILD, isDonateEnabled } from '../lib/distribution';
 import { copy, type Lang } from '../lib/i18n';
 import { getLocalApiAdapter, IS_MOBILE_BUILD } from '../lib/localAdapter';
 import type {
@@ -21,6 +21,7 @@ import { LocalStorageCard } from './settings/LocalStorageCard';
 import { MiAccountCard } from './settings/MiAccountCard';
 import { ProfileSettingsCard } from './settings/ProfileSettingsCard';
 import { ShortcutsTokenCard } from './settings/ShortcutsTokenCard';
+import { TipJarCard } from './settings/TipJarCard';
 
 interface SettingsViewProps {
   lang: Lang;
@@ -312,6 +313,8 @@ export function SettingsView({
           {t.lockSession}
         </button>
       )}
+
+      {!showDonate && CAN_SHOW_TIP_JAR_BUILD && <TipJarCard lang={lang} />}
 
       {showDonate && (
         <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/[0.06] via-white to-white p-4 shadow-xs dark:border-amber-400/20 dark:from-amber-400/[0.07] dark:via-zinc-900/75 dark:to-zinc-900/70 dark:shadow-none md:col-span-2 md:flex md:items-center md:justify-between md:gap-5 md:p-5">

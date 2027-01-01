@@ -41,6 +41,12 @@ export const IS_STORE_BUILD: boolean =
   (import.meta.env.VITE_DISTRIBUTION_CHANNEL === 'playstore' ||
     import.meta.env.VITE_DISTRIBUTION_CHANNEL === 'appstore');
 
+/**
+ * Compile-time guard allowing Rollup/Vite to tree-shake in-app tip jar UI out of
+ * web, public Demo, and sideload production bundles while staying active in tests.
+ */
+export const CAN_SHOW_TIP_JAR_BUILD: boolean = IS_TEST_ENV || IS_STORE_BUILD;
+
 export interface DistributionConfigTestOverride {
   channel?: DistributionChannel | string | null;
   enableSelfUpdate?: string | boolean | null;
@@ -94,6 +100,17 @@ function isEffectiveDemoMode(): boolean {
     return testOverride.demoMode;
   }
   return IS_DEMO_MODE || isSamplePreviewActive();
+}
+
+/**
+ * Returns `true` for the public static web Demo build (excluding the in-app "Try Sample Data"
+ * preview inside a real store build so reviewers can still inspect and test native IAPs).
+ */
+export function isPublicDemoMode(): boolean {
+  if (IS_TEST_ENV && testOverride && typeof testOverride.demoMode === 'boolean') {
+    return testOverride.demoMode;
+  }
+  return IS_DEMO_MODE;
 }
 
 function isEffectiveNativeApp(nativeOverride?: boolean): boolean {

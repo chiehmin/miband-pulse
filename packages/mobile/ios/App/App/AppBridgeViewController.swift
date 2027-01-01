@@ -133,12 +133,13 @@ public class MiSecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// Custom Capacitor bridge controller that registers the local `MiHttpPlugin`
-/// and `MiSecureStoragePlugin` for direct, CORS-free Xiaomi communication and
-/// device-only Keychain credential storage.
+/// Custom Capacitor bridge controller that registers the local `MiHttpPlugin`,
+/// `MiSecureStoragePlugin`, and `MiBillingPlugin` for direct, CORS-free Xiaomi
+/// communication, device-only Keychain credential storage, and StoreKit 2 tip jar IAP.
 class AppBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(MiHttpPlugin())
         bridge?.registerPluginInstance(MiSecureStoragePlugin())
+        bridge?.registerPluginInstance(MiBillingPlugin())
     }
 }

@@ -19,6 +19,11 @@
   - `docs/screenshots/playstore/feature-graphic-en-1024x500.png`（`1024×500` English）
   - `docs/screenshots/playstore/phone/` 與 `phone-en/`（`1242×2208`，9:16 比例，符合 Play 精選推薦最低 1080 px 規格）
   - `docs/screenshots/playstore/tablet/`（`1920×1200`）
+- **自願性消耗型內購（僅限 Play Store 版本）**：透過原生 `MiBillingPlugin` / `MiBillingManager`（`com.android.billingclient:billing:9.2.1`，自動合併 `com.android.vending.BILLING` 權限；採延遲初始化，側載 APK 絕不觸碰 Play Services）支援 4 個一次性消耗型咖啡贊助項目（純屬自願、不解鎖額外功能，UI 永遠顯示 Play Billing 回傳的在地化 `displayPrice`）：
+  - `dev.cmwang.mibandpulse.tip.espresso`（Americano / 一杯美式）
+  - `dev.cmwang.mibandpulse.tip.latte`（Latte / 一杯拿鐵）
+  - `dev.cmwang.mibandpulse.tip.double`（Pour-Over / 一杯手沖）
+  - `dev.cmwang.mibandpulse.tip.beans`（Single Origin / 一杯單品）
 - **官方合規網址**：
   - 隱私權政策：`https://cmwang.dev/miband-pulse/privacy.html`
   - 使用條款：`https://cmwang.dev/miband-pulse/terms.html`
