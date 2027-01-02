@@ -293,7 +293,7 @@ describe('server meal photo log routes & storage', () => {
 
     const upgraded = new PulseDatabase(dbPath, crypto.randomBytes(32));
     openDbs.push(upgraded);
-    expect(upgraded.kv.getKv('schema_version')).toBe('8');
+    expect(upgraded.kv.getKv('schema_version')).toBe('9');
     const tables = upgraded.db
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='meal_logs'")
       .all();
@@ -434,6 +434,7 @@ describe('server meal photo log routes & storage', () => {
         width: 10,
         height: 10,
       },
+      aiMetaJson: null,
     });
     // Third meal exceeds maxMealsPerUser = 2
     expect(() =>
@@ -449,6 +450,7 @@ describe('server meal photo log routes & storage', () => {
         carbsG: null,
         fatG: null,
         photo: null,
+        aiMetaJson: null,
       }),
     ).toThrow(/limit reached/i);
 

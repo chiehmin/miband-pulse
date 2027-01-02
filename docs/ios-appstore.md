@@ -18,6 +18,7 @@
 - **對外合規網頁**：`https://cmwang.dev/miband-pulse/{privacy,terms,support}.html`（並於 App 設定頁直接提供連結與非醫療免責聲明）。
 - **App Store 原生評分引導（僅限 App Store 版本，無 Review Gating）**：透過原生 `MiReviewPlugin`（iOS 16+ `AppStore.requestReview(in:)`、iOS 15 降級 `SKStoreReviewController`，無須 `.entitlements`）在已連線且無錯誤／無健康警訊／非低恢復日／非跨時區旅行的穩定使用場景（首次記錄 ≥ 5 天且活躍 ≥ 3 個不同日期，90 天冷卻、每版最多 1 次；排除「試用範例資料」預覽與 Nightly）直接呼叫官方評分窗；設定頁另常駐中立的「前往 App Store 評分」直連按鈕（`?action=write-review`），點擊後即停止後續自動彈窗。
 - **範例預覽模式**：未登入時可點選首頁「試用範例資料」體驗完整 60 天示範數據（零網路請求、零統計）。
+- **選用 BYOK AI 助手合規（Guidelines 3.1.1 / 5.1.1(i) / 5.1.2(i)）**：預設完全關閉且隱藏，示範／範例預覽模式完全停用。`IS_STORE_BUILD` 編譯期會移除所有外部 AI 供應商 API 金鑰註冊／計費連結。使用者須針對確切端點網域勾選明確同意方可啟用；API 金鑰存於 iOS Keychain 並嚴格綁定來源（Origin）；`AiHttpPlugin` 僅允許 HTTPS、禁止重導向與 Cookie 並阻擋私有 IP（除非使用者明確勾選允許區域網路 HTTPS）；每則 AI 回覆皆附「回報」連結與常駐非醫療免責聲明。
 
 ---
 
@@ -49,7 +50,7 @@
 Thank you for reviewing MiBand Pulse!
 
 1. About the App:
-MiBand Pulse is a free, ad-free, open-source third-party wellness and fitness companion app for Xiaomi Smart Band wearables synced via Mi Fitness. It operates zero developer relay servers—it connects directly to official Xiaomi HTTPS endpoints, stores credentials encrypted in iOS Keychain (device-only, excluded from iCloud), and keeps all health data strictly on-device in SQLite.
+MiBand Pulse is a free, ad-free, open-source third-party wellness and fitness companion app for Xiaomi Smart Band wearables synced via Mi Fitness. It operates zero developer relay servers—it connects directly to official Xiaomi HTTPS endpoints, stores credentials encrypted in iOS Keychain (device-only, excluded from iCloud), and keeps all health data strictly on-device in SQLite by default.
 
 2. Wellness / Non-Medical Disclaimer:
 MiBand Pulse is strictly for general wellness, fitness, and informational tracking (not a medical device). It does not diagnose, treat, cure, or prevent any disease, and includes clear non-medical disclaimers in Settings, Health Monitor, Terms of Use, and the App Store listing.
@@ -62,4 +63,7 @@ MiBand Pulse does not create its own user accounts and offers no third-party soc
 
 5. Optional In-App Purchases (Guideline 3.1.1):
 Settings -> Support MiBand Pulse -> Buy Me a Coffee offers 4 voluntary, one-time consumable coffee tip items processed solely via StoreKit 2 (dev.cmwang.mibandpulse.tip.espresso, .latte, .double, .beans). This card is accessible in Settings both with and without a connected Xiaomi account (including while viewing Sample Data). Tips unlock no features or content, so no "Restore Purchases" button is shown. No external payment or donation links exist in the app.
+
+6. Optional BYOK AI Assistant (Guidelines 3.1.1, 5.1.1(i), 5.1.2(i)):
+Settings -> AI Assistant (Optional) is collapsed and completely off by default (and disabled in Sample Data preview). Users who want optional wellness Q&A or meal photo estimation may supply their own API key and endpoint URL (e.g., Gemini, OpenAI, Anthropic, or a custom compatible HTTPS endpoint). No external sign-up or API-key purchasing links are included in the App Store build. Before sending any data, the user must explicitly check an affirmative consent box naming the exact destination host. Only summarized, PII-free wellness metrics (and an EXIF-stripped meal photo strictly when tapping "AI estimate") are sent directly from the device to the user's chosen HTTPS endpoint; every reply includes a Report button and a persistent non-medical wellness disclaimer.
 ```

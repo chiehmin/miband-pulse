@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import type { PulseApiClient } from '../lib/api';
+import { lockBodyScroll } from '../lib/bodyScrollLock';
 import { shiftIsoDate } from '../lib/format';
 import { copy, type Lang } from '../lib/i18n';
 import type {
@@ -54,6 +55,7 @@ interface TodayViewProps {
   onMealMonthChange?: (year: number, monthIndex0: number) => void;
   onMealsMutated?: (affectedDates?: readonly string[], clearAll?: boolean) => void;
   onUnauthorized?: () => void;
+  aiVisionModel?: string | null;
   isToday: boolean;
   onShiftDate: (delta: number) => void;
   onSelectDate: (isoDate: string) => void;
@@ -82,6 +84,7 @@ export function TodayView({
   onMealMonthChange,
   onMealsMutated,
   onUnauthorized,
+  aiVisionModel = null,
   isToday,
   onShiftDate,
   onSelectDate,
@@ -151,15 +154,11 @@ export function TodayView({
     setDetailMeal(null);
   }, [api]);
 
-  // Single combined body scroll lock while any meal modal is open (avoids LIFO restore drift).
+  // Ref-counted body scroll lock so overlapping modals never strand `overflow: hidden`.
   const anyMealModalOpen = historyOpen || composerOpen || Boolean(detailMeal);
   useEffect(() => {
-    if (!anyMealModalOpen || typeof document === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
+    if (!anyMealModalOpen) return;
+    return lockBodyScroll();
   }, [anyMealModalOpen]);
 
   const handleOpenHistory = useCallback(() => setHistoryOpen(true), []);
@@ -414,6 +413,7 @@ export function TodayView({
         defaultDate={activeDate}
         todayDate={todayDate}
         editingMeal={editingMeal}
+        aiVisionModel={aiVisionModel}
         onClose={handleCloseComposer}
         onSaved={handleMealSaved}
         onUnauthorized={onUnauthorized}

@@ -83,7 +83,7 @@
       </header>
 
       <h1>隱私權政策 Privacy Policy</h1>
-      <p class="updated">最後更新日期 Last Updated：2027-01-01</p>
+      <p class="updated">最後更新日期 Last Updated：2027-01-02</p>
       <div class="lang-jump">
         <a href="#zh">繁體中文</a>
         <span>·</span>
@@ -99,18 +99,27 @@
         <h2>2. 帳號憑證與健康數據的儲存方式</h2>
         <ul>
           <li><strong>小米帳號登入憑證：</strong>您輸入的登入憑證與 Session Token 僅會直接傳送至小米官方驗證服務，並使用裝置端硬體金鑰庫加密保存（Android 採 <code>AndroidKeyStore</code> AES-256-GCM 且停用雲端備份 <code>allowBackup="false"</code>；iOS 採 <code>Keychain</code> 並設為 <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>，不同步至 iCloud）。開發者無法存取、檢視或復原您的密碼與 Token。</li>
-          <li><strong>健康與運動數據：</strong>心率、夜間 HRV、睡眠分期、血氧（SpO₂）、壓力、步數、熱量與運動紀錄皆僅儲存於您的本機裝置資料庫中，絕不上傳至開發者伺服器，亦不與任何廣告商或第三方共享。</li>
+          <li><strong>健康與運動數據：</strong>心率、夜間 HRV、睡眠分期、血氧（SpO₂）、壓力、步數、熱量與運動紀錄皆僅儲存於您的本機裝置資料庫中，絕不上傳至開發者伺服器；除非您主動啟用下方第 3 節所述之選用功能（如 Open-Meteo 氣象補償或自備金鑰 AI 助手），否則絕不與任何廣告商或第三方共享。</li>
           <li><strong>範例預覽模式：</strong>若您在未登入前點擊「試用範例資料」，畫面顯示的是裝置本機產生的合成示範數據，不會連線至小米，也不會傳送任何統計事件。</li>
         </ul>
 
-        <h2>3. 選用功能：戶外跑步溫濕度補償</h2>
+        <h2>3. 選用功能（預設關閉）</h2>
         <p>
-          此功能預設<strong>關閉</strong>。僅當您於「設定」中主動開啟並授權約略定位（或手動選擇城市）時，App 會將座標四捨五入至 <strong>0.1°（約 11 公里城市級網格）</strong>，並向 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 查詢戶外跑步當下的環境氣溫與濕度。我們不會存取精確 GPS 座標、不會附帶任何帳號或裝置識別碼，也不會將位置資訊傳送至開發者伺服器。
+          <strong>戶外跑步溫濕度補償（選用）：</strong>此功能預設<strong>關閉</strong>。僅當您於「設定」中主動開啟並授權約略定位（或手動選擇城市）時，App 會將座標四捨五入至 <strong>0.1°（約 11 公里城市級網格）</strong>，並向 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 查詢戶外跑步當下的環境氣溫與濕度。我們不會存取精確 GPS 座標、不會附帶任何帳號或裝置識別碼，也不會將位置資訊傳送至開發者伺服器。
         </p>
 
         <p>
-          <strong>飲食拍照記錄（選用）：</strong>僅當您主動拍攝或選取餐點照片時才會使用相機或相簿（Android 透過系統相機與 Photo Picker，不要求完整相簿權限）。照片會在端上自動壓縮並移除 EXIF 中繼資料（含 GPS 位置）後清除相機暫存檔，僅私密儲存在您的裝置或自架伺服器，不會上傳至小米、Open-Meteo 或匿名統計服務；您可隨時在單筆餐點詳情中刪除個別記錄，或於「設定」中一次清除全部飲食記錄。
+          <strong>飲食拍照記錄（選用）：</strong>僅當您主動拍攝或選取餐點照片時才會使用相機或相簿（Android 透過系統相機與 Photo Picker，不要求完整相簿權限）。照片會在端上自動壓縮並移除 EXIF 中繼資料（含 GPS 位置）後清除相機暫存檔，僅私密儲存在您的裝置或自架伺服器，不會上傳至小米、Open-Meteo 或匿名統計服務（僅在您啟用下方選用 AI 助手並主動點擊「AI 估算」時，才會將該張照片傳送至您指定的 AI 端點）；您可隨時在單筆餐點詳情中刪除個別記錄，或於「設定」中一次清除全部飲食記錄。
         </p>
+
+        <p>
+          <strong>AI 健康助手與飲食照片估算（選用、自備 API 金鑰）：</strong>此功能預設<strong>完全關閉</strong>，在示範與範例預覽模式中亦完全停用。僅當您於「設定 → AI 助手（選用）」自行填入第三方或自架 AI 供應商（如 Google Gemini、DeepSeek、Anthropic Claude、OpenAI、OpenRouter、Moonshot、Ollama 或自訂相容端點）之端點與 API 金鑰，並針對該確切端點網域勾選明確同意後才會啟用。請求由您的裝置（行動版，僅限 HTTPS）或您的自架伺服器（Server 版）<strong>直接</strong>傳送至您指定的端點，不經由開發者伺服器。
+        </p>
+        <ul>
+          <li><strong>傳送內容：</strong>對話時僅傳送彙整後的健康摘要指標（恢復度、睡眠統計、活動與負荷、近 30 天日彙整與最多 24 筆近期運動摘要）以及最近 4 輪已完成對話；飲食照片僅在您於餐點編輯器主動點擊「AI 估算」時傳送該張已去 EXIF 壓縮的 JPEG。絕不附帶小米帳號 ID、電子郵件、密碼、Token、裝置序號（SN）、MAC 位址、精確 GPS、<code>weatherCityId</code>、原始逐分鐘心率／壓力序列、睡眠分期陣列或實際出生年齡。</li>
+          <li><strong>金鑰與對話儲存：</strong>API 金鑰嚴格綁定端點來源（Origin）；變更端點網址來源時不會沿用舊金鑰，並會要求重新勾選同意。行動版將金鑰儲存於裝置 Keychain／Keystore；自架伺服器以 AES-256-GCM 加密儲存於資料庫。對話紀錄僅保留於本機／自架伺服器（最多 40 則訊息），並於您手動清除、登出小米帳號、切換小米帳號或清除本機快取（行動版）時一併刪除。</li>
+          <li><strong>第三方政策：</strong>您傳送至自選 AI 供應商之資料受該供應商之隱私權政策與使用條款約束。</li>
+        </ul>
 
         <h2>4. 匿名、無 Cookie 使用統計（可一鍵關閉）</h2>
         <p>
@@ -131,8 +140,9 @@
           MiBand Pulse 不會建立自有帳號系統，開發者伺服器亦未保留您的個人資料或健康紀錄。您可以隨時：
         </p>
         <ul>
-          <li>於 App 內 <strong>設定 → 小米帳號 → 中斷連線</strong>，立即清除本機加密保存的小米憑證。</li>
-          <li>於 App 內 <strong>設定 → 本機儲存 → 清除本機快取</strong>，立即刪除裝置上的健康與運動資料庫（不影響您小米雲端上的原始資料）。</li>
+          <li>於 App 內 <strong>設定 → 小米帳號 → 中斷連線</strong>，立即清除本機加密保存的小米憑證與 AI 對話紀錄。</li>
+          <li>於 App 內 <strong>設定 → 本機儲存 → 清除本機快取</strong>，立即刪除裝置上的健康與運動資料庫及 AI 對話紀錄（不影響您小米雲端上的原始資料與飲食記錄）。</li>
+          <li>於 App 內 <strong>設定 → AI 助手</strong>，隨時關閉 AI 助手、清除已儲存的 API 金鑰或刪除設定檔；並可於 AI 對話視窗一鍵清除對話紀錄。</li>
           <li>直接解除安裝 App，以移除所有本機資料與隨機安裝 UUID。</li>
           <li>若需刪除您的小米官方帳號，請直接前往小米官方帳號中心操作。</li>
         </ul>
@@ -157,18 +167,27 @@
         <h2>2. Credentials &amp; Health Data Storage</h2>
         <ul>
           <li><strong>Xiaomi Account Credentials:</strong> Your sign-in credentials and session tokens are sent strictly to official Xiaomi authentication endpoints and stored encrypted on your device only (<code>AndroidKeyStore</code> AES-256-GCM with <code>allowBackup="false"</code> on Android; iOS <code>Keychain</code> with <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>, excluded from iCloud backup). The developer cannot access, read, or recover your credentials.</li>
-          <li><strong>Health &amp; Fitness Data:</strong> Heart rate, overnight HRV, sleep stages, SpO₂, stress, steps, calories, and workouts remain strictly inside your on-device SQLite database. They are never uploaded to developer servers and never sold or shared with advertisers or third parties.</li>
+          <li><strong>Health &amp; Fitness Data:</strong> Heart rate, overnight HRV, sleep stages, SpO₂, stress, steps, calories, and workouts remain strictly inside your on-device SQLite database. They are never uploaded to developer servers, never sold to advertisers, and never shared with third parties unless you explicitly enable an optional feature in Section 3 below (such as Open-Meteo weather adjustment or the Bring-Your-Own-Key AI assistant).</li>
           <li><strong>Sample Preview Mode:</strong> If you tap “Try Sample Data” before signing in, the app generates synthetic sample metrics locally in memory with zero Xiaomi requests and zero analytics events.</li>
         </ul>
 
-        <h2>3. Optional Feature: Outdoor Running Heat &amp; Humidity Adjustment</h2>
+        <h2>3. Optional Features (Off by Default)</h2>
         <p>
-          This feature is <strong>off by default</strong>. Only if you explicitly enable it in Settings and grant approximate location (or pick a city manually) does the app round coordinates to <strong>0.1° (~11 km city-level grid)</strong> and query <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> to retrieve ambient temperature and humidity for outdoor runs. Precise GPS is never requested, no account or device ID is attached, and coordinates are never sent to developer servers.
+          <strong>Outdoor Running Heat &amp; Humidity Adjustment (optional):</strong> This feature is <strong>off by default</strong>. Only if you explicitly enable it in Settings and grant approximate location (or pick a city manually) does the app round coordinates to <strong>0.1° (~11 km city-level grid)</strong> and query <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> to retrieve ambient temperature and humidity for outdoor runs. Precise GPS is never requested, no account or device ID is attached, and coordinates are never sent to developer servers.
         </p>
 
         <p>
-          <strong>Meal Photo Logging (optional):</strong> Camera and photo-library access are used only when you choose to capture or pick a meal photo (Android uses the system camera intent and Photo Picker with no broad media permission). Photos are compressed client-side with EXIF metadata (including GPS) stripped, temporary camera files are removed immediately, and compressed images are stored privately on your device or self-hosted server. They are never uploaded to Xiaomi, Open-Meteo, or analytics. You can delete individual meals from the meal detail view or delete all meal logs in Settings.
+          <strong>Meal Photo Logging (optional):</strong> Camera and photo-library access are used only when you choose to capture or pick a meal photo (Android uses the system camera intent and Photo Picker with no broad media permission). Photos are compressed client-side with EXIF metadata (including GPS) stripped, temporary camera files are removed immediately, and compressed images are stored privately on your device or self-hosted server. They are never uploaded to Xiaomi, Open-Meteo, or analytics (a photo is sent to your chosen AI endpoint only if you enable the optional AI assistant below and explicitly tap “AI estimate”). You can delete individual meals from the meal detail view or delete all meal logs in Settings.
         </p>
+
+        <p>
+          <strong>AI Health Assistant &amp; Meal Photo Estimation (optional, Bring Your Own Key):</strong> This feature is <strong>off by default</strong> and completely disabled in Demo and Sample Preview modes. It activates only if you open <strong>Settings → AI Assistant (Optional)</strong>, enter an endpoint URL and API key for a provider of your choice (such as Google Gemini, DeepSeek, Anthropic Claude, OpenAI, OpenRouter, Moonshot, Ollama, or a custom compatible endpoint), and check the explicit consent box for that exact destination host. Requests are sent <strong>directly</strong> from your device (mobile, HTTPS-only) or your own self-hosted server to your chosen endpoint—never through any developer-operated server.
+        </p>
+        <ul>
+          <li><strong>Data sent:</strong> Chat sends only an aggregated health summary (recovery, sleep totals, activity/load, trailing 30-day daily summaries, and up to 24 recent workout summaries) plus up to 4 recent completed chat turns as context. Meal photos are sent only when you explicitly tap “AI estimate” in the meal editor (EXIF-stripped compressed JPEG only). It never includes your Xiaomi user ID, email, password, tokens, device serial number (SN), MAC address, precise GPS, <code>weatherCityId</code>, raw minute-by-minute HR/stress series, sleep stage arrays, or chronological age.</li>
+          <li><strong>Key &amp; chat storage:</strong> API keys are strictly bound to their endpoint origin; changing an endpoint’s origin never reuses a previously saved key and requires renewed consent. Mobile builds store keys in device Keychain/Keystore (never falling back to browser storage); self-hosted servers encrypt keys with AES-256-GCM. Chat history is stored locally/on your server (capped at 40 messages) and is automatically cleared when you manually clear chat, disconnect/switch your Xiaomi account, or clear local cache (mobile standalone).</li>
+          <li><strong>Third-party terms:</strong> Data you send to a third-party AI provider you configure is governed by that provider’s own privacy policy and terms of service.</li>
+        </ul>
 
         <h2>4. Anonymous, Cookieless Analytics (Opt-Out Anytime)</h2>
         <p>
@@ -189,8 +208,9 @@
           MiBand Pulse does not create or host its own user accounts, and no personal or health data is retained on developer servers. At any time you can:
         </p>
         <ul>
-          <li>Go to <strong>Settings → Mi Fitness Account → Disconnect Account</strong> to erase encrypted local Xiaomi credentials immediately.</li>
-          <li>Go to <strong>Settings → Local Storage → Clear Local Cache</strong> to wipe your on-device health database (your original data in Xiaomi Cloud is untouched).</li>
+          <li>Go to <strong>Settings → Mi Fitness Account → Disconnect Account</strong> to erase encrypted local Xiaomi credentials and AI chat history immediately.</li>
+          <li>Go to <strong>Settings → Local Storage → Clear Local Cache</strong> to wipe your on-device health database and AI chat history (your original data in Xiaomi Cloud and your meal logs are untouched).</li>
+          <li>Go to <strong>Settings → AI Assistant</strong> anytime to disable AI, clear a saved API key, or delete a profile; clear AI chat history directly from the AI modal.</li>
           <li>Uninstall the app to remove all local data and the random install UUID.</li>
           <li>To delete your Xiaomi account itself, please use Xiaomi’s official account management portal.</li>
         </ul>

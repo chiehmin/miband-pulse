@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
+import { lockBodyScroll } from '../../lib/bodyScrollLock';
 import { type Lang, useCopy } from '../../lib/i18n';
 import { markStoreReviewTipPurchased } from '../../lib/storeReview';
 import {
@@ -247,12 +248,8 @@ export function TipJarCard({ lang }: TipJarCardProps) {
   });
 
   useEffect(() => {
-    if (!sheetOpen || typeof document === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
+    if (!sheetOpen) return;
+    return lockBodyScroll();
   }, [sheetOpen]);
 
   const handleSelectTier = useCallback(

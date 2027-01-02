@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { Loader2, Pencil, Sparkles, Trash2, X } from 'lucide-react';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
@@ -90,6 +90,15 @@ export function MealDetailModal({
   if (!meal || typeof document === 'undefined') return null;
 
   const hasMacros = meal.proteinG != null || meal.carbsG != null || meal.fatG != null;
+  const hasValidAiMeta = (() => {
+    if (!meal.aiMetaJson) return false;
+    try {
+      const parsed = JSON.parse(meal.aiMetaJson) as { model?: unknown } | null;
+      return Boolean(parsed && typeof parsed.model === 'string' && parsed.model.trim().length > 0);
+    } catch {
+      return false;
+    }
+  })();
 
   async function handleConfirmDelete() {
     if (!api || !meal || deletingRef.current) return;
@@ -185,9 +194,17 @@ export function MealDetailModal({
 
           <div className="space-y-3 px-4 py-4">
             <div className="flex items-start justify-between gap-3">
-              <h2 className="min-w-0 break-words text-base font-bold text-zinc-900 dark:text-zinc-100">
-                {meal.title || t.mealUntitled}
-              </h2>
+              <div className="min-w-0">
+                <h2 className="break-words text-base font-bold text-zinc-900 dark:text-zinc-100">
+                  {meal.title || t.mealUntitled}
+                </h2>
+                {hasValidAiMeta && (
+                  <span className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300">
+                    <Sparkles className="h-2.5 w-2.5" />
+                    <span>{t.aiMealBadge}</span>
+                  </span>
+                )}
+              </div>
               {meal.calories != null && (
                 <div className="shrink-0 rounded-xl bg-orange-500/12 px-2.5 py-1 text-right tabular-nums dark:bg-orange-400/12">
                   <span className="text-sm font-bold text-orange-700 dark:text-orange-300">

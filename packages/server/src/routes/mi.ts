@@ -55,6 +55,7 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     scheduler.invalidateUserSync(userId);
     if (switchedMiAccount) {
       db.clearHealthMetrics(userId);
+      db.ai.clearChatMessages(userId);
       db.saveSyncStatus({ ...EMPTY_SYNC_STATUS }, userId);
     }
     db.saveMiCredentials(saved, userId, { persistStableDeviceId: !switchedMiAccount });
@@ -330,6 +331,7 @@ export function registerMiRoutes(app: Hono<AppEnv>, deps: RouteDeps): void {
     scheduler.invalidateUserSync(userId);
     cancelAuthChallengesForOwner(userId, challengeStore);
     db.clearMiCredentials(userId);
+    db.ai.clearChatMessages(userId);
     const prevStatus = db.getSyncStatus(userId);
     if (prevStatus.lastSyncStatus === 'syncing') {
       db.saveSyncStatus({ ...prevStatus, lastSyncStatus: 'idle' }, userId);

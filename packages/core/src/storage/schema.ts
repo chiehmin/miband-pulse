@@ -8,7 +8,7 @@
  *  - Row-returning PRAGMAs (`PRAGMA table_info`, `journal_mode`, `busy_timeout`) are NEVER
  *    included here because Android requires `conn.query()` instead of `conn.execute()`.
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const SLEEP_COLUMN_ADDITIONS: ReadonlyArray<readonly [column: string, sqlType: string]> = [
   ['in_bed_start_ts', 'INTEGER'],
@@ -183,6 +183,35 @@ ${uidCol}    id TEXT NOT NULL,
   );`,
     idx('idx_meals_date_ts', 'idx_meals_user_date_ts', 'meal_logs', 'date, eaten_ts'),
     idx('idx_meals_eaten_ts', 'idx_meals_user_eaten_ts', 'meal_logs', 'eaten_ts DESC, id DESC'),
+    `CREATE TABLE IF NOT EXISTS ai_profiles (
+${uidCol}    id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    preset_id TEXT NOT NULL,
+    dialect TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    model TEXT NOT NULL,
+    vision_model TEXT,
+    vision_profile_id TEXT,
+    allow_local_network INTEGER NOT NULL DEFAULT 0,
+    api_key_enc TEXT,
+    key_origin TEXT,
+    consented_at INTEGER,
+    consented_origin TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    ${pk('id')}${fk}
+  );`,
+    `CREATE TABLE IF NOT EXISTS ai_chat_messages (
+${uidCol}    id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    profile_id TEXT,
+    model TEXT,
+    created_at INTEGER NOT NULL,
+    ${pk('id')}${fk}
+  );`,
+    idx('idx_ai_chat_created', 'idx_ai_chat_user_created', 'ai_chat_messages', 'created_at DESC, id DESC'),
   );
 
   return stmts;

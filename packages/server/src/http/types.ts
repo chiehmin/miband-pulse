@@ -1,4 +1,4 @@
-import type { AuthChallengeStore } from '@miband-pulse/core';
+import type { AiHttpTransport, AuthChallengeStore } from '@miband-pulse/core';
 import type { AuthMethod, BearerAuthManager } from '../auth/bearer.js';
 import type { AppConfig } from '../config.js';
 import type { PulseDatabase, UserRole } from '../storage/db.js';
@@ -19,6 +19,7 @@ export interface CreateAppContext {
   auth: BearerAuthManager;
   scheduler: SyncScheduler;
   staticWebDir?: string;
+  aiTransport?: AiHttpTransport;
 }
 
 export interface RouteDeps {

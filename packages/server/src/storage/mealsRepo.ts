@@ -361,6 +361,7 @@ export class MealsRepository {
       photoWidth: row.photoWidth,
       photoHeight: row.photoHeight,
       thumbDataUrl,
+      aiMetaJson: row.aiMetaJson,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -551,7 +552,7 @@ export class MealsRepository {
           written?.photoSha256 ?? null,
           written?.photoWidth ?? null,
           written?.photoHeight ?? null,
-          null,
+          input.aiMetaJson,
           nowSec,
           nowSec,
         );
@@ -579,7 +580,7 @@ export class MealsRepository {
       photoSha256: written?.photoSha256 ?? null,
       photoWidth: written?.photoWidth ?? null,
       photoHeight: written?.photoHeight ?? null,
-      aiMetaJson: null,
+      aiMetaJson: input.aiMetaJson,
       createdAt: nowSec,
       updatedAt: nowSec,
     };
@@ -650,7 +651,7 @@ export class MealsRepository {
            SET date = ?, eaten_ts = ?, tz_offset_min = ?, meal_type = ?,
                title = ?, notes = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?,
                photo_rel_path = ?, thumb_rel_path = ?, photo_sha256 = ?,
-               photo_width = ?, photo_height = ?, updated_at = ?
+               photo_width = ?, photo_height = ?, ai_meta_json = ?, updated_at = ?
            WHERE user_id = ? AND id = ?`,
         )
         .run(
@@ -669,6 +670,7 @@ export class MealsRepository {
           nextSha,
           nextWidth,
           nextHeight,
+          next.aiMetaJson,
           nowSec,
           userId,
           id,

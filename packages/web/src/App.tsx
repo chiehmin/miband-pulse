@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity } from 'lucide-react';
+import { Activity, Loader2, X } from 'lucide-react';
 import {
   collectAnalyticsSnapshot,
   isAnalyticsEnabled,
@@ -7,6 +7,7 @@ import {
   trackSyncFailure,
 } from './lib/analytics';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
+import { cancelAllAiChats, resetAiChatForApi } from './lib/ai/chatController';
 import { isNightlyVersion } from './lib/appUpdate';
 import {
   clearSession,
@@ -41,11 +42,17 @@ import {
   maybeRequestStoreReview,
   recordStoreReviewActiveDay,
 } from './lib/storeReview';
-import type { AuthUser, FamilyMemberSummary } from './lib/types';
+import {
+  type AiStateResponse,
+  type AuthUser,
+  type FamilyMemberSummary,
+  isAiProfileReady,
+  resolveActiveVisionTarget,
+} from './lib/types';
 import { AppHeader, type AppTab } from './components/layout/AppHeader';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { StatusBanners } from './components/layout/StatusBanners';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary, OverlayDialogFrame } from './components/ErrorBoundary';
 import type { BeforeInstallPromptEvent } from './components/InstallBanner';
 import { PullToRefresh } from './components/PullToRefresh';
 import { TodayView } from './components/TodayView';
@@ -63,6 +70,9 @@ const ActivityView = lazy(() =>
 );
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
+const AiAssistantModal = lazy(() =>
+  import('./components/ai/AiAssistantModal').then((m) => ({ default: m.AiAssistantModal })),
 );
 const UnlockScreen = IS_MOBILE_BUILD
   ? null
@@ -102,6 +112,18 @@ export function App() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [samplePreview, setSamplePreview] = useState(false);
   const [samplePreviewNonce, setSamplePreviewNonce] = useState(0);
+  const [aiStateEntry, setAiStateEntry] = useState<{
+    api: PulseApiClient;
+    state: AiStateResponse;
+  } | null>(null);
+  const [aiStateLoading, setAiStateLoading] = useState(false);
+  const [aiStateErrorEntry, setAiStateErrorEntry] = useState<{
+    api: PulseApiClient;
+    message: string;
+  } | null>(null);
+  const [aiStateRetryNonce, setAiStateRetryNonce] = useState(0);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiSettingsExpandNonce, setAiSettingsExpandNonce] = useState(0);
 
   const metaReqIdRef = useRef(0);
   const switchingUserRef = useRef(false);
@@ -129,8 +151,79 @@ export function App() {
   useEffect(() => {
     return () => {
       api?.revokeCachedMealPhotos();
+      resetAiChatForApi(api);
     };
   }, [api]);
+
+  useEffect(() => {
+    return () => {
+      cancelAllAiChats();
+    };
+  }, []);
+
+  useEffect(() => {
+    setAiModalOpen(false);
+    setAiSettingsExpandNonce(0);
+    setAiStateErrorEntry(null);
+  }, [api]);
+
+  useEffect(() => {
+    if (tab !== 'settings') {
+      setAiSettingsExpandNonce(0);
+    }
+  }, [tab]);
+
+  useEffect(() => {
+    if (!api) {
+      setAiStateLoading(false);
+      return;
+    }
+    if (IS_DEMO_MODE || samplePreview) {
+      setAiStateLoading(false);
+      setAiStateErrorEntry(null);
+      setAiStateEntry({
+        api,
+        state: {
+          enabled: false,
+          activeProfileId: null,
+          profiles: [],
+          supported: false,
+          localNetworkAllowed: false,
+          localHttpSupported: false,
+        },
+      });
+      return;
+    }
+    const ctrl = new AbortController();
+    let active = true;
+    setAiStateLoading(true);
+    setAiStateErrorEntry(null);
+    void api
+      .getAiState(ctrl.signal)
+      .then((state) => {
+        if (!active || apiRef.current !== api) return;
+        setAiStateEntry({ api, state });
+        setAiStateErrorEntry(null);
+      })
+      .catch((err) => {
+        if (!active || apiRef.current !== api || ctrl.signal.aborted) return;
+        if (err instanceof ApiAuthError) {
+          handleSessionExpiredRef.current();
+          return;
+        }
+        setAiStateErrorEntry({
+          api,
+          message: err instanceof Error && err.message ? err.message : 'Failed to load AI settings.',
+        });
+      })
+      .finally(() => {
+        if (active && apiRef.current === api) setAiStateLoading(false);
+      });
+    return () => {
+      active = false;
+      ctrl.abort();
+    };
+  }, [api, samplePreview, aiStateRetryNonce]);
 
   const keyboardOpen = useKeyboardOpen();
   const {
@@ -265,10 +358,16 @@ export function App() {
   const resetDashboardRef = useRef<() => void>(() => {});
   const resetMealsRef = useRef<() => void>(() => {});
   const notifyMealsMutatedRef = useRef<() => void>(() => {});
+  const handleSessionExpiredRef = useRef<() => void>(() => {});
 
   const resetSession = useCallback((opts: { expired: boolean; resetTab?: boolean }) => {
     metaReqIdRef.current++;
     apiRef.current?.revokeCachedMealPhotos();
+    cancelAllAiChats();
+    resetAiChatForApi(apiRef.current);
+    setAiModalOpen(false);
+    setAiStateEntry(null);
+    setAiStateErrorEntry(null);
     resetDashboardRef.current();
     resetMealsRef.current();
     clearSession();
@@ -288,6 +387,7 @@ export function App() {
     () => resetSession({ expired: true }),
     [resetSession],
   );
+  handleSessionExpiredRef.current = handleSessionExpired;
 
   const handleLock = useCallback(
     () => resetSession({ expired: false, resetTab: true }),
@@ -298,6 +398,9 @@ export function App() {
     void enterSamplePreview().then((entered) => {
       if (!entered) return;
       apiRef.current?.revokeCachedMealPhotos();
+      cancelAllAiChats();
+      resetAiChatForApi(apiRef.current);
+      setAiModalOpen(false);
       resetDashboardRef.current();
       resetMealsRef.current();
       setActionError(null);
@@ -310,6 +413,9 @@ export function App() {
   const handleExitSamplePreview = useCallback(() => {
     if (!exitSamplePreview()) return;
     apiRef.current?.revokeCachedMealPhotos();
+    cancelAllAiChats();
+    resetAiChatForApi(apiRef.current);
+    setAiModalOpen(false);
     resetDashboardRef.current();
     resetMealsRef.current();
     setActionError(null);
@@ -527,6 +633,7 @@ export function App() {
   isAnySyncingRef.current = effectiveSyncing;
 
   const prevHeartbeatSignalRef = useRef({
+    api: null as PulseApiClient | null,
     connected: false,
     syncing: false,
     lastSyncAt: null as number | null,
@@ -534,16 +641,22 @@ export function App() {
 
   useEffect(() => {
     if (!api || !session) {
-      prevHeartbeatSignalRef.current = { connected: false, syncing: false, lastSyncAt: null };
+      prevHeartbeatSignalRef.current = { api: null, connected: false, syncing: false, lastSyncAt: null };
       return;
+    }
+    if (prevHeartbeatSignalRef.current.api !== api) {
+      prevHeartbeatSignalRef.current = { api, connected: false, syncing: false, lastSyncAt: null };
     }
     if (!dayData) return;
     const connected = Boolean(dayData.miConnected);
     const lastSyncAt = dayData.syncStatus?.lastSyncAt ?? null;
     const prev = prevHeartbeatSignalRef.current;
-    prevHeartbeatSignalRef.current = { connected, syncing: effectiveSyncing, lastSyncAt };
+    prevHeartbeatSignalRef.current = { api, connected, syncing: effectiveSyncing, lastSyncAt };
 
     const becameConnectedAndIdle = !prev.connected && connected && !effectiveSyncing;
+    if (prev.connected && !connected) {
+      resetAiChatForApi(api);
+    }
     const finishedSyncing = prev.syncing && !effectiveSyncing && connected;
     const completedFirstSync = prev.lastSyncAt === null && lastSyncAt !== null && connected;
     if (becameConnectedAndIdle || finishedSyncing || completedFirstSync) {
@@ -721,6 +834,11 @@ export function App() {
       if (apiRef.current !== activeApi) return;
       metaReqIdRef.current++;
       apiRef.current?.revokeCachedMealPhotos();
+      cancelAllAiChats();
+      resetAiChatForApi(apiRef.current);
+      setAiModalOpen(false);
+      setAiStateEntry(null);
+      setAiStateErrorEntry(null);
       dashboard.resetDashboardState();
       resetMealsRef.current();
       const nextSession: SavedSession = {
@@ -764,6 +882,39 @@ export function App() {
     if (updatedUser) setCurrentUser(updatedUser);
     setSession(nextSession);
   }
+
+  const handleAiStateChanged = useCallback((next: AiStateResponse) => {
+    const activeApi = apiRef.current;
+    if (!activeApi) return;
+    setAiStateEntry({ api: activeApi, state: next });
+    setAiStateErrorEntry(null);
+    if (!next.enabled) setAiModalOpen(false);
+  }, []);
+
+  const handleRetryAiState = useCallback(() => {
+    setAiStateRetryNonce((n) => n + 1);
+  }, []);
+
+  const handleAiExpandHandled = useCallback(() => {
+    setAiSettingsExpandNonce(0);
+  }, []);
+
+  const handleCloseAiModal = useCallback(() => {
+    setAiModalOpen(false);
+  }, []);
+
+  const handleOpenSettingsFromAi = useCallback(() => {
+    setAiModalOpen(false);
+    setAiSettingsExpandNonce(0);
+    setTab('settings');
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const handleOpenAiSettings = useCallback(() => {
+    setAiModalOpen(false);
+    setAiSettingsExpandNonce((n) => n + 1);
+    setTab('settings');
+  }, []);
 
   const buildEnvVersion =
     typeof import.meta !== 'undefined' && import.meta.env?.VITE_APP_VERSION
@@ -809,6 +960,25 @@ export function App() {
     );
   }
 
+  const aiState = api && aiStateEntry && aiStateEntry.api === api ? aiStateEntry.state : null;
+  const aiStateError =
+    api && aiStateErrorEntry && aiStateErrorEntry.api === api
+      ? aiStateErrorEntry.message
+      : null;
+  const aiActiveProfile =
+    aiState?.profiles.find((p) => p.id === aiState.activeProfileId) ?? null;
+  const aiActiveReady = Boolean(
+    !IS_DEMO_MODE &&
+      !samplePreview &&
+      aiState?.enabled &&
+      aiActiveProfile &&
+      isAiProfileReady(aiActiveProfile),
+  );
+  const aiVisionTarget =
+    aiActiveReady && aiState
+      ? resolveActiveVisionTarget(aiState.profiles, aiState.activeProfileId)
+      : null;
+
   const t = activeCopy;
 
   return (
@@ -831,6 +1001,8 @@ export function App() {
         onSwitchUser={(id) => void handleSwitchUser(id)}
         onToggleTheme={handleToggleTheme}
         onChangeLang={handleSetLang}
+        aiEnabled={aiActiveReady}
+        onOpenAi={() => setAiModalOpen(true)}
       />
 
       <div className="safe-header-spacer">
@@ -881,6 +1053,7 @@ export function App() {
                   onMealMonthChange={ensureMealMonth}
                   onMealsMutated={notifyMealsMutated}
                   onUnauthorized={handleSessionExpired}
+                  aiVisionModel={aiVisionTarget?.model ?? null}
                   isToday={!selectedDate || selectedDate === todayDate}
                   onShiftDate={handleShiftDate}
                   onSelectDate={handleSelectDate}
@@ -952,6 +1125,18 @@ export function App() {
                       currentUser={currentUser}
                       mealsRevision={mealsRevision}
                       onMealsCleared={() => notifyMealsMutated(undefined, true)}
+                      aiState={aiState}
+                      aiStateLoading={
+                        aiStateLoading ||
+                        Boolean(!IS_DEMO_MODE && !samplePreview && !aiState && !aiStateError)
+                      }
+                      aiStateError={aiStateError}
+                      onRetryAiState={handleRetryAiState}
+                      aiExpandNonce={aiSettingsExpandNonce}
+                      onAiExpandHandled={handleAiExpandHandled}
+                      onAiStateChanged={handleAiStateChanged}
+                      onMiDisconnected={() => resetAiChatForApi(api)}
+                      onLocalCacheCleared={() => resetAiChatForApi(api)}
                       updateCheck={updateCheck}
                       onUpdateChecked={handleUpdateChecked}
                       onLock={handleLock}
@@ -964,6 +1149,7 @@ export function App() {
                       }}
                       onMiConnected={() => {
                         invalidateCaches();
+                        resetAiChatForApi(api);
                         const adapter = getLocalApiAdapter();
                         if (adapter?.getSyncState) {
                           setMobileSyncState(adapter.getSyncState());
@@ -992,6 +1178,51 @@ export function App() {
 
       {!keyboardOpen && (
         <MobileBottomNav lang={lang} tab={tab} onSelectTab={handleSelectTab} />
+      )}
+
+      {aiModalOpen && !IS_DEMO_MODE && !samplePreview && (
+        <ErrorBoundary
+          key="ai-modal"
+          overlay
+          onClose={handleCloseAiModal}
+          closeLabel={t.aiModalCloseLabel}
+        >
+          <Suspense
+            fallback={
+              <OverlayDialogFrame
+                onClose={handleCloseAiModal}
+                ariaLabel={t.aiTitle}
+                panelClassName="flex items-center gap-3 rounded-2xl border border-zinc-200/80 bg-white px-4 py-3 text-zinc-700 shadow-xl dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+                <span className="text-xs font-medium">{t.aiTitle}</span>
+                <button
+                  type="button"
+                  onClick={handleCloseAiModal}
+                  aria-label={t.aiModalCloseLabel}
+                  className="ml-1 flex h-6 w-6 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </OverlayDialogFrame>
+            }
+          >
+            <AiAssistantModal
+              open={aiModalOpen}
+              api={api}
+              lang={lang}
+              aiState={aiState}
+              dayData={dayData}
+              trends={trends}
+              dataLoading={loading || trendsLoading}
+              todayDate={todayDate}
+              onClose={handleCloseAiModal}
+              onOpenSettings={handleOpenSettingsFromAi}
+              onOpenAiSettings={handleOpenAiSettings}
+              onUnauthorized={handleSessionExpired}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
       </div>
     </LocaleContext.Provider>

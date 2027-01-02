@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import {
+  type AiHttpTransport,
   ALL_MI_REGIONS,
   buildDailyOverviewAsync,
   buildTrendsAsync,
@@ -28,6 +29,9 @@ import {
 } from '@miband-pulse/core';
 import type { MobileCredentialStore } from './secureCredentials';
 import type { MobileHealthStore } from './sqliteStore';
+import { createMobileAiHttpTransport } from './aiHttpTransport';
+import { createMobileAiRouteHandler } from './aiRoutes';
+import { createDefaultAiStore, type MobileAiStore } from './aiStore';
 import { createDefaultMealStore, type MobileMealStore } from './mealStore';
 import { MobileSyncManager } from './mobileSync';
 
@@ -36,6 +40,8 @@ export interface CreateMobileBackendOptions {
   credentials: MobileCredentialStore;
   transport: MiHttpTransport;
   meals?: MobileMealStore;
+  aiStore?: MobileAiStore;
+  aiTransport?: AiHttpTransport;
   syncManager?: MobileSyncManager;
   getTimeZone?: () => string;
   platform?: MobilePlatform;
@@ -79,6 +85,14 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
   const getTimeZone = options.getTimeZone ?? detectDeviceTimeZone;
   const platform = options.platform ?? detectPlatform();
   const mealStore = options.meals ?? createDefaultMealStore(store);
+  const aiStore = options.aiStore ?? createDefaultAiStore(store);
+  const aiTransport = options.aiTransport ?? createMobileAiHttpTransport();
+  const aiRoutes = createMobileAiRouteHandler({
+    aiStore,
+    aiTransport,
+    mealStore,
+    platform,
+  });
   const syncManager =
     options.syncManager ?? new MobileSyncManager(store, credentials, transport, getTimeZone);
 
@@ -125,8 +139,10 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
     getSyncState: () => syncManager.getSyncState(),
     getAppVersion,
     clearLocalData: async () => {
+      aiRoutes.abortAll();
       invalidateAnalyticsCache();
       await syncManager.clearLocalData();
+      await aiStore.clearChatMessages();
     },
 
     async ping() {
@@ -169,8 +185,10 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
           // deviceId into DEVICE_ID_KEY when switching Mi accounts.
           await credentials.saveCredentials(saved, { persistStableDeviceId: !switchedMiAccount });
           if (switchedMiAccount) {
+            aiRoutes.abortAll();
             try {
               await syncManager.clearLocalData();
+              await aiStore.clearChatMessages();
             } catch (clearErr) {
               if (existingCreds) {
                 await credentials.saveCredentials(existingCreds).catch(() => undefined);
@@ -376,12 +394,14 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         // Cancel any in-flight sync synchronously first so token-refresh callbacks cannot
         // re-save credentials after clearCredentials() deletes them.
         syncManager.cancelPending();
+        aiRoutes.abortAll();
         const existingCreds = await credentials.loadCredentials();
         if (existingCreds?.userId && !(await store.getLastMiUserId())) {
           await store.setLastMiUserId(existingCreds.userId);
         }
         await credentials.clearCredentials();
         await syncManager.markDisconnected();
+        await aiStore.clearChatMessages();
         return { ok: true } as T;
       }
 
@@ -495,6 +515,12 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
             return { ok: true } as T;
           }
         }
+      }
+
+      // --- Optional BYOK AI Assistant & Meal Photo Estimation ---
+      const aiResult = await aiRoutes.handle(method, path, body, init.signal);
+      if (aiResult.handled) {
+        return aiResult.value as T;
       }
 
       throw new Error(`Unsupported standalone mobile route: ${method} ${path}`);

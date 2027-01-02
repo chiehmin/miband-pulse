@@ -7,6 +7,7 @@ import { CAN_SHOW_STORE_UI_BUILD, IS_STORE_BUILD, isDonateEnabled } from '../lib
 import { copy, type Lang } from '../lib/i18n';
 import { getLocalApiAdapter, IS_MOBILE_BUILD } from '../lib/localAdapter';
 import type {
+  AiStateResponse,
   AuthUser,
   FamilyMemberSummary,
   MiStatusResponse,
@@ -14,6 +15,7 @@ import type {
 } from '../lib/types';
 import { AppFooter, DONATE_URL } from './AppFooter';
 import { AccountCard } from './settings/AccountCard';
+import { AiSettingsCard } from './settings/AiSettingsCard';
 import { AnalyticsPreferencesCard } from './settings/AnalyticsPreferencesCard';
 import { AppUpdateAndPrivacyCard } from './settings/AppUpdateAndPrivacyCard';
 import { FamilyMembersCard } from './settings/FamilyMembersCard';
@@ -32,6 +34,15 @@ interface SettingsViewProps {
   currentUser: AuthUser | null;
   mealsRevision?: number;
   onMealsCleared?: () => void;
+  aiState?: AiStateResponse | null;
+  aiStateLoading?: boolean;
+  aiStateError?: string | null;
+  onRetryAiState?: () => void;
+  aiExpandNonce?: number;
+  onAiExpandHandled?: () => void;
+  onAiStateChanged?: (next: AiStateResponse) => void;
+  onMiDisconnected?: () => void;
+  onLocalCacheCleared?: () => void;
   updateCheck?: UpdateCheckResult | null;
   onUpdateChecked?: (result: UpdateCheckResult) => void;
   onLock: () => void;
@@ -55,6 +66,15 @@ export function SettingsView({
   currentUser,
   mealsRevision = 0,
   onMealsCleared,
+  aiState = null,
+  aiStateLoading = false,
+  aiStateError = null,
+  onRetryAiState,
+  aiExpandNonce = 0,
+  onAiExpandHandled,
+  onAiStateChanged,
+  onMiDisconnected,
+  onLocalCacheCleared,
   updateCheck: externalUpdateCheck,
   onUpdateChecked,
   onLock,
@@ -211,6 +231,7 @@ export function SettingsView({
         onRefresh={() => refresh()}
         onDataChanged={onDataChanged}
         onMiConnected={onMiConnected}
+        onMiDisconnected={onMiDisconnected}
         onUnauthorized={onUnauthorized}
         onSyncBusyChange={setSyncBusy}
       />
@@ -235,6 +256,22 @@ export function SettingsView({
         onDataChanged={onDataChanged}
         onUnauthorized={onUnauthorized}
       />
+
+      {onAiStateChanged && (
+        <AiSettingsCard
+          lang={lang}
+          api={api}
+          aiState={aiState}
+          loading={aiStateLoading}
+          layoutLoading={initialLoading}
+          loadError={aiStateError}
+          onRetryLoad={onRetryAiState}
+          forceExpandNonce={aiExpandNonce}
+          onExpandHandled={onAiExpandHandled}
+          onAiStateChanged={onAiStateChanged}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
 
       {/* Server-only account & family management cards (compile-time excluded from Mobile & Demo) */}
       {!IS_MOBILE_BUILD && !IS_DEMO_MODE && !isStandalone && activeUser && (
@@ -289,7 +326,10 @@ export function SettingsView({
           localAdapter={localAdapter}
           syncBusy={syncBusy}
           bgSyncing={bgSyncing}
-          onCleared={() => refresh()}
+          onCleared={() => {
+            onLocalCacheCleared?.();
+            return refresh();
+          }}
         />
       ) : !IS_MOBILE_BUILD && !IS_DEMO_MODE ? (
         <ShortcutsTokenCard

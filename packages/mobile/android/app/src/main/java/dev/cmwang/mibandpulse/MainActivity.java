@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MiSecureStoragePlugin.class);
         registerPlugin(MiBillingPlugin.class);
         registerPlugin(MiReviewPlugin.class);
+        registerPlugin(AiHttpPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

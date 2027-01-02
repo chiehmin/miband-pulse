@@ -14,6 +14,7 @@ export interface AppConfig {
   appSecret: string;
   corsOrigin: string;
   trustProxy?: boolean;
+  allowAiLocalNetwork?: boolean;
   syncIntervalMinutes: number;
 }
 
@@ -44,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     // Disabled (same-origin only) by default; explicitly set CORS_ORIGIN to opt in.
     corsOrigin: env.CORS_ORIGIN?.trim() ?? '',
     trustProxy: /^(1|true|yes)$/i.test(env.TRUST_PROXY?.trim() ?? ''),
+    allowAiLocalNetwork: /^(1|true|yes)$/i.test(env.ALLOW_AI_LOCAL_NETWORK?.trim() ?? ''),
     syncIntervalMinutes,
   };
 }

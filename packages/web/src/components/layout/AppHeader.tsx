@@ -7,6 +7,7 @@ import {
   Flame,
   Moon,
   Settings,
+  Sparkles,
   Sun,
   User,
 } from 'lucide-react';
@@ -46,6 +47,8 @@ interface AppHeaderProps {
   onSwitchUser: (userId: string) => void;
   onToggleTheme: () => void;
   onChangeLang: (lang: Lang) => void;
+  aiEnabled?: boolean;
+  onOpenAi?: () => void;
 }
 
 export function AppHeader({
@@ -65,6 +68,8 @@ export function AppHeader({
   onSwitchUser,
   onToggleTheme,
   onChangeLang,
+  aiEnabled = false,
+  onOpenAi,
 }: AppHeaderProps) {
   const t = useCopy(lang);
   const headerRef = useRef<HTMLElement>(null);
@@ -177,11 +182,11 @@ export function AppHeader({
                 className="flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-1.5 text-[11px] font-medium text-zinc-700 shadow-xs hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:bg-zinc-800 sm:px-2"
               >
                 <User className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span className="max-w-[36px] truncate sm:max-w-[84px]">
+                <span className="hidden max-w-[84px] truncate sm:inline md:hidden lg:inline">
                   {currentUser.displayName}
                 </span>
                 {!authRequired && familyUsers.length > 1 && (
-                  <ChevronDown className="h-3 w-3 shrink-0 text-zinc-400" />
+                  <ChevronDown className="hidden h-3 w-3 shrink-0 text-zinc-400 sm:block md:hidden lg:block" />
                 )}
               </button>
 
@@ -216,6 +221,18 @@ export function AppHeader({
             </div>
           )}
 
+          {aiEnabled && onOpenAi && (
+            <button
+              type="button"
+              onClick={onOpenAi}
+              data-testid="open-ai-assistant-btn"
+              aria-label={t.aiHeaderBtnLabel}
+              title={t.aiHeaderBtnLabel}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/12 text-emerald-700 shadow-xs transition active:scale-95 hover:bg-emerald-500/20 dark:border-emerald-400/30 dark:bg-emerald-400/12 dark:text-emerald-300 dark:shadow-none dark:hover:bg-emerald-400/20"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleTheme}

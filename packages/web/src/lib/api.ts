@@ -3,6 +3,17 @@ import { IS_DEMO_MODE } from './demoMode';
 import { getLocalApiAdapter } from './localAdapter';
 import {
   AccountInfoResponse,
+  AiChatListResponse,
+  AiChatRequestInput,
+  AiChatSendResponse,
+  AiErrorCode,
+  AiEstimateMealRequestInput,
+  AiListModelsResponse,
+  AiMealEstimateResponse,
+  AiProfile,
+  AiStateResponse,
+  AiTestConnectionInput,
+  AiTestConnectionResponse,
   AuthUser,
   CreateMealInput,
   DailyOverview,
@@ -16,6 +27,7 @@ import {
   MiStatusResponse,
   TrendsResponse,
   UpdateMealInput,
+  UpsertAiProfileInput,
   UserProfileSettings,
   UserRole,
 } from './types';
@@ -26,6 +38,18 @@ export class ApiAuthError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ApiAuthError';
+  }
+}
+
+export class ApiAiError extends Error {
+  readonly code: AiErrorCode;
+  readonly upstreamStatus?: number;
+
+  constructor(code: AiErrorCode, message: string, upstreamStatus?: number) {
+    super(message);
+    this.name = 'ApiAiError';
+    this.code = code;
+    this.upstreamStatus = upstreamStatus;
   }
 }
 
@@ -255,14 +279,21 @@ export class PulseApiClient {
     }
 
     const contentType = res.headers.get('content-type') ?? '';
-    let data: (T & { error?: string }) | null = null;
+    let data: (T & { error?: string; code?: string; status?: number }) | null = null;
     try {
-      data = (await res.json()) as T & { error?: string };
+      data = (await res.json()) as T & { error?: string; code?: string; status?: number };
     } catch {
       data = null;
     }
 
     if (!res.ok && res.status !== 202) {
+      if (data?.code && typeof data.code === 'string') {
+        throw new ApiAiError(
+          data.code as AiErrorCode,
+          data.error || `Request failed (HTTP ${res.status})`,
+          typeof data.status === 'number' ? data.status : res.status,
+        );
+      }
       throw new Error(data?.error || `Request failed (HTTP ${res.status})`);
     }
     if (data === null) {
@@ -519,6 +550,97 @@ export class PulseApiClient {
     });
     this.revokeCachedMealPhotos();
     return res;
+  }
+
+  getAiState(signal?: AbortSignal): Promise<AiStateResponse> {
+    return this.request('/api/ai/state', signal ? { signal } : {});
+  }
+
+  updateAiState(patch: {
+    enabled?: boolean;
+    activeProfileId?: string | null;
+  }): Promise<AiStateResponse> {
+    return this.request('/api/ai/state', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  upsertAiProfile(
+    id: string,
+    input: UpsertAiProfileInput,
+  ): Promise<{ ok: true; profile: AiProfile; state: AiStateResponse }> {
+    return this.request(`/api/ai/profiles/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  deleteAiProfile(id: string): Promise<{ ok: true; state: AiStateResponse }> {
+    return this.request(`/api/ai/profiles/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  clearAiProfileKey(id: string): Promise<{ ok: true; state: AiStateResponse }> {
+    return this.request(`/api/ai/profiles/${encodeURIComponent(id)}/key`, {
+      method: 'DELETE',
+    });
+  }
+
+  testAiConnection(
+    input: AiTestConnectionInput,
+    signal?: AbortSignal,
+  ): Promise<AiTestConnectionResponse> {
+    return this.request('/api/ai/test', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  listAiModels(
+    input: AiTestConnectionInput,
+    signal?: AbortSignal,
+  ): Promise<AiListModelsResponse> {
+    return this.request('/api/ai/models', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  getAiChat(signal?: AbortSignal): Promise<AiChatListResponse> {
+    return this.request('/api/ai/chat', signal ? { signal } : {});
+  }
+
+  clearAiChat(): Promise<{ ok: true; deleted: number }> {
+    return this.request('/api/ai/chat', {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm: true }),
+    });
+  }
+
+  sendAiChat(
+    input: AiChatRequestInput,
+    signal?: AbortSignal,
+  ): Promise<AiChatSendResponse> {
+    return this.request('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  estimateMealWithAi(
+    input: AiEstimateMealRequestInput,
+    signal?: AbortSignal,
+  ): Promise<AiMealEstimateResponse> {
+    return this.request('/api/ai/estimate-meal', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      ...(signal ? { signal } : {}),
+    });
   }
 
   /**

@@ -19,6 +19,7 @@ export interface MealLogRecord {
   photoSha256: string | null;
   photoWidth: number | null;
   photoHeight: number | null;
+  aiMetaJson?: string | null;
   /** Inline base64 thumbnail returned by Server/Demo for instant authenticated list rendering. */
   thumbDataUrl?: string | null;
   /** Direct display URL for thumbnail (e.g. Capacitor local file URL on Mobile). */
@@ -88,6 +89,7 @@ export interface CreateMealInput {
   thumbDataUrl?: string | null;
   photoWidth?: number | null;
   photoHeight?: number | null;
+  aiMetaJson?: string | null;
 }
 
 export interface UpdateMealInput extends CreateMealInput {

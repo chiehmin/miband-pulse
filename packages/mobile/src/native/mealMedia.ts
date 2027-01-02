@@ -1,6 +1,7 @@
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
+import { MEAL_MAX_PHOTO_BYTES } from '@miband-pulse/core';
 
 const MEALS_DIR = 'meals';
 const ANDROID_PICTURES_DIR = 'Pictures';
@@ -25,6 +26,7 @@ export interface MealMediaFileStore {
   deleteFile(relPath: string): Promise<void>;
   deleteAll(): Promise<void>;
   resolveDisplayUrl(relPath: string): Promise<string | null>;
+  readBase64?(relPath: string): Promise<string | null>;
   getTotalBytes(knownRelPaths: readonly string[]): Promise<number>;
 }
 
@@ -237,6 +239,37 @@ export class CapacitorMealFileStore implements MealMediaFileStore {
     return base ? `${base}/${relPath}` : null;
   }
 
+  async readBase64(relPath: string): Promise<string | null> {
+    if (!SAFE_FILE_NAME_RE.test(relPath)) return null;
+    try {
+      const fullPath = `${MEALS_DIR}/${relPath}`;
+      if (typeof Filesystem.stat === 'function') {
+        const info = await Filesystem.stat({ directory: Directory.Data, path: fullPath });
+        if (typeof info?.size === 'number' && info.size > MEAL_MAX_PHOTO_BYTES) {
+          return null;
+        }
+      }
+      const { data } = await Filesystem.readFile({
+        directory: Directory.Data,
+        path: fullPath,
+      });
+      if (typeof data === 'string' && data.length > 0) {
+        return data;
+      }
+      if (data instanceof Blob && data.size > 0 && data.size <= MEAL_MAX_PHOTO_BYTES) {
+        const buf = new Uint8Array(await data.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) {
+          bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+        }
+        return globalThis.btoa(bin);
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   async getTotalBytes(knownRelPaths: readonly string[]): Promise<number> {
     if (knownRelPaths.length === 0) return 0;
     try {
@@ -281,6 +314,10 @@ export class InMemoryMealFileStore implements MealMediaFileStore {
   async resolveDisplayUrl(relPath: string): Promise<string | null> {
     const entry = this.files.get(relPath);
     return entry ? `data:image/jpeg;base64,${entry.base64}` : null;
+  }
+
+  async readBase64(relPath: string): Promise<string | null> {
+    return this.files.get(relPath)?.base64 ?? null;
   }
 
   async getTotalBytes(knownRelPaths: readonly string[]): Promise<number> {

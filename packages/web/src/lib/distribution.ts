@@ -159,6 +159,18 @@ export function isStoreManagedChannel(channel?: DistributionChannel): boolean {
 }
 
 /**
+ * Returns whether external third-party account/billing console links (e.g. BYOK AI
+ * provider "Get API key" URLs) may be shown. Fails closed on store-managed channels
+ * (`playstore`, `appstore`) AND unrecognized channels (`disabled`) for Apple 3.1.1 /
+ * Google Play Payments compliance.
+ */
+export function isExternalAccountLinksEnabled(channel?: DistributionChannel): boolean {
+  if (IS_STORE_BUILD) return false;
+  const effective = channel ?? resolveDistributionChannel();
+  return effective === 'web' || effective === 'sideload';
+}
+
+/**
  * Returns whether the in-app GitHub Releases update checker & UI should be enabled.
  *
  * - Always `false` for `'playstore'`, `'appstore'`, and unrecognized (`'disabled'`) channels.

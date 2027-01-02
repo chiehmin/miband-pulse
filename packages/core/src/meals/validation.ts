@@ -233,6 +233,29 @@ export interface NormalizedCreateMeal {
   carbsG: number | null;
   fatG: number | null;
   photo: NormalizedMealPhoto | null;
+  aiMetaJson: string | null;
+}
+
+const MEAL_AI_META_MAX_LEN = 2048;
+
+function parseOptionalAiMetaJson(
+  raw: unknown,
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null };
+  if (typeof raw !== 'string' || raw.length > MEAL_AI_META_MAX_LEN) {
+    return { ok: false, error: 'Invalid aiMetaJson.' };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Invalid aiMetaJson.' };
+    }
+  } catch {
+    return { ok: false, error: 'Invalid aiMetaJson.' };
+  }
+  return { ok: true, value: trimmed };
 }
 
 export function normalizeCreateMealInput(
@@ -302,6 +325,8 @@ export function normalizeCreateMealInput(
 
   const photoRes = parsePhotoFields(raw);
   if (!photoRes.ok) return photoRes;
+  const aiMetaRes = parseOptionalAiMetaJson(raw.aiMetaJson);
+  if (!aiMetaRes.ok) return aiMetaRes;
 
   if (!photoRes.photo && !title && !notes && calories.value === null) {
     return { ok: false, error: 'Add a photo, title, note, or calories before saving.' };
@@ -321,6 +346,7 @@ export function normalizeCreateMealInput(
       carbsG: carbsG.value,
       fatG: fatG.value,
       photo: photoRes.photo,
+      aiMetaJson: aiMetaRes.value,
     },
   };
 }
@@ -338,6 +364,7 @@ export interface NormalizedUpdateMeal {
   fatG: number | null;
   removePhoto: boolean;
   photo: NormalizedMealPhoto | null;
+  aiMetaJson: string | null;
 }
 
 export function normalizeUpdateMealInput(
@@ -443,6 +470,15 @@ export function normalizeUpdateMealInput(
   const photoRes = removePhoto ? ({ ok: true as const, photo: null }) : parsePhotoFields(raw);
   if (!photoRes.ok) return photoRes;
 
+  let aiMetaJson = existing.aiMetaJson;
+  if (raw.aiMetaJson !== undefined) {
+    const res = parseOptionalAiMetaJson(raw.aiMetaJson);
+    if (!res.ok) return res;
+    aiMetaJson = res.value;
+  } else if (removePhoto || photoRes.photo !== null) {
+    aiMetaJson = null;
+  }
+
   const willHavePhoto = photoRes.photo !== null || (!removePhoto && Boolean(existing.photoRelPath));
   if (!willHavePhoto && !title && !notes && calories === null) {
     return { ok: false, error: 'Add a photo, title, note, or calories before saving.' };
@@ -463,6 +499,7 @@ export function normalizeUpdateMealInput(
       fatG,
       removePhoto,
       photo: photoRes.photo,
+      aiMetaJson,
     },
   };
 }

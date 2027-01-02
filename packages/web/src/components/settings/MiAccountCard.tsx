@@ -52,6 +52,7 @@ interface MiAccountCardProps {
   onRefresh: () => Promise<void>;
   onDataChanged: () => void;
   onMiConnected?: () => void;
+  onMiDisconnected?: () => void;
   onUnauthorized?: () => void;
   onSyncBusyChange?: (busy: boolean) => void;
 }
@@ -68,6 +69,7 @@ export function MiAccountCard({
   onRefresh,
   onDataChanged,
   onMiConnected,
+  onMiDisconnected,
   onUnauthorized,
   onSyncBusyChange,
 }: MiAccountCardProps) {
@@ -302,6 +304,7 @@ export function MiAccountCard({
     try {
       await activeApi.logoutMi();
       if (!mountedRef.current || apiRef.current !== activeApi) return;
+      onMiDisconnected?.();
       await onRefresh();
       if (!mountedRef.current || apiRef.current !== activeApi) return;
       onDataChanged();

@@ -23,6 +23,7 @@ import type { MobileHealthStore, SqliteExecutor } from './sqliteStore';
 
 export interface MobileMealStore {
   getById(id: string): Promise<MealLogRecord | null>;
+  getPhotoBase64?(id: string): Promise<string | null>;
   listByDate(date: string): Promise<MealsDayResponse>;
   listHistory(query: MealsHistoryQuery): Promise<MealsHistoryResponse>;
   getDatesInRange(from: string, to: string): Promise<MealDatesResponse>;
@@ -157,6 +158,7 @@ async function toPublicRecord(
     photoHeight: row.photoHeight,
     thumbUrl,
     photoUrl,
+    aiMetaJson: row.aiMetaJson,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -187,6 +189,12 @@ export class SqliteMobileMealStore implements MobileMealStore {
   async getById(id: string): Promise<MealLogRecord | null> {
     const row = await this.getRowById(id);
     return row ? toPublicRecord(this.fileStore, row) : null;
+  }
+
+  async getPhotoBase64(id: string): Promise<string | null> {
+    const row = await this.getRowById(id);
+    if (!row?.photoRelPath || !this.fileStore.readBase64) return null;
+    return this.fileStore.readBase64(row.photoRelPath);
   }
 
   async listByDate(date: string): Promise<MealsDayResponse> {
@@ -312,7 +320,7 @@ export class SqliteMobileMealStore implements MobileMealStore {
             written?.photoSha256 ?? null,
             written?.photoWidth ?? null,
             written?.photoHeight ?? null,
-            null,
+            input.aiMetaJson,
             nowSec,
             nowSec,
           ],
@@ -341,7 +349,7 @@ export class SqliteMobileMealStore implements MobileMealStore {
         photoSha256: written?.photoSha256 ?? null,
         photoWidth: written?.photoWidth ?? null,
         photoHeight: written?.photoHeight ?? null,
-        aiMetaJson: null,
+        aiMetaJson: input.aiMetaJson,
         createdAt: nowSec,
         updatedAt: nowSec,
       };
@@ -395,7 +403,7 @@ export class SqliteMobileMealStore implements MobileMealStore {
            SET date = ?, eaten_ts = ?, tz_offset_min = ?, meal_type = ?,
                title = ?, notes = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?,
                photo_rel_path = ?, thumb_rel_path = ?, photo_sha256 = ?,
-               photo_width = ?, photo_height = ?, updated_at = ?
+               photo_width = ?, photo_height = ?, ai_meta_json = ?, updated_at = ?
            WHERE id = ?`,
           [
             next.date,
@@ -413,6 +421,7 @@ export class SqliteMobileMealStore implements MobileMealStore {
             nextSha,
             nextWidth,
             nextHeight,
+            next.aiMetaJson,
             nowSec,
             id,
           ],
@@ -475,6 +484,12 @@ export class InMemoryMobileMealStore implements MobileMealStore {
   async getById(id: string): Promise<MealLogRecord | null> {
     const row = this.rows.get(id);
     return row ? toPublicRecord(this.fileStore, row) : null;
+  }
+
+  async getPhotoBase64(id: string): Promise<string | null> {
+    const row = this.rows.get(id);
+    if (!row?.photoRelPath || !this.fileStore.readBase64) return null;
+    return this.fileStore.readBase64(row.photoRelPath);
   }
 
   async listByDate(date: string): Promise<MealsDayResponse> {
@@ -568,7 +583,7 @@ export class InMemoryMobileMealStore implements MobileMealStore {
         photoSha256: written?.photoSha256 ?? null,
         photoWidth: written?.photoWidth ?? null,
         photoHeight: written?.photoHeight ?? null,
-        aiMetaJson: null,
+        aiMetaJson: input.aiMetaJson,
         createdAt: nowSec,
         updatedAt: nowSec,
       };
@@ -617,6 +632,7 @@ export class InMemoryMobileMealStore implements MobileMealStore {
         photoSha256: next.removePhoto ? null : (written?.photoSha256 ?? existing.photoSha256),
         photoWidth: next.removePhoto ? null : (written?.photoWidth ?? existing.photoWidth),
         photoHeight: next.removePhoto ? null : (written?.photoHeight ?? existing.photoHeight),
+        aiMetaJson: next.aiMetaJson,
         updatedAt: nowSec,
       };
       this.rows.set(id, updated);

@@ -12,6 +12,7 @@ import {
   registerProtectedAuthAndTelemetryRoutes,
   registerPublicAuthRoutes,
 } from './routes/auth.js';
+import { registerAiRoutes } from './routes/ai.js';
 import { registerDashboardAndSettingsRoutes } from './routes/dashboard.js';
 import { registerMealRoutes } from './routes/meals.js';
 import { registerMiRoutes } from './routes/mi.js';
@@ -72,6 +73,7 @@ export function createApp(ctx: CreateAppContext): Hono<AppEnv> {
   registerMiRoutes(app, deps);
   registerDashboardAndSettingsRoutes(app, deps);
   registerMealRoutes(app, deps);
+  registerAiRoutes(app, deps, ctx.aiTransport);
 
   // Always return JSON 404 for unknown /api/* routes instead of falling through to SPA HTML
   app.all('/api/*', (c) => c.json({ error: 'API endpoint not found.' }, 404));

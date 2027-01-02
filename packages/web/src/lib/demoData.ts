@@ -849,5 +849,24 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
     } as T;
   }
 
+  if (pathname === '/api/ai/state' && method === 'GET') {
+    return {
+      enabled: false,
+      activeProfileId: null,
+      profiles: [],
+      supported: false,
+      localNetworkAllowed: false,
+      localHttpSupported: false,
+    } as T;
+  }
+
+  if (pathname === '/api/ai/chat' && method === 'GET') {
+    return { messages: [] } as T;
+  }
+
+  if (pathname === '/api/ai' || pathname.startsWith('/api/ai/')) {
+    throw new Error('AI assistant is unavailable in Demo / Sample Preview mode.');
+  }
+
   throw new Error(`Unsupported demo route: ${method} ${pathname}`);
 }

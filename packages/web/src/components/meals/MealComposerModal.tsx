@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, ChevronDown, ImagePlus, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, ImagePlus, Loader2, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
 import { useMealPhotoSrc } from '../../hooks/useMealPhotoSrc';
+import { formatAiError, isAiCancelledError } from '../../lib/ai/errors';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { IS_DEMO_MODE } from '../../lib/demoMode';
 import { type CopyDict, type Lang, useCopy } from '../../lib/i18n';
@@ -15,7 +16,7 @@ import {
 } from '../../lib/imageCompress';
 import { isSamplePreviewActive, isStandaloneMobile } from '../../lib/localAdapter';
 import { getMealMediaAdapter } from '../../lib/mealMedia';
-import { MEAL_TYPES, type MealLogRecord, type MealType } from '../../lib/types';
+import { type AiMealConfidence, MEAL_TYPES, type MealLogRecord, type MealType } from '../../lib/types';
 import {
   buildEatenTimestampForDate,
   defaultMealTypeForHm,
@@ -32,6 +33,7 @@ interface MealComposerModalProps {
   defaultDate: string;
   todayDate: string;
   editingMeal: MealLogRecord | null;
+  aiVisionModel?: string | null;
   onClose: () => void;
   onSaved: (meal: MealLogRecord, previousDate?: string) => void;
   onUnauthorized?: () => void;
@@ -54,6 +56,7 @@ export function MealComposerModal({
   defaultDate,
   todayDate,
   editingMeal,
+  aiVisionModel = null,
   onClose,
   onSaved,
   onUnauthorized,
@@ -75,6 +78,8 @@ export function MealComposerModal({
   const [time, setTime] = useState(getCurrentLocalHm());
   const [mealType, setMealType] = useState<MealType>('lunch');
   const [mealTypeTouched, setMealTypeTouched] = useState(false);
+  const mealTypeTouchedRef = useRef(false);
+  mealTypeTouchedRef.current = mealTypeTouched;
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [calories, setCalories] = useState('');
@@ -88,11 +93,18 @@ export function MealComposerModal({
   const [picking, setPicking] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [estimating, setEstimating] = useState(false);
+  const [pendingAiMetaJson, setPendingAiMetaJson] = useState<string | null | undefined>(undefined);
+  const [estimateMeta, setEstimateMeta] = useState<{
+    model: string;
+    confidence: AiMealConfidence;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const busy = picking || compressing || saving;
   const busyRef = useRef(false);
+  const estimateAbortRef = useRef<AbortController | null>(null);
   const apiRef = useRef(api);
   apiRef.current = api;
   const onCloseRef = useRef(onClose);
@@ -110,16 +122,21 @@ export function MealComposerModal({
   useEffect(() => {
     pickIdRef.current += 1;
     submitIdRef.current += 1;
+    estimateAbortRef.current?.abort();
+    estimateAbortRef.current = null;
     busyRef.current = false;
     setPicking(false);
     setCompressing(false);
     setSaving(false);
+    setEstimating(false);
   }, [api]);
 
   useEffect(() => {
     return () => {
       pickIdRef.current += 1;
       submitIdRef.current += 1;
+      estimateAbortRef.current?.abort();
+      estimateAbortRef.current = null;
       busyRef.current = false;
     };
   }, []);
@@ -139,6 +156,8 @@ export function MealComposerModal({
     prevSessionKeyRef.current = sessionKey;
     pickIdRef.current += 1;
     submitIdRef.current += 1;
+    estimateAbortRef.current?.abort();
+    estimateAbortRef.current = null;
     busyRef.current = false;
 
     if (!sessionKey) {
@@ -149,6 +168,9 @@ export function MealComposerModal({
       setPicking(false);
       setCompressing(false);
       setSaving(false);
+      setEstimating(false);
+      setPendingAiMetaJson(undefined);
+      setEstimateMeta(null);
       setDragging(false);
       setNewPhoto(null);
       setRemoveExistingPhoto(false);
@@ -168,6 +190,9 @@ export function MealComposerModal({
     setPicking(false);
     setCompressing(false);
     setSaving(false);
+    setEstimating(false);
+    setPendingAiMetaJson(undefined);
+    setEstimateMeta(null);
     setDragging(false);
     setNewPhoto(null);
     setRemoveExistingPhoto(false);
@@ -206,6 +231,9 @@ export function MealComposerModal({
 
   const handleRequestClose = useCallback(() => {
     if (busyRef.current) return;
+    estimateAbortRef.current?.abort();
+    estimateAbortRef.current = null;
+    setEstimating(false);
     onCloseRef.current();
   }, []);
 
@@ -233,6 +261,9 @@ export function MealComposerModal({
 
   async function processBlob(blob: Blob) {
     if (busyRef.current) return;
+    estimateAbortRef.current?.abort();
+    estimateAbortRef.current = null;
+    setEstimating(false);
     busyRef.current = true;
     const myPickId = ++pickIdRef.current;
     setError(null);
@@ -242,6 +273,8 @@ export function MealComposerModal({
       if (pickIdRef.current !== myPickId) return;
       setNewPhoto(compressed);
       setRemoveExistingPhoto(false);
+      setPendingAiMetaJson(null);
+      setEstimateMeta(null);
     } catch (err) {
       if (pickIdRef.current !== myPickId) return;
       setError(mapImageError(err, tRef.current));
@@ -255,6 +288,9 @@ export function MealComposerModal({
 
   async function handleNativePick(source: 'camera' | 'photos') {
     if (!nativeMedia || busyRef.current) return;
+    estimateAbortRef.current?.abort();
+    estimateAbortRef.current = null;
+    setEstimating(false);
     busyRef.current = true;
     const myPickId = ++pickIdRef.current;
     setError(null);
@@ -273,6 +309,8 @@ export function MealComposerModal({
       if (pickIdRef.current !== myPickId) return;
       setNewPhoto(compressed);
       setRemoveExistingPhoto(false);
+      setPendingAiMetaJson(null);
+      setEstimateMeta(null);
     } catch (err) {
       if (pickIdRef.current !== myPickId) return;
       setError(mapImageError(err, tRef.current));
@@ -312,7 +350,7 @@ export function MealComposerModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!api || busyRef.current) return;
+    if (!api || busyRef.current || estimating || estimateAbortRef.current !== null) return;
 
     const trimmedTitle = title.trim();
     const trimmedNotes = notes.trim();
@@ -383,6 +421,7 @@ export function MealComposerModal({
           carbsG: cNum,
           fatG: fNum,
           ...photoPatch,
+          ...(pendingAiMetaJson !== undefined ? { aiMetaJson: pendingAiMetaJson } : {}),
         });
         if (submitIdRef.current !== mySubmitId || apiRef.current !== activeApi) return;
         onSavedRef.current(res.meal, editingMeal.date);
@@ -396,6 +435,7 @@ export function MealComposerModal({
           proteinG: pNum,
           carbsG: cNum,
           fatG: fNum,
+          ...(pendingAiMetaJson ? { aiMetaJson: pendingAiMetaJson } : {}),
           ...(newPhoto
             ? {
                 photoDataUrl: newPhoto.photoDataUrl,
@@ -521,6 +561,11 @@ export function MealComposerModal({
                     type="button"
                     disabled={busy}
                     onClick={() => {
+                      estimateAbortRef.current?.abort();
+                      estimateAbortRef.current = null;
+                      setEstimating(false);
+                      setPendingAiMetaJson(null);
+                      setEstimateMeta(null);
                       setNewPhoto(null);
                       setRemoveExistingPhoto(true);
                     }}
@@ -592,6 +637,144 @@ export function MealComposerModal({
                       {photoHint}
                     </p>
                   </>
+                )}
+              </div>
+            )}
+
+            {/* Optional AI photo estimation (shown only when a vision-capable model is configured) */}
+            {aiVisionModel && previewSrc && !isDemoOrPreview && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || estimating}
+                    data-testid="ai-estimate-meal-btn"
+                    onClick={() => {
+                      if (!api || busyRef.current || estimateAbortRef.current !== null) return;
+                      const payload = newPhoto
+                        ? { photoDataUrl: newPhoto.photoDataUrl, lang }
+                        : editingMeal?.hasPhoto && !removeExistingPhoto
+                          ? { mealId: editingMeal.id, lang }
+                          : null;
+                      if (!payload) return;
+                      const activeApi = api;
+                      const startSnapshot = {
+                        title,
+                        calories,
+                        proteinG,
+                        carbsG,
+                        fatG,
+                      };
+                      const ctrl = new AbortController();
+                      estimateAbortRef.current = ctrl;
+                      setEstimating(true);
+                      setError(null);
+                      void activeApi
+                        .estimateMealWithAi(payload, ctrl.signal)
+                        .then((res) => {
+                          if (estimateAbortRef.current !== ctrl || apiRef.current !== activeApi) {
+                            return;
+                          }
+                          const est = res.estimate;
+                          if (est.title) {
+                            setTitle((prev) => (prev === startSnapshot.title ? est.title : prev));
+                          }
+                          if (est.mealType && !mealTypeTouchedRef.current) setMealType(est.mealType);
+                          if (est.calories != null) {
+                            setCalories((prev) =>
+                              prev === startSnapshot.calories ? String(est.calories) : prev,
+                            );
+                          }
+                          if (est.proteinG != null) {
+                            setProteinG((prev) =>
+                              prev === startSnapshot.proteinG ? String(est.proteinG) : prev,
+                            );
+                          }
+                          if (est.carbsG != null) {
+                            setCarbsG((prev) =>
+                              prev === startSnapshot.carbsG ? String(est.carbsG) : prev,
+                            );
+                          }
+                          if (est.fatG != null) {
+                            setFatG((prev) =>
+                              prev === startSnapshot.fatG ? String(est.fatG) : prev,
+                            );
+                          }
+                          if (est.proteinG != null || est.carbsG != null || est.fatG != null) {
+                            setMacrosOpen(true);
+                          }
+                          if (est.notes) {
+                            setNotes((prev) => (prev.trim() ? prev : est.notes));
+                          }
+                          setPendingAiMetaJson(
+                            JSON.stringify({
+                              model: est.model,
+                              presetId: est.presetId,
+                              confidence: est.confidence,
+                              estimatedAt: est.estimatedAt,
+                            }),
+                          );
+                          setEstimateMeta({ model: est.model, confidence: est.confidence });
+                        })
+                        .catch((err) => {
+                          if (estimateAbortRef.current !== ctrl || apiRef.current !== activeApi) {
+                            return;
+                          }
+                          if (isAiCancelledError(err)) return;
+                          if (err instanceof ApiAuthError) {
+                            onCloseRef.current();
+                            onUnauthorizedRef.current?.();
+                            return;
+                          }
+                          setError(formatAiError(err, tRef.current));
+                        })
+                        .finally(() => {
+                          if (estimateAbortRef.current === ctrl) {
+                            estimateAbortRef.current = null;
+                            setEstimating(false);
+                          }
+                        });
+                    }}
+                    className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/15 disabled:opacity-55 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300"
+                  >
+                    {estimating ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {estimating
+                        ? t.aiMealEstimatingBtn
+                        : t.aiMealEstimateBtn.replace('{model}', aiVisionModel)}
+                    </span>
+                  </button>
+                  {estimating && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        estimateAbortRef.current?.abort();
+                        estimateAbortRef.current = null;
+                        setEstimating(false);
+                      }}
+                      className="shrink-0 whitespace-nowrap rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
+                    >
+                      {t.aiMealEstimateCancelBtn}
+                    </button>
+                  )}
+                </div>
+                {estimateMeta && (
+                  <p className="text-[11px] leading-snug text-emerald-700 dark:text-emerald-300/90">
+                    {t.aiMealEstimateNote
+                      .replace('{model}', estimateMeta.model)
+                      .replace(
+                        '{confidence}',
+                        estimateMeta.confidence === 'high'
+                          ? t.aiMealConfidenceHigh
+                          : estimateMeta.confidence === 'low'
+                            ? t.aiMealConfidenceLow
+                            : t.aiMealConfidenceMedium,
+                      )}
+                  </p>
                 )}
               </div>
             )}
@@ -801,7 +984,7 @@ export function MealComposerModal({
             </button>
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || estimating}
               data-testid="meal-save-btn"
               className="flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50 dark:bg-emerald-400 dark:hover:bg-emerald-300"
             >

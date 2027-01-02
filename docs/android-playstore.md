@@ -25,6 +25,7 @@
   - `dev.cmwang.mibandpulse.tip.double`（Pour-Over / 一杯手沖）
   - `dev.cmwang.mibandpulse.tip.beans`（Single Origin / 一杯單品）
 - **Google Play 原生評分引導（僅限 Play Store 版本，無新增權限）**：透過原生 `MiReviewPlugin`（`com.google.android.play:review:2.0.2`，採延遲初始化，側載 APK 絕不觸碰 Play Services，且不合併任何新權限）在穩定、無錯誤／無健康警訊／非低恢復日／非跨時區旅行的使用場景（首次記錄 ≥ 5 天且活躍 ≥ 3 個不同日期，90 天冷卻、每版最多 1 次；排除「試用範例資料」預覽與 Nightly）直接呼叫官方 In-App Review 流程（無 Review Gating）；設定頁另常駐中立的「前往 Google Play 評分」直連按鈕，點擊後即停止後續自動彈窗。
+- **選用 BYOK AI 助手合規（AI-Generated Content / Payments 政策）**：預設完全關閉且隱藏（示範／範例預覽模式亦停用）。`VITE_DISTRIBUTION_CHANNEL=playstore` 編譯期會移除所有外部 AI 供應商 API 金鑰購買／控制台連結；API 金鑰透過 `AndroidKeyStore` 加密並嚴格綁定來源（Origin）；`AiHttpPlugin` 強制 HTTPS、禁止重導向與 Cookie、阻擋私有 IP（除非明確勾選區域網路 HTTPS）且限 2 MiB；須勾選針對確切端點網域的明確同意方可啟用；每則 AI 回覆皆附「回報」連結（`support.html`）與常駐非醫療免責聲明。
 - **官方合規網址**：
   - 隱私權政策：`https://cmwang.dev/miband-pulse/privacy.html`
   - 使用條款：`https://cmwang.dev/miband-pulse/terms.html`
@@ -184,3 +185,4 @@
   - **App activity → App interactions**：Collected = Yes, Optional = Yes, Purpose = Analytics（Umami，設定可關閉）
   - **App info and performance → Diagnostics**：Collected = Yes, Optional = Yes, Purpose = Analytics, App functionality
   - **Device or other IDs**：Collected = Yes, Optional = Yes, Purpose = Analytics（本機隨機安裝 UUID）
+- **AI-Generated Content & 正式版提醒**：推送含 BYOK AI 之穩定版前，請在 Play Console 確認 Data Safety（說明僅於使用者主動啟用並同意時，將彙整後的健康摘要／餐點照片直連送往使用者自選 AI 端點，開發者不收集亦不經手）與 Content rating (IARC) 問卷（具 AI 生成內容且每則回覆提供回報入口）。

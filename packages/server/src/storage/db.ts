@@ -21,6 +21,7 @@ import {
   type WorkoutRecord,
   type WorkoutWeatherUpdate,
 } from '@miband-pulse/core';
+import { AiRepository } from './aiRepo.js';
 import { CredentialsRepository } from './credentialsRepo.js';
 import { KvRepository } from './kvRepo.js';
 import { MealsRepository } from './mealsRepo.js';
@@ -58,6 +59,7 @@ export class PulseDatabase implements PulseDataReader {
   readonly credentials: CredentialsRepository;
   readonly metrics: MetricsRepository;
   readonly meals: MealsRepository;
+  readonly ai: AiRepository;
   private readonly userDataVersion = new Map<string, number>();
 
   constructor(dbPath: string, masterKey: Buffer) {
@@ -82,6 +84,7 @@ export class PulseDatabase implements PulseDataReader {
     const onDeleteUser = (userId: string) => {
       this.userDataVersion.delete(userId);
       this.meals.cleanupUserMedia(userId);
+      this.ai.onUserDeleted(userId);
     };
 
     this.kv = new KvRepository(this.db);
@@ -89,6 +92,7 @@ export class PulseDatabase implements PulseDataReader {
     this.credentials = new CredentialsRepository(this.db, this.kv, masterKey, bump);
     this.metrics = new MetricsRepository(this.db, this.kv, this.credentials, bump);
     this.meals = new MealsRepository(this.db, mediaRootDir);
+    this.ai = new AiRepository(this.db, this.kv, masterKey);
 
     runServerMigrations(
       this.db,

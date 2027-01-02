@@ -27,7 +27,7 @@ const BROWSER_GLOBALS = new Set(['window', 'document', 'localStorage', 'sessionS
 const GLOBAL_OBJECT_IDENTIFIERS = new Set(['globalThis', 'self']);
 const MOBILE_WEB_PKG_RE = /^@miband-pulse\/web(?:\/|$)/;
 const METRIC_TABLE_DDL_RE =
-  /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"|`|\[)?(?:heart_rate_samples|resting_hr_daily|sleep_sessions|spo2_samples|stress_samples|steps_hourly|calories_hourly|workouts|meal_logs)(?:"|`|\])?)(?![\w$])/i;
+  /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"|`|\[)?(?:heart_rate_samples|resting_hr_daily|sleep_sessions|spo2_samples|stress_samples|steps_hourly|calories_hourly|workouts|meal_logs|ai_profiles|ai_chat_messages)(?:"|`|\])?)(?![\w$])/i;
 
 function walkTs(dir) {
   const out = [];
@@ -468,8 +468,8 @@ export function runArchitectureAudit() {
     }
   }
 
-  // 2. Core analytics, storage & meals must never depend on miclient
-  for (const subdir of ['analytics', 'storage', 'meals']) {
+  // 2. Core analytics, storage, meals & ai must never depend on miclient
+  for (const subdir of ['analytics', 'storage', 'meals', 'ai']) {
     for (const file of walkTs(path.join(ROOT, 'packages/core/src', subdir))) {
       const sf = parseSourceFile(file, fs.readFileSync(file, 'utf8'));
       for (const spec of collectModuleSpecifiers(sf)) {

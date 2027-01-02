@@ -143,5 +143,6 @@ class AppBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MiSecureStoragePlugin())
         bridge?.registerPluginInstance(MiBillingPlugin())
         bridge?.registerPluginInstance(MiReviewPlugin())
+        bridge?.registerPluginInstance(AiHttpPlugin())
     }
 }

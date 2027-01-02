@@ -141,6 +141,12 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'mealTypeLunch',
       'mealTypeDinner',
       'mealTypeSnack',
+      'aiStatusDisabled',
+      'aiStatusEnabled',
+      'aiStatusNeedsSetup',
+      'aiActiveBadge',
+      'aiApiKeySavedBadge',
+      'aiMealBadge',
     ];
 
     const cardHeaderTitles: CopyKey[] = [
@@ -169,6 +175,8 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'mealsTitle',
       'mealStorageTitle',
       'mealsHistoryTitle',
+      'aiTitle',
+      'aiSettingsTitle',
     ];
 
     const compactLabelsAndBtns: CopyKey[] = [
@@ -220,6 +228,18 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'mealsNetLabel',
       'mealsViewTimeline',
       'mealsViewGrid',
+      'aiConfigureBtn',
+      'aiCollapseBtn',
+      'aiAddProfileBtn',
+      'aiSetActiveBtn',
+      'aiFetchModelsBtn',
+      'aiSaveBtn',
+      'aiSaveAndEnableBtn',
+      'aiTestBtn',
+      'aiClearKeyBtn',
+      'aiDeleteProfileBtn',
+      'aiModalClearBtn',
+      'aiModalSettingsBtn',
     ];
 
     // Paired header + badge/button rows that share a single horizontal line on 390px phones
@@ -245,6 +265,8 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       ['daytimeStressTitle', 'stressBalanceStrained', 34],
       ['stressTrendTitle', 'avgStressLabel', 34],
       ['mealsTitle', 'mealsHistoryBtn', 34],
+      ['aiSettingsTitle', 'aiStatusNeedsSetup', 36],
+      ['aiSettingsTitle', 'aiConfigureBtn', 34],
     ];
 
     const violations: string[] = [];

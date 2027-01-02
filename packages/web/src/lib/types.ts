@@ -4,9 +4,39 @@ import type {
   SyncStatusInfo,
 } from '@miband-pulse/core';
 
-export { MEAL_TYPES } from '@miband-pulse/core';
+export {
+  AI_DIALECTS,
+  AI_MAX_CHAT_INPUT_LENGTH,
+  AI_MAX_PROFILES,
+  AI_PROVIDER_PRESETS,
+  extractHostSafe,
+  extractOriginSafe,
+  getAiProviderPreset,
+  isAiProfileConsentedForOrigin,
+  isAiProfileReady,
+  MEAL_TYPES,
+  resolveActiveVisionTarget,
+} from '@miband-pulse/core';
 
 export type {
+  AiChatEntry,
+  AiChatListResponse,
+  AiChatRequestInput,
+  AiChatSendResponse,
+  AiDialect,
+  AiErrorCode,
+  AiEstimateMealRequestInput,
+  AiFinishReason,
+  AiListModelsResponse,
+  AiMealConfidence,
+  AiMealEstimate,
+  AiMealEstimateResponse,
+  AiProfile,
+  AiProviderPreset,
+  AiProviderPresetId,
+  AiStateResponse,
+  AiTestConnectionInput,
+  AiTestConnectionResponse,
   AuthUser,
   BaselineStats,
   BreathStatus,
@@ -67,6 +97,7 @@ export type {
   TrendPoint,
   TrendsResponse,
   UpdateMealInput,
+  UpsertAiProfileInput,
   UserProfileSettings,
   UserRole,
   Vo2NormRange,
