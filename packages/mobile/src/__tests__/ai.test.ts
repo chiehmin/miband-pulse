@@ -378,6 +378,11 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
       'utf8',
     );
     const aiStoreSrc = fs.readFileSync(path.join(mobileRoot, 'src/native/aiStore.ts'), 'utf8');
+    const privacyManifest = fs.readFileSync(
+      path.join(mobileRoot, 'ios/App/App/PrivacyInfo.xcprivacy'),
+      'utf8',
+    );
+    const infoPlist = fs.readFileSync(path.join(mobileRoot, 'ios/App/App/Info.plist'), 'utf8');
 
     expect(androidPlugin).toContain('followRedirects(false)');
     expect(androidPlugin).toContain('CookieJar.NO_COOKIES');
@@ -400,6 +405,12 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
     expect(iosPlugin).toContain('gunzipBounded');
     expect(iosPlugin).toContain('inflateReset');
     expect(iosPlugin).toContain('systemUptime');
+    expect(privacyManifest).toMatch(
+      /NSPrivacyAccessedAPICategorySystemBootTime(?:(?!<\/dict>)[\s\S])*?<string>35F9\.1<\/string>/,
+    );
+    expect(infoPlist).toMatch(
+      /<key>NSLocalNetworkUsageDescription<\/key>\s*<string>[^<\s][^<]*<\/string>/,
+    );
     expect(iosPlugin).toContain('scheduleAttemptTimer');
     expect(iosPlugin).toContain('.ETIMEDOUT');
     expect(iosBridge).toContain('AiHttpPlugin()');

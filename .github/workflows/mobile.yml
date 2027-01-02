@@ -129,12 +129,14 @@ jobs:
             if [ "${PLAYSTORE_RELEASE_INPUT}" = "true" ]; then
               PLAYSTORE_VERSION_NAME="${BASE_VERSION}"
               PLAYSTORE_VITE_VERSION="${BASE_VERSION}"
-              CODE_BASE_VERSION="${BASE_VERSION}"
             else
               PLAYSTORE_VERSION_NAME="${ANDROID_VERSION_NAME}"
               PLAYSTORE_VITE_VERSION="${VERSION_NAME}"
-              CODE_BASE_VERSION="${NIGHTLY_BASE_VERSION}"
             fi
+            # Always derive non-tag versionCode from BASE_VERSION (never NIGHTLY_BASE_VERSION)
+            # so nightly builds stay strictly below the next vX.Y.Z tag's versionCode and bumping
+            # package.json to X.Y.Z before tagging never triggers a versionCode downgrade.
+            CODE_BASE_VERSION="${BASE_VERSION}"
             if [[ ! "${CODE_BASE_VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
               echo "::error::Resolved Android base version '${CODE_BASE_VERSION}' must match MAJOR.MINOR.PATCH."
               exit 1
@@ -262,8 +264,8 @@ jobs:
           fi
           npm run build:mobile:playstore
           npm run cap:sync:android -w @miband-pulse/mobile
-          if grep -RqiIE "paypal\.com|api\.github\.com|github\.com/chiehmin/miband-pulse/releases" packages/mobile/android/app/src/main/assets/public; then
-            echo "::error::Play Store bundle still contains external donation or self-update endpoint URLs."
+          if grep -RqiIE "paypal\.com|api\.github\.com|github\.com/chiehmin/miband-pulse/releases|aistudio\.google\.com|platform\.deepseek\.com|console\.anthropic\.com|platform\.openai\.com|openrouter\.ai/keys|platform\.moonshot\.cn" packages/mobile/android/app/src/main/assets/public; then
+            echo "::error::Play Store bundle still contains external donation, self-update, or AI API-key endpoint URLs."
             exit 1
           fi
 
@@ -541,8 +543,8 @@ jobs:
           npm run build:mobile:appstore
           node scripts/sync-version.mjs --ios-only "${IOS_MARKETING_VERSION}" --build-number "${APP_VERSION_CODE}"
           npm run cap:sync:ios -w @miband-pulse/mobile
-          if grep -RqiIE "paypal\.com|api\.github\.com|github\.com/chiehmin/miband-pulse/releases" packages/mobile/ios/App/App/public; then
-            echo "::error::App Store bundle still contains external donation or self-update endpoint URLs."
+          if grep -RqiIE "paypal\.com|api\.github\.com|github\.com/chiehmin/miband-pulse/releases|aistudio\.google\.com|platform\.deepseek\.com|console\.anthropic\.com|platform\.openai\.com|openrouter\.ai/keys|platform\.moonshot\.cn" packages/mobile/ios/App/App/public; then
+            echo "::error::App Store bundle still contains external donation, self-update, or AI API-key endpoint URLs."
             exit 1
           fi
 
@@ -623,7 +625,9 @@ jobs:
           IOS_MARKETING_VERSION: ${{ steps.meta.outputs.version_name }}
           APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
+          umask 077
           mkdir -p ~/.appstoreconnect/private_keys
+          chmod 700 ~/.appstoreconnect/private_keys
           cp "${RUNNER_TEMP}/asc-keys/AuthKey_${ASC_API_KEY_ID}.p8" \
             ~/.appstoreconnect/private_keys/"AuthKey_${ASC_API_KEY_ID}.p8"
           xcrun altool --upload-app \
@@ -646,7 +650,7 @@ jobs:
 
   playstore-draft:
     name: Upload Signed Play Store AAB (Production Draft)
-    needs: [verify, android]
+    needs: [verify, android, android-smoke]
     if: >-
       (github.event_name == 'workflow_dispatch' &&
        inputs.playstore_release == true &&
@@ -773,19 +777,46 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check if commit is already tagged as stable release
+        id: tag_check
+        env:
+          SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            BASE_VERSION="$(node -p "require('./package.json').version")"
+            RC=0
+            TAG_REFS="$(git ls-remote --tags --exit-code origin "refs/tags/v${BASE_VERSION}" "refs/tags/v${BASE_VERSION}^{}")" || RC=$?
+            if [ "$RC" -eq 0 ]; then
+              TAG_COMMIT="$(printf '%s\n' "$TAG_REFS" | awk '/\^\{\}$/{s=$1} !s{s=$1} END{print s}')"
+              if [ "$TAG_COMMIT" = "${SHA}" ]; then
+                echo "Commit ${SHA} is already tagged v${BASE_VERSION}; skipping redundant nightly publish."
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            elif [ "$RC" -ne 2 ]; then
+              echo "::error::Failed to query origin for tag v${BASE_VERSION} (exit ${RC})."
+              exit "$RC"
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Download Android APK artifact
+        if: steps.tag_check.outputs.skip != 'true'
         uses: actions/download-artifact@v8
         with:
           name: miband-pulse-android-apk
           path: nightly-raw
 
       - name: Download iOS IPA artifact
+        if: steps.tag_check.outputs.skip != 'true'
         uses: actions/download-artifact@v8
         with:
           name: miband-pulse-ios-ipa
           path: nightly-raw
 
       - name: Stage nightly asset filenames
+        if: steps.tag_check.outputs.skip != 'true'
         run: |
           mkdir -p nightly-assets
           APK_SRC="$(ls nightly-raw/*.apk | head -n 1)"
@@ -795,6 +826,7 @@ jobs:
           ls -lh nightly-assets
 
       - name: Update rolling nightly tag & pre-release
+        if: steps.tag_check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

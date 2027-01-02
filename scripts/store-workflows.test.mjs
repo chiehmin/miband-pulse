@@ -72,9 +72,9 @@ describe('App Store & Google Play CI/CD workflow contracts', () => {
     expect(mobileArchiveBlock).not.toContain('-allowProvisioningUpdates');
     expect(mobileArchiveBlock).not.toContain('-authenticationKeyPath');
 
-    // playstore-draft runs parallel to release and strictly stages production as draft
+    // playstore-draft runs parallel to release, waits for android-smoke, and stages production as draft
     const playDraftBlock = mobileWorkflow.slice(playDraftIdx, releaseIdx);
-    expect(playDraftBlock).toContain('needs: [verify, android]');
+    expect(playDraftBlock).toContain('needs: [verify, android, android-smoke]');
     expect(playDraftBlock).toContain("vars.AUTO_STORE_RELEASE == 'true'");
     expect(playDraftBlock).toContain('scripts/upload-play-internal.mjs');
     expect(playDraftBlock).toContain('--package-name "dev.cmwang.mibandpulse"');
@@ -139,8 +139,52 @@ describe('App Store & Google Play CI/CD workflow contracts', () => {
     const mobileMatches = mobileWorkflow.match(/scripts\/resolve-nightly-version\.mjs/g) ?? [];
     // Both android and unsigned ios jobs must share the resolver (publish-nightly inherits ios).
     expect(mobileMatches.length).toBeGreaterThanOrEqual(2);
-    expect(mobileWorkflow).toContain('CODE_BASE_VERSION="${NIGHTLY_BASE_VERSION}"');
+    // Non-tag versionCode must stay anchored to BASE_VERSION so bumping before tagging never inverts versionCode.
+    expect(mobileWorkflow).not.toContain('CODE_BASE_VERSION="${NIGHTLY_BASE_VERSION}"');
     expect(mobileWorkflow).toContain('CODE_BASE_VERSION="${BASE_VERSION}"');
+
+    // Store-bundle leak checks must also block external AI provider API-key console URLs (both Play & App Store).
+    const tfWorkflow = readFileSync(
+      join(root, '.github/workflows/testflight-nightly.yml'),
+      'utf8',
+    );
+    const playWorkflow = readFileSync(
+      join(root, '.github/workflows/playstore-nightly.yml'),
+      'utf8',
+    );
+    const mobileGrepLines = mobileWorkflow.match(/grep -RqiIE "[^"]+"/g) ?? [];
+    const tfGrepLines = tfWorkflow.match(/grep -RqiIE "[^"]+"/g) ?? [];
+    expect(mobileGrepLines.length).toBeGreaterThanOrEqual(2);
+    expect(tfGrepLines.length).toBeGreaterThanOrEqual(1);
+    for (const host of [
+      'aistudio\\.google\\.com',
+      'platform\\.deepseek\\.com',
+      'console\\.anthropic\\.com',
+      'platform\\.openai\\.com',
+      'openrouter\\.ai/keys',
+      'platform\\.moonshot\\.cn',
+    ]) {
+      for (const line of mobileGrepLines) {
+        expect(line, `mobile.yml grep missing ${host}`).toContain(host);
+      }
+      for (const line of tfGrepLines) {
+        expect(line, `testflight-nightly.yml grep missing ${host}`).toContain(host);
+      }
+    }
+
+    // Nightly publishers skip commits already tagged as the matching stable vX.Y.Z release
+    // using fail-closed `git ls-remote --tags --exit-code` (exit 2 = absent; other errors fail).
+    for (const [label, wf] of [
+      ['mobile.yml', mobileWorkflow],
+      ['testflight-nightly.yml', tfWorkflow],
+      ['playstore-nightly.yml', playWorkflow],
+    ]) {
+      expect(wf, `${label} missing fail-closed ls-remote tag check`).toContain(
+        'git ls-remote --tags --exit-code origin "refs/tags/v${BASE_VERSION}" "refs/tags/v${BASE_VERSION}^{}"',
+      );
+      expect(wf, `${label} must only treat exit 2 as missing tag`).toContain('"$RC" -ne 2');
+    }
+    expect(playWorkflow).toContain('git show "${TARGET_SHA}:package.json"');
 
     for (const rel of [
       '.github/workflows/testflight-nightly.yml',
@@ -151,6 +195,37 @@ describe('App Store & Google Play CI/CD workflow contracts', () => {
       const content = readFileSync(join(root, rel), 'utf8');
       expect(content, `${rel} should use scripts/resolve-nightly-version.mjs`).toContain(
         'scripts/resolve-nightly-version.mjs',
+      );
+    }
+  });
+
+  it('keeps Google Play store listing copy within Play Console character limits (30 / 80 / 4000)', () => {
+    const playDoc = readFileSync(join(root, 'docs/android-playstore.md'), 'utf8');
+    const appNames = [...playDoc.matchAll(/\*\*(?:應用程式名稱|应用名称|App name)[^*]*\*\*：`([^`]+)`/g)].map(
+      (m) => m[1],
+    );
+    expect(appNames).toHaveLength(3);
+    for (const name of appNames) {
+      expect(name.length, `app name "${name}" exceeds 30 chars`).toBeLessThanOrEqual(30);
+    }
+    const shortDescs = [...playDoc.matchAll(/\*\*(?:簡短說明|简短说明|Short description)[^*]*\*\*：\n\s*`([^`]+)`/g)].map(
+      (m) => m[1],
+    );
+    expect(shortDescs).toHaveLength(3);
+    for (const desc of shortDescs) {
+      expect(desc.length, `short desc "${desc}" exceeds 80 chars`).toBeLessThanOrEqual(80);
+      expect(desc).not.toMatch(/\bfree\b|免費|免费/i);
+    }
+    const fullBlocks = [...playDoc.matchAll(/```text\n([\s\S]*?)\n\s*```/g)].map((m) =>
+      m[1].replace(/^  /gm, ''),
+    );
+    expect(fullBlocks).toHaveLength(3);
+    for (const [idx, block] of fullBlocks.entries()) {
+      expect(block.length, `full description #${idx + 1} (${block.length}) exceeds 4000 chars`).toBeLessThanOrEqual(
+        4000,
+      );
+      expect(block, `full description #${idx + 1} must not contain free/免費/免费`).not.toMatch(
+        /\bfree\b|免費|免费/i,
       );
     }
   });

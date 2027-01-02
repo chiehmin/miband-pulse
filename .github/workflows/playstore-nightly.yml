@@ -97,15 +97,37 @@ jobs:
               exit 1
             fi
           fi
-          NIGHTLY_BASE_VERSION="$(node scripts/resolve-nightly-version.mjs)"
+          if ! git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$TARGET_SHA"
+          fi
+          TARGET_PKG_JSON="$(git show "${TARGET_SHA}:package.json")"
+          BASE_VERSION="$(printf '%s' "$TARGET_PKG_JSON" | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).version)")"
+          NIGHTLY_BASE_VERSION="$(printf '%s' "$TARGET_PKG_JSON" | node scripts/resolve-nightly-version.mjs --stdin)"
+          SKIP="false"
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            RC=0
+            TAG_REFS="$(git ls-remote --tags --exit-code origin "refs/tags/v${BASE_VERSION}" "refs/tags/v${BASE_VERSION}^{}")" || RC=$?
+            if [ "$RC" -eq 0 ]; then
+              TAG_COMMIT="$(printf '%s\n' "$TAG_REFS" | awk '/\^\{\}$/{s=$1} !s{s=$1} END{print s}')"
+              if [ "$TAG_COMMIT" = "${TARGET_SHA}" ]; then
+                echo "Commit ${TARGET_SHA} is already tagged v${BASE_VERSION}; skipping redundant Play Internal nightly upload."
+                SKIP="true"
+              fi
+            elif [ "$RC" -ne 2 ]; then
+              echo "::error::Failed to query origin for tag v${BASE_VERSION} (exit ${RC})."
+              exit "$RC"
+            fi
+          fi
           SHORT_SHA="${TARGET_SHA:0:7}"
           echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
           echo "run_number=${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "release_name=${NIGHTLY_BASE_VERSION}-nightly+${RUN_NUMBER} (${SHORT_SHA})" >> "$GITHUB_OUTPUT"
-          echo "Resolved upstream run #${RUN_NUMBER} (id=${RUN_ID}, sha=${SHORT_SHA})"
+          echo "skip=${SKIP}" >> "$GITHUB_OUTPUT"
+          echo "Resolved upstream run #${RUN_NUMBER} (id=${RUN_ID}, sha=${SHORT_SHA}, skip=${SKIP})"
 
       - name: Download signed Play Store AAB artifact from upstream run
+        if: steps.upstream.outputs.skip != 'true'
         uses: actions/download-artifact@v8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -114,6 +136,7 @@ jobs:
           path: artifacts-aab
 
       - name: Locate Play Store AAB
+        if: steps.upstream.outputs.skip != 'true'
         id: bundle
         run: |
           AAB_PATH="$(find artifacts-aab -maxdepth 2 -name '*.aab' | head -n 1)"
@@ -125,7 +148,7 @@ jobs:
           echo "aab_path=${AAB_PATH}" >> "$GITHUB_OUTPUT"
 
       - name: Upload AAB to Google Play Internal testing track
-        if: github.event_name != 'workflow_dispatch' || inputs.upload == true
+        if: steps.upstream.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.upload == true)
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           AAB_PATH: ${{ steps.bundle.outputs.aab_path }}
@@ -145,15 +168,15 @@ jobs:
         if: always()
         env:
           AAB_PATH: ${{ steps.bundle.outputs.aab_path }}
-          RELEASE_NAME: ${{ steps.upstream.outputs.release_name }}
+          RELEASE_NAME: ${{ steps.upstream.outputs.skip == 'true' && 'skipped' || steps.upstream.outputs.release_name }}
           SHORT_SHA: ${{ steps.upstream.outputs.short_sha }}
           RUN_ID: ${{ steps.upstream.outputs.run_id }}
-          UPLOADED: ${{ (github.event_name != 'workflow_dispatch' || inputs.upload == true) && 'true' || 'false' }}
+          UPLOADED: ${{ steps.upstream.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.upload == true) && 'true' || 'false' }}
         run: |
           {
             echo "### Nightly Google Play Internal Testing Upload"
-            echo "- **Release:** \`${RELEASE_NAME}\`"
-            echo "- **Bundle:** \`${AAB_PATH}\`"
+            echo "- **Release:** \`${RELEASE_NAME:-skipped}\`"
+            echo "- **Bundle:** \`${AAB_PATH:-skipped}\`"
             echo "- **Commit:** \`${SHORT_SHA}\`"
             echo "- **Upstream Run:** #${RUN_ID}"
             echo "- **Uploaded to internal track:** \`${UPLOADED}\`"

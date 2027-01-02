@@ -57,7 +57,32 @@ jobs:
           node-version: "24"
           cache: "npm"
 
+      - name: Check if commit is already tagged as stable release
+        id: tag_check
+        env:
+          TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            BASE_VERSION="$(node -p "require('./package.json').version")"
+            RC=0
+            TAG_REFS="$(git ls-remote --tags --exit-code origin "refs/tags/v${BASE_VERSION}" "refs/tags/v${BASE_VERSION}^{}")" || RC=$?
+            if [ "$RC" -eq 0 ]; then
+              TAG_COMMIT="$(printf '%s\n' "$TAG_REFS" | awk '/\^\{\}$/{s=$1} !s{s=$1} END{print s}')"
+              if [ "$TAG_COMMIT" = "${TARGET_SHA}" ]; then
+                echo "Commit ${TARGET_SHA} is already tagged v${BASE_VERSION}; skipping redundant TestFlight nightly upload."
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            elif [ "$RC" -ne 2 ]; then
+              echo "::error::Failed to query origin for tag v${BASE_VERSION} (exit ${RC})."
+              exit "$RC"
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
       - name: Verify Xcode & Apple App Store Connect secrets
+        if: steps.tag_check.outputs.skip != 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
@@ -71,9 +96,11 @@ jobs:
           fi
 
       - name: Install dependencies
+        if: steps.tag_check.outputs.skip != 'true'
         run: npm ci
 
       - name: Resolve nightly TestFlight version metadata
+        if: steps.tag_check.outputs.skip != 'true'
         id: meta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -107,6 +134,7 @@ jobs:
           echo "TestFlight version: ${IOS_MARKETING_VERSION} (${BUILD_NUMBER}) — in-app: ${DISPLAY_VERSION}"
 
       - name: Build App Store web bundle & sync iOS (self-update & donations disabled)
+        if: steps.tag_check.outputs.skip != 'true'
         env:
           LANG: en_US.UTF-8
           VITE_APP_VERSION: ${{ steps.meta.outputs.display_version }}
@@ -117,12 +145,13 @@ jobs:
           npm run build:mobile:appstore
           node scripts/sync-version.mjs --ios-only "${IOS_MARKETING_VERSION}" --build-number "${APP_VERSION_CODE}"
           npm run cap:sync:ios -w @miband-pulse/mobile
-          if grep -RqiIE "paypal\.com|api\.github\.com|github\.com/chiehmin/miband-pulse/releases" packages/mobile/ios/App/App/public; then
-            echo "::error::App Store bundle still contains external donation or self-update endpoint URLs."
+          if grep -RqiIE "paypal\.com|api\.github\.com|github\.com/chiehmin/miband-pulse/releases|aistudio\.google\.com|platform\.deepseek\.com|console\.anthropic\.com|platform\.openai\.com|openrouter\.ai/keys|platform\.moonshot\.cn" packages/mobile/ios/App/App/public; then
+            echo "::error::App Store bundle still contains external donation, self-update, or AI API-key endpoint URLs."
             exit 1
           fi
 
       - name: Prepare App Store Connect API key & ExportOptions
+        if: steps.tag_check.outputs.skip != 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
@@ -138,6 +167,7 @@ jobs:
           plutil -lint "${RUNNER_TEMP}/ExportOptions.plist"
 
       - name: Archive & export signed App Store IPA
+        if: steps.tag_check.outputs.skip != 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
@@ -195,14 +225,16 @@ jobs:
           ls -lh artifacts-testflight/
 
       - name: Upload IPA to TestFlight
-        if: github.event_name == 'workflow_run' || inputs.upload == true
+        if: steps.tag_check.outputs.skip != 'true' && (github.event_name == 'workflow_run' || inputs.upload == true)
         env:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           IOS_MARKETING_VERSION: ${{ steps.meta.outputs.ios_marketing_version }}
           APP_VERSION_CODE: ${{ steps.meta.outputs.build_number }}
         run: |
+          umask 077
           mkdir -p ~/.appstoreconnect/private_keys
+          chmod 700 ~/.appstoreconnect/private_keys
           cp "${RUNNER_TEMP}/asc-keys/AuthKey_${ASC_API_KEY_ID}.p8" \
             ~/.appstoreconnect/private_keys/"AuthKey_${ASC_API_KEY_ID}.p8"
           xcrun altool --upload-app \
@@ -223,17 +255,18 @@ jobs:
           APP_VERSION_CODE: ${{ steps.meta.outputs.build_number }}
           DISPLAY_VERSION: ${{ steps.meta.outputs.display_version }}
           SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
-          UPLOADED: ${{ github.event_name == 'workflow_run' || inputs.upload == true }}
+          UPLOADED: ${{ steps.tag_check.outputs.skip != 'true' && (github.event_name == 'workflow_run' || inputs.upload == true) }}
         run: |
           {
             echo "### iOS Nightly TestFlight Build"
-            echo "- **TestFlight version:** \`${IOS_MARKETING_VERSION} (${APP_VERSION_CODE})\`"
-            echo "- **In-app version:** \`${DISPLAY_VERSION}\`"
-            echo "- **Commit:** \`${SHORT_SHA}\`"
+            echo "- **TestFlight version:** \`${IOS_MARKETING_VERSION:-skipped} (${APP_VERSION_CODE:-skipped})\`"
+            echo "- **In-app version:** \`${DISPLAY_VERSION:-skipped}\`"
+            echo "- **Commit:** \`${SHORT_SHA:-skipped}\`"
             echo "- **Uploaded to TestFlight:** \`${UPLOADED}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
+        if: steps.tag_check.outputs.skip != 'true'
         with:
           name: miband-pulse-ios-testflight-nightly-ipa
           path: artifacts-testflight/*.ipa

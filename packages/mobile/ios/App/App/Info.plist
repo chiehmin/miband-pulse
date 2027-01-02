@@ -31,13 +31,15 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Optional: used only when you take a photo to log a meal. Photos stay stored privately on your device.</string>
+	<string>Optional: used only when you take a photo to log a meal. Photos stay stored privately on your device unless you explicitly send one to your optional AI provider.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Optional: used only when you enable local/private network access for a self-hosted HTTPS AI endpoint.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Optional: used only when you enable Outdoor Running Heat &amp; Humidity Adjustment to look up approximate city-level temperature via Open-Meteo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Required by the camera module when taking meal photos. MiBand Pulse saves meal photos only inside the app and does not add them to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Optional: used only when you choose a photo from your library to log a meal. Photos stay stored privately on your device.</string>
+	<string>Optional: used only when you choose a photo from your library to log a meal. Photos stay stored privately on your device unless you explicitly send one to your optional AI provider.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
