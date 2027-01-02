@@ -12,7 +12,7 @@ export const LOCALE_SEO = {
     ogLocale: 'zh_TW',
     title: 'MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷',
     description:
-      '免費開源的小米手環（Mi Band 9 / 10 / 11）進階健康分析手機 App（Android / iOS）。免訂閱體驗 WHOOP 風格恢復度、60 天 HRV 基準線、身體異常雷達、運動負荷、睡眠深度、體能年齡，以及選用自備金鑰（Bring Your Own AI）健康助手與飲食拍照記錄。',
+      '免費開源的小米手環（Mi Band 9 / 10 / 11）進階健康分析手機 App（Android / iOS）。免訂閱體驗 WHOOP 風格恢復度、60 天 HRV 基準線、身體異常雷達、運動負荷、睡眠深度、體能年齡，以及選用的自備金鑰 AI 健康助手與飲食拍照記錄。',
     ogTitle: 'MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV 與運動負荷',
     ogDescription:
       '把小米手環（Mi Band 8 / 9 / 10 / 11）升級成免訂閱的 WHOOP 風格健康分析看板：夜間 HRV 恢復度、身體異常雷達、運動負荷、睡眠深度、VO₂ max 與選用自備 AI 健康助手。',
@@ -23,7 +23,7 @@ export const LOCALE_SEO = {
     ogLocale: 'zh_CN',
     title: 'MiBand Pulse — 小米手环免费开源 App：WHOOP 风格恢复度、HRV、异常雷达与运动负载',
     description:
-      '免费开源的小米手环（Mi Band 9 / 10 / 11）进阶健康分析手机 App（Android / iOS）。免订阅体验 WHOOP 风格恢复度、60 天 HRV 基线、身体异常雷达、运动负载、睡眠深度、体能年龄，以及可选自带密钥（Bring Your Own AI）健康助手与饮食拍照记录。',
+      '免费开源的小米手环（Mi Band 9 / 10 / 11）进阶健康分析手机 App（Android / iOS）。免订阅体验 WHOOP 风格恢复度、60 天 HRV 基线、身体异常雷达、运动负载、睡眠深度、体能年龄，以及可选的自带密钥 AI 健康助手与饮食拍照记录。',
     ogTitle: 'MiBand Pulse — 小米手环免费开源 App：WHOOP 风格恢复度、HRV 与运动负载',
     ogDescription:
       '把小米手环（Mi Band 8 / 9 / 10 / 11）升级成免订阅的 WHOOP 风格健康分析看板：夜间 HRV 恢复度、身体异常雷达、运动负载、睡眠深度、VO₂ max 与可选自带 AI 健康助手。',
