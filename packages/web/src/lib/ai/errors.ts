@@ -1,4 +1,4 @@
-import { AiError } from '@miband-pulse/core';
+import { AiError, scrubAiSecrets } from '@miband-pulse/core';
 import { ApiAiError } from '../api';
 import type { CopyDict } from '../i18n';
 import type { AiErrorCode } from '../types';
@@ -27,6 +27,20 @@ export function extractAiErrorCode(err: unknown): AiErrorCode | null {
   return null;
 }
 
+// eslint-disable-next-line no-control-regex
+const UNSAFE_DISPLAY_CHARS_RE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const MAX_BAD_REQUEST_DETAIL_POINTS = 180;
+
+function sanitizeProviderDetail(raw: string, code: string, fallback: string): string {
+  const cleaned = scrubAiSecrets(raw, [])
+    .replace(UNSAFE_DISPLAY_CHARS_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned === code || cleaned === fallback) return '';
+  const points = Array.from(cleaned);
+  if (points.length <= MAX_BAD_REQUEST_DETAIL_POINTS) return cleaned;
+  return `${points.slice(0, MAX_BAD_REQUEST_DETAIL_POINTS - 1).join('').trimEnd()}…`;
+}
 export function formatAiError(err: unknown, t: CopyDict): string {
   const code = extractAiErrorCode(err);
   const rawMessage = err instanceof Error ? err.message.trim() : '';
@@ -68,8 +82,10 @@ export function formatAiError(err: unknown, t: CopyDict): string {
       return t.aiErrBadResponse;
     case 'storage_unavailable':
       return t.aiErrStorageUnavailable;
-    case 'bad_request':
-      return t.aiErrBadRequest;
+    case 'bad_request': {
+      const detail = sanitizeProviderDetail(rawMessage, code, t.aiErrBadRequest);
+      return detail ? `${t.aiErrBadRequest} (${detail})` : t.aiErrBadRequest;
+    }
     case 'server':
       return t.aiErrServer;
     default:

@@ -86,12 +86,27 @@ export function createMobileAiRouteHandler(options: {
     }
   }
 
+  function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+    if (signal.aborted) {
+      void promise.catch(() => undefined);
+      return Promise.reject(new AiError('cancelled', 'Request cancelled.'));
+    }
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(new AiError('cancelled', 'Request cancelled.'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    });
+  }
+
   async function resolveDraftCredentials(
     body: Record<string, unknown>,
     opts: { requireModel: boolean },
+    signal: AbortSignal,
   ) {
+    if (signal.aborted) throw new AiError('cancelled', 'Request cancelled.');
     const rawProfileId = typeof body.profileId === 'string' ? normalizeAiProfileId(body.profileId) : null;
-    const existing = rawProfileId ? await aiStore.getProfile(rawProfileId) : null;
+    const existing = rawProfileId ? await raceWithAbort(aiStore.getProfile(rawProfileId), signal) : null;
+    if (signal.aborted) throw new AiError('cancelled', 'Request cancelled.');
     if (rawProfileId && !existing && !body.baseUrl) {
       throw new AiError('not_found', 'AI profile not found.');
     }
@@ -138,7 +153,9 @@ export function createMobileAiRouteHandler(options: {
       throw new AiError('invalid_config', 'API key contains invalid characters.');
     }
     if (!apiKey && existing) {
-      apiKey = (await aiStore.getKeyForOrigin(existing.id, urlRes.origin)) ?? '';
+      if (signal.aborted) throw new AiError('cancelled', 'Request cancelled.');
+      apiKey = (await raceWithAbort(aiStore.getKeyForOrigin(existing.id, urlRes.origin), signal)) ?? '';
+      if (signal.aborted) throw new AiError('cancelled', 'Request cancelled.');
     }
     if (preset.requiresApiKey && !apiKey) {
       const originChanged = Boolean(existing && existing.keyOrigin && existing.keyOrigin !== urlRes.origin);
@@ -219,27 +236,28 @@ export function createMobileAiRouteHandler(options: {
       }
 
       if (method === 'POST' && path === '/api/ai/test') {
-        const resolved = await resolveDraftCredentials(body, { requireModel: true });
-        const out = await withManagedAbort(signal, (sig) =>
-          client.testConnection({
+        const result = await withManagedAbort(signal, async (sig) => {
+          const resolved = await resolveDraftCredentials(body, { requireModel: true }, sig);
+          const out = await client.testConnection({
             ...resolved,
             allowLocalHttp: runtimeOpts.localHttpSupported,
             signal: sig,
-          }),
-        );
-        return { handled: true, value: { ok: true, preview: out.preview, dialect: resolved.dialect, host: out.host } };
+          });
+          return { ok: true, preview: out.preview, dialect: resolved.dialect, host: out.host };
+        });
+        return { handled: true, value: result };
       }
 
       if (method === 'POST' && path === '/api/ai/models') {
-        const resolved = await resolveDraftCredentials(body, { requireModel: false });
-        const models = await withManagedAbort(signal, (sig) =>
-          client.listModels({
+        const out = await withManagedAbort(signal, async (sig) => {
+          const resolved = await resolveDraftCredentials(body, { requireModel: false }, sig);
+          return client.listModelsWithMeta({
             ...resolved,
             allowLocalHttp: runtimeOpts.localHttpSupported,
             signal: sig,
-          }),
-        );
-        return { handled: true, value: { ok: true, models } };
+          });
+        });
+        return { handled: true, value: { ok: true, models: out.models, sortOrder: out.sortOrder } };
       }
 
       if (method === 'GET' && path === '/api/ai/chat') {

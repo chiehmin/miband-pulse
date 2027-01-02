@@ -177,9 +177,10 @@ export interface ResolvedVisionTarget {
 }
 
 /**
- * Resolves the active vision-capable profile/model for meal-photo estimation.
- * Honors `active.visionProfileId` (e.g. DeepSeek chat + Gemini vision), then
- * `active.visionModel`, returning `null` if neither is configured and ready.
+ * Resolves the active profile/model for meal-photo estimation.
+ * Uses the active profile's single configured `model` whenever it is ready
+ * (legacy `visionModel` / `visionProfileId` fields remain stored for DB
+ * compatibility but are no longer applied).
  */
 export function resolveActiveVisionTarget(
   profiles: readonly AiProfile[],
@@ -187,18 +188,7 @@ export function resolveActiveVisionTarget(
 ): ResolvedVisionTarget | null {
   if (!activeProfileId) return null;
   const active = profiles.find((p) => p.id === activeProfileId);
-  if (!active) return null;
-
-  if (active.visionProfileId) {
-    const target = profiles.find((p) => p.id === active.visionProfileId);
-    if (target && isAiProfileReady(target)) {
-      const m = (target.visionModel || target.model).trim();
-      if (m) return { profile: target, model: m };
-    }
-  }
-
-  if (isAiProfileReady(active) && active.visionModel && active.visionModel.trim()) {
-    return { profile: active, model: active.visionModel.trim() };
-  }
-  return null;
+  if (!active || !isAiProfileReady(active)) return null;
+  const model = active.model.trim();
+  return model ? { profile: active, model } : null;
 }

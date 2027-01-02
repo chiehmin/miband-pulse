@@ -392,7 +392,7 @@ public class AiHttpPlugin extends Plugin {
 
             OkHttpClient base = allowLocalNetwork ? LOCAL_BASE_CLIENT : PUBLIC_BASE_CLIENT;
             OkHttpClient client = base.newBuilder()
-                .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .connectTimeout(Math.min(timeoutMs, 10_000), TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                 .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)

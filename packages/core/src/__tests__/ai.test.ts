@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AiClient,
   AiError,
@@ -429,7 +429,7 @@ describe('core AI meal estimate parsing and profile validation', () => {
     expect(revoked.ok && revoked.value.consentAccepted).toBe(false);
   });
 
-  it('normalizes profile input and resolves cross-profile vision target', () => {
+  it('normalizes profile input, resolves single-model vision target, and sorts/caps model lists', async () => {
     const bad = normalizeUpsertAiProfileInput(
       {
         presetId: 'gemini',
@@ -450,21 +450,164 @@ describe('core AI meal estimate parsing and profile validation', () => {
       keyOrigin: 'https://api.deepseek.com',
       consentedOrigin: 'https://api.deepseek.com',
       model: 'deepseek-chat',
-      visionModel: null,
+      visionModel: 'legacy-vision-model',
       visionProfileId: 'gemini',
     });
     const gemini = makeProfile({
       id: 'gemini',
       model: 'gemini-2.5-flash',
-      visionModel: 'gemini-2.5-flash',
+      visionModel: 'legacy-other',
     });
+    // Always uses the active profile's single configured model (ignores legacy split-vision fields)
     expect(resolveActiveVisionTarget([deepseek, gemini], 'deepseek')).toMatchObject({
+      profile: { id: 'deepseek' },
+      model: 'deepseek-chat',
+    });
+    expect(resolveActiveVisionTarget([deepseek, gemini], 'gemini')).toMatchObject({
       profile: { id: 'gemini' },
       model: 'gemini-2.5-flash',
     });
 
-    // Unconsented vision profile is never selected
-    const unconsentedGemini = makeProfile({ consentedAt: null, consentedOrigin: null });
-    expect(resolveActiveVisionTarget([deepseek, unconsentedGemini], 'deepseek')).toBeNull();
+    // Unconsented, empty-model, missing-key, unknown, and null active profiles return null
+    const unconsentedGemini = makeProfile({
+      id: 'gemini',
+      consentedAt: null,
+      consentedOrigin: null,
+      visionProfileId: 'deepseek',
+    });
+    expect(resolveActiveVisionTarget([unconsentedGemini, deepseek], 'gemini')).toBeNull();
+    expect(resolveActiveVisionTarget([makeProfile({ model: '   ' })], 'gemini')).toBeNull();
+    expect(
+      resolveActiveVisionTarget([makeProfile({ hasApiKey: false, keyOrigin: null })], 'gemini'),
+    ).toBeNull();
+    expect(
+      resolveActiveVisionTarget([makeProfile({ keyOrigin: 'https://other.example.com' })], 'gemini'),
+    ).toBeNull();
+    expect(resolveActiveVisionTarget([deepseek], 'missing')).toBeNull();
+    expect(resolveActiveVisionTarget([deepseek], null)).toBeNull();
+
+    // OpenRouter appends ?sort=top-weekly, other OpenAI-compatible hosts do not
+    const orReq = buildDialectModelsRequest(
+      'openai-chat',
+      'https://openrouter.ai/api/v1',
+      'sk-or-1',
+    );
+    expect(orReq.url).toBe('https://openrouter.ai/api/v1/models?sort=top-weekly');
+    const orPlain = buildDialectModelsRequest(
+      'openai-chat',
+      'https://openrouter.ai/api/v1',
+      'sk-or-1',
+      { sort: 'default' },
+    );
+    expect(orPlain.url).toBe('https://openrouter.ai/api/v1/models');
+    const oaReq = buildDialectModelsRequest('openai-chat', 'https://api.openai.com/v1', 'sk-1');
+    expect(oaReq.url).toBe('https://api.openai.com/v1/models');
+
+    // parseDialectModelsResponse caps at 1000 (not 500) and sorts by `created` desc unless preserved
+    const many600 = Array.from({ length: 600 }, (_, i) => ({ id: `m-${i}` }));
+    expect(parseDialectModelsResponse('openai-chat', { data: many600 })).toHaveLength(600);
+    const many1050 = Array.from({ length: 1050 }, (_, i) => ({ id: `m-${i}`, created: i }));
+    const parsed1050 = parseDialectModelsResponse('openai-chat', { data: many1050 });
+    expect(parsed1050).toHaveLength(1000);
+    expect(parsed1050[0]).toBe('m-1049');
+    expect(
+      parseDialectModelsResponse('openai-chat', { data: many1050 }, { preserveOrder: true })[0],
+    ).toBe('m-0');
+
+    // AiClient.listModelsWithMeta preserves OpenRouter popularity order on 200 and reports sortOrder
+    const popClient = new AiClient({
+      async request(req) {
+        expect(req.url).toBe('https://openrouter.ai/api/v1/models?sort=top-weekly');
+        return {
+          status: 200,
+          text: JSON.stringify({
+            data: [
+              { id: 'older-but-popular', created: 100 },
+              { id: 'newer-less-popular', created: 999 },
+            ],
+          }),
+        };
+      },
+    });
+    expect(
+      await popClient.listModelsWithMeta({
+        dialect: 'openai-chat',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'sk-or-1',
+        requiresApiKey: true,
+      }),
+    ).toEqual({
+      models: ['older-but-popular', 'newer-less-popular'],
+      sortOrder: 'popularity',
+    });
+
+    // AiClient.listModelsWithMeta retries OpenRouter without ?sort=top-weekly on HTTP 400 and subtracts elapsed budget
+    const seenUrls: string[] = [];
+    const seenTimeouts: number[] = [];
+    let fbNow = 50_000;
+    const fbNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fbNow);
+    let fbRes: { models: string[]; sortOrder: 'popularity' | 'default' };
+    try {
+      const fallbackClient = new AiClient({
+        async request(req) {
+          seenUrls.push(req.url);
+          seenTimeouts.push(req.timeoutMs);
+          if (req.url.includes('sort=top-weekly')) {
+            fbNow += 3_000;
+            return { status: 400, text: JSON.stringify({ error: { message: 'unsupported sort' } }) };
+          }
+          return {
+            status: 200,
+            text: JSON.stringify({
+              data: [
+                { id: 'older', created: 100 },
+                { id: 'newer', created: 200 },
+              ],
+            }),
+          };
+        },
+      });
+      fbRes = await fallbackClient.listModelsWithMeta({
+        dialect: 'openai-chat',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'sk-or-1',
+        requiresApiKey: true,
+        timeoutMs: 10_000,
+      });
+    } finally {
+      fbNowSpy.mockRestore();
+    }
+    expect(seenUrls).toEqual([
+      'https://openrouter.ai/api/v1/models?sort=top-weekly',
+      'https://openrouter.ai/api/v1/models',
+    ]);
+    expect(seenTimeouts).toEqual([10_000, 7_000]);
+    expect(fbRes).toEqual({ models: ['newer', 'older'], sortOrder: 'default' });
+
+    // Exhausted deadline before HTTP 400 fallback throws timeout without making a second request
+    let fakeNow = 100_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+    let calls = 0;
+    try {
+      const slowClient = new AiClient({
+        async request() {
+          calls += 1;
+          fakeNow += 9_500;
+          return { status: 400, text: '{}' };
+        },
+      });
+      await expect(
+        slowClient.listModelsWithMeta({
+          dialect: 'openai-chat',
+          baseUrl: 'https://openrouter.ai/api/v1',
+          apiKey: 'sk-or-1',
+          requiresApiKey: true,
+          timeoutMs: 10_000,
+        }),
+      ).rejects.toMatchObject({ code: 'timeout' });
+      expect(calls).toBe(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });

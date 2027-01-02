@@ -351,9 +351,12 @@ export interface AiTestConnectionResponse {
   host: string;
 }
 
+export type AiModelsSortOrder = 'popularity' | 'default';
+
 export interface AiListModelsResponse {
   ok: true;
   models: string[];
+  sortOrder?: AiModelsSortOrder;
 }
 
 export interface AiChatRequestInput {

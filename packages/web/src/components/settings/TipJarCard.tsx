@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
+import { useSwipeToDismiss } from '../../hooks/useSwipeToDismiss';
 import { lockBodyScroll } from '../../lib/bodyScrollLock';
 import { type Lang, useCopy } from '../../lib/i18n';
 import { markStoreReviewTipPurchased } from '../../lib/storeReview';
@@ -35,6 +36,7 @@ interface TipJarDialogContentProps {
   onSelectTier: (item: TipJarItem) => void;
   onClose: () => void;
   panelRef?: RefObject<HTMLDivElement | null>;
+  handleRef?: RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -49,6 +51,7 @@ export function TipJarDialogContent({
   onSelectTier,
   onClose,
   panelRef,
+  handleRef,
 }: TipJarDialogContentProps) {
   const t = useCopy(lang);
   const isBusy = purchasingId !== null;
@@ -63,7 +66,15 @@ export function TipJarDialogContent({
       data-no-swipe="true"
       className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-zinc-200/90 bg-white shadow-2xl dark:border-white/10 dark:bg-zinc-900 sm:rounded-2xl"
     >
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-zinc-200/80 px-5 pt-4 pb-3 dark:border-white/10">
+      <div
+        ref={handleRef}
+        className="shrink-0 border-b border-zinc-200/80 px-5 pt-2.5 pb-3 dark:border-white/10 sm:pt-4"
+      >
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-2 h-1 w-9 rounded-full bg-zinc-300 dark:bg-zinc-700 sm:hidden"
+        />
+        <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h2
             id="tip-jar-dialog-title"
@@ -85,6 +96,7 @@ export function TipJarDialogContent({
         >
           <X className="h-4 w-4" />
         </button>
+        </div>
       </div>
 
       <div className="safe-bottom flex-1 space-y-3 overflow-y-auto px-5 pt-3.5">
@@ -252,6 +264,16 @@ export function TipJarCard({ lang }: TipJarCardProps) {
     return lockBodyScroll();
   }, [sheetOpen]);
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<HTMLDivElement | null>(null);
+  useSwipeToDismiss({
+    enabled: sheetOpen && purchasingId === null,
+    panelRef,
+    backdropRef,
+    handleRef,
+    onDismiss: closeSheet,
+  });
+
   const handleSelectTier = useCallback(
     async (item: TipJarItem) => {
       if (purchasingRef.current) return;
@@ -314,7 +336,10 @@ export function TipJarCard({ lang }: TipJarCardProps) {
       {sheetOpen &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4">
+          <div
+            ref={backdropRef}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
+          >
             <TipJarDialogContent
               lang={lang}
               items={items}
@@ -324,6 +349,7 @@ export function TipJarCard({ lang }: TipJarCardProps) {
               onSelectTier={(item) => void handleSelectTier(item)}
               onClose={closeSheet}
               panelRef={panelRef}
+              handleRef={handleRef}
             />
           </div>,
           document.body,

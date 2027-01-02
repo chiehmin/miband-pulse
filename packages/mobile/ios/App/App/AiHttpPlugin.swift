@@ -3,6 +3,7 @@ import Capacitor
 import Darwin
 import Network
 import Security
+import zlib
 
 private let kMaxAiHttpRequestBytes = 2 * 1024 * 1024 // 2 MiB
 private let kMaxAiHttpResponseBytes = 2 * 1024 * 1024 // 2 MiB
@@ -128,27 +129,56 @@ private enum DnsResolutionResult {
     case lookupFailed(String)
 }
 
-private func resolvePublicIps(_ host: String) -> DnsResolutionResult {
-    let bare = host.hasPrefix("[") && host.hasSuffix("]")
-        ? String(host.dropFirst().dropLast())
-        : host
+/// Interleaves IPv6 and IPv4 addresses while preserving the OS-preferred first family
+/// so dual-stack failover switches address families immediately when the first IP stalls.
+private func interleaveAddresses(_ addresses: [ResolvedPublicIp]) -> [ResolvedPublicIp] {
+    var v4: [ResolvedPublicIp] = []
+    var v6: [ResolvedPublicIp] = []
+    for addr in addresses {
+        switch addr {
+        case .ipv4: v4.append(addr)
+        case .ipv6: v6.append(addr)
+        }
+    }
+    guard !v4.isEmpty && !v6.isEmpty else { return addresses }
+    let preferV6: Bool
+    if case .ipv6? = addresses.first { preferV6 = true } else { preferV6 = false }
+    let primary = preferV6 ? v6 : v4
+    let secondary = preferV6 ? v4 : v6
+    var out: [ResolvedPublicIp] = []
+    out.reserveCapacity(addresses.count)
+    let count = max(primary.count, secondary.count)
+    for i in 0..<count {
+        if i < primary.count { out.append(primary[i]) }
+        if i < secondary.count { out.append(secondary[i]) }
+    }
+    return out
+}
+
+private func lookupPublicIpsOnce(_ bare: String, flags: Int32) -> (result: DnsResolutionResult, retryable: Bool) {
     var hints = addrinfo()
     hints.ai_socktype = SOCK_STREAM
     hints.ai_family = AF_UNSPEC
+    hints.ai_flags = flags
     var res: UnsafeMutablePointer<addrinfo>?
     let status = getaddrinfo(bare, nil, &hints, &res)
+    defer {
+        if let ptr = res {
+            freeaddrinfo(ptr)
+        }
+    }
     guard status == 0, let first = res else {
         let msg = String(cString: gai_strerror(status))
-        return .lookupFailed(msg)
+        let retryable = flags != 0 && (status == EAI_BADFLAGS || status == EAI_NONAME || status == EAI_NODATA)
+        return (.lookupFailed(msg), retryable)
     }
-    defer { freeaddrinfo(first) }
     var cursor: UnsafeMutablePointer<addrinfo>? = first
     var addresses: [ResolvedPublicIp] = []
     var seenRaw: Set<Data> = []
     while let node = cursor {
         if let addr = node.pointee.ai_addr {
             if isPrivateOrReservedSockAddr(addr) {
-                return .blockedPrivate
+                return (.blockedPrivate, false)
             }
             let family = Int32(addr.pointee.sa_family)
             if family == AF_INET {
@@ -170,9 +200,80 @@ private func resolvePublicIps(_ host: String) -> DnsResolutionResult {
         cursor = node.pointee.ai_next
     }
     if addresses.isEmpty {
-        return .lookupFailed("DNS lookup returned no addresses.")
+        return (.lookupFailed("DNS lookup returned no addresses."), flags != 0)
     }
-    return .publicAddresses(addresses)
+    return (.publicAddresses(interleaveAddresses(addresses)), false)
+}
+
+private func resolvePublicIps(_ host: String) -> DnsResolutionResult {
+    let bare = host.hasPrefix("[") && host.hasSuffix("]")
+        ? String(host.dropFirst().dropLast())
+        : host
+    let primary = lookupPublicIpsOnce(bare, flags: AI_ADDRCONFIG)
+    if primary.retryable {
+        return lookupPublicIpsOnce(bare, flags: 0).result
+    }
+    return primary.result
+}
+
+private enum GzipDecodeResult {
+    case ok(Data)
+    case oversized
+    case invalid
+}
+
+private func gunzipBounded(_ compressed: Data, maxBytes: Int) -> GzipDecodeResult {
+    guard !compressed.isEmpty, compressed.count <= UInt32.max else { return .invalid }
+    var stream = z_stream()
+    let initStatus = inflateInit2_(
+        &stream,
+        MAX_WBITS + 16,
+        ZLIB_VERSION,
+        Int32(MemoryLayout<z_stream>.size)
+    )
+    guard initStatus == Z_OK else { return .invalid }
+    defer { inflateEnd(&stream) }
+
+    let chunkSize = 16 * 1024
+    let maxGzipMembers = 64
+    var memberCount = 1
+    var out = Data()
+    var scratch = [UInt8](repeating: 0, count: chunkSize)
+
+    return compressed.withUnsafeBytes { rawBuf -> GzipDecodeResult in
+        guard let base = rawBuf.bindMemory(to: Bytef.self).baseAddress else { return .invalid }
+        stream.next_in = UnsafeMutablePointer(mutating: base)
+        stream.avail_in = uInt(compressed.count)
+
+        while true {
+            let status: Int32 = scratch.withUnsafeMutableBufferPointer { outBuf in
+                stream.next_out = outBuf.baseAddress
+                stream.avail_out = uInt(chunkSize)
+                return inflate(&stream, Z_NO_FLUSH)
+            }
+            let produced = chunkSize - Int(stream.avail_out)
+            if produced > 0 {
+                if produced > maxBytes - out.count {
+                    return .oversized
+                }
+                out.append(contentsOf: scratch[0..<produced])
+            }
+            if status == Z_STREAM_END {
+                if stream.avail_in == 0 {
+                    return .ok(out)
+                }
+                // Support RFC 1952 multi-member gzip streams while bounding inflateReset churn.
+                memberCount += 1
+                guard memberCount <= maxGzipMembers, inflateReset(&stream) == Z_OK else {
+                    return .invalid
+                }
+                continue
+            }
+            if status != Z_OK || (produced == 0 && stream.avail_in == 0) {
+                return .invalid
+            }
+        }
+    }
 }
 
 private enum ChunkDecodeStatus {
@@ -382,7 +483,9 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
 
     private let lock = NSLock()
     private var finished = false
+    private var deadlineUptime: TimeInterval = .infinity
     private var deadlineItem: DispatchWorkItem?
+    private var attemptItem: DispatchWorkItem?
     private var activeConnection: NWConnection?
     private var remainingAddresses: [ResolvedPublicIp] = []
 
@@ -412,10 +515,11 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
             lock.unlock()
             return
         }
+        deadlineUptime = ProcessInfo.processInfo.systemUptime + timeoutSec
         deadlineItem = item
         lock.unlock()
 
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeoutSec, execute: item)
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeoutSec, execute: item)
 
         let hostToResolve = self.host
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -452,6 +556,54 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
         return !finished && activeConnection === conn
     }
 
+    private func clearAttemptTimer() {
+        lock.lock()
+        let item = attemptItem
+        attemptItem = nil
+        lock.unlock()
+        item?.cancel()
+    }
+
+    private func scheduleAttemptTimer(for conn: NWConnection, delaySec: TimeInterval) {
+        let item = DispatchWorkItem { [weak self, weak conn] in
+            guard let self = self, let conn = conn, self.isActiveConnection(conn) else { return }
+            self.tryNextAddress(
+                expectedPrevious: conn,
+                lastError: "Connection attempt timed out.",
+                isTimeout: true
+            )
+        }
+        lock.lock()
+        guard !finished && activeConnection === conn else {
+            lock.unlock()
+            return
+        }
+        let prev = attemptItem
+        attemptItem = item
+        lock.unlock()
+        prev?.cancel()
+        queue.asyncAfter(deadline: .now() + max(0.5, delaySec), execute: item)
+    }
+
+    private func finishBody(status: Int, body: Data, isGzip: Bool) {
+        guard isGzip else {
+            finishSuccess(status: status, body: body)
+            return
+        }
+        if body.isEmpty && (status == 204 || status == 205 || status >= 400) {
+            finishSuccess(status: status, body: Data())
+            return
+        }
+        switch gunzipBounded(body, maxBytes: kMaxAiHttpResponseBytes) {
+        case .ok(let decoded):
+            finishSuccess(status: status, body: decoded)
+        case .oversized:
+            finishError("AiHttp request failed: [bad_response] Response body exceeded maximum allowed size.")
+        case .invalid:
+            finishError("AiHttp request failed: [bad_response] Invalid compressed AI response.")
+        }
+    }
+
     private func finishSuccess(status: Int, body: Data) {
         let shouldFinish = transitionToFinished()
         guard shouldFinish else { return }
@@ -476,18 +628,27 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
         finished = true
         let item = deadlineItem
         deadlineItem = nil
+        let attempt = attemptItem
+        attemptItem = nil
         let conn = activeConnection
         activeConnection = nil
         remainingAddresses.removeAll()
         lock.unlock()
 
         item?.cancel()
-        conn?.stateUpdateHandler = nil
+        attempt?.cancel()
         conn?.cancel()
+        if let conn = conn {
+            queue.async { conn.stateUpdateHandler = nil }
+        }
         return true
     }
 
-    private func tryNextAddress(expectedPrevious: NWConnection?, lastError: String?) {
+    private func tryNextAddress(
+        expectedPrevious: NWConnection?,
+        lastError: String?,
+        isTimeout: Bool = false
+    ) {
         lock.lock()
         if finished {
             lock.unlock()
@@ -500,17 +661,27 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
         }
         let displaced = activeConnection
         activeConnection = nil
+        let oldAttempt = attemptItem
+        attemptItem = nil
         guard !remainingAddresses.isEmpty else {
             lock.unlock()
+            oldAttempt?.cancel()
             displaced?.stateUpdateHandler = nil
             displaced?.cancel()
-            let detail = lastError ?? "Unable to connect to AI endpoint."
-            finishError("AiHttp request failed: [network] \(detail)")
+            if isTimeout {
+                finishError("AiHttp request failed: [timeout] Request timed out.")
+            } else {
+                let detail = lastError ?? "Unable to connect to AI endpoint."
+                finishError("AiHttp request failed: [network] \(detail)")
+            }
             return
         }
         let next = remainingAddresses.removeFirst()
+        let hasMore = !remainingAddresses.isEmpty
+        let remainingSec = max(1.0, deadlineUptime - ProcessInfo.processInfo.systemUptime)
         lock.unlock()
 
+        oldAttempt?.cancel()
         displaced?.stateUpdateHandler = nil
         displaced?.cancel()
 
@@ -538,8 +709,12 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
             verifyQueue
         )
 
+        let budget = hasMore
+            ? min(4.0, max(1.0, remainingSec - 1.0))
+            : min(15.0, max(2.0, remainingSec))
         let tcpOptions = NWProtocolTCP.Options()
         tcpOptions.enableKeepalive = false
+        tcpOptions.connectionTimeout = max(2, Int(ceil(budget)))
         let params = NWParameters(tls: tlsOptions, tcp: tcpOptions)
         let conn = NWConnection(host: next.endpointHost, port: port, using: params)
 
@@ -548,12 +723,15 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
             var infoBlockCount = 0
             var statusCode = 0
             var isChunked = false
+            var isGzip = false
             var chunkDecoder: IncrementalChunkedDecoder?
             var expectedContentLength: Int?
             var headerBuf = Data()
             var bodyBuf = Data()
         }
+        let attemptDeadlineUptime = ProcessInfo.processInfo.systemUptime + budget
         var sentRequest = false
+        var shortenedForWaiting = false
         let rx = ReceiveState()
 
         conn.stateUpdateHandler = { [weak self, weak conn] state in
@@ -562,11 +740,10 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
             case .ready:
                 guard !sentRequest else { return }
                 sentRequest = true
+                self.clearAttemptTimer()
                 conn.send(content: self.requestWireData, completion: .contentProcessed { [weak self] sendErr in
                     guard let self = self, self.isActiveConnection(conn) else { return }
                     if let sendErr = sendErr {
-                        conn.stateUpdateHandler = nil
-                        conn.cancel()
                         self.finishError("AiHttp request failed: [network] \(sendErr.localizedDescription)")
                         return
                     }
@@ -583,6 +760,7 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
                                 infoBlockCount: &rx.infoBlockCount,
                                 statusCode: &rx.statusCode,
                                 isChunked: &rx.isChunked,
+                                isGzip: &rx.isGzip,
                                 chunkDecoder: &rx.chunkDecoder,
                                 expectedContentLength: &rx.expectedContentLength,
                                 headerBuf: &rx.headerBuf,
@@ -592,20 +770,37 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
                     )
                 })
             case .failed(let err):
-                conn.stateUpdateHandler = nil
-                conn.cancel()
+                let timedOut: Bool
+                if case .posix(let code) = err, code == .ETIMEDOUT {
+                    timedOut = true
+                } else {
+                    timedOut = false
+                }
                 if !sentRequest {
-                    self.tryNextAddress(expectedPrevious: conn, lastError: err.localizedDescription)
+                    self.tryNextAddress(
+                        expectedPrevious: conn,
+                        lastError: err.localizedDescription,
+                        isTimeout: timedOut
+                    )
+                } else if timedOut {
+                    self.finishError("AiHttp request failed: [timeout] Request timed out.")
                 } else {
                     self.finishError("AiHttp request failed: [network] \(err.localizedDescription)")
                 }
             case .waiting(let err):
                 if !sentRequest {
                     if case .posix(let code) = err,
-                       code == .ENETUNREACH || code == .EHOSTUNREACH || code == .ECONNREFUSED {
-                        conn.stateUpdateHandler = nil
-                        conn.cancel()
-                        self.tryNextAddress(expectedPrevious: conn, lastError: err.localizedDescription)
+                       code == .ENETUNREACH || code == .EHOSTUNREACH || code == .ECONNREFUSED || code == .ENETDOWN || code == .EADDRNOTAVAIL || code == .ETIMEDOUT {
+                        self.tryNextAddress(
+                            expectedPrevious: conn,
+                            lastError: err.localizedDescription,
+                            isTimeout: code == .ETIMEDOUT
+                        )
+                    } else if hasMore && !shortenedForWaiting {
+                        shortenedForWaiting = true
+                        if attemptDeadlineUptime - ProcessInfo.processInfo.systemUptime > 1.5 {
+                            self.scheduleAttemptTimer(for: conn, delaySec: 1.5)
+                        }
                     }
                 }
             default:
@@ -623,6 +818,8 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
         activeConnection = conn
         conn.start(queue: queue)
         lock.unlock()
+
+        scheduleAttemptTimer(for: conn, delaySec: budget)
     }
 
     private func scheduleReceive(
@@ -646,14 +843,13 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
         infoBlockCount: inout Int,
         statusCode: inout Int,
         isChunked: inout Bool,
+        isGzip: inout Bool,
         chunkDecoder: inout IncrementalChunkedDecoder?,
         expectedContentLength: inout Int?,
         headerBuf: inout Data,
         bodyBuf: inout Data
     ) -> Bool {
         if let error = error {
-            conn.stateUpdateHandler = nil
-            conn.cancel()
             finishError("AiHttp request failed: [network] \(error.localizedDescription)")
             return false
         }
@@ -704,6 +900,7 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
                     statusCode = code
                     var sawContentLength: Int?
                     var transferCodings: [String] = []
+                    var contentEncodings: [String] = []
                     for line in lines.dropFirst() {
                         guard let colon = line.firstIndex(of: ":") else { continue }
                         let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
@@ -724,12 +921,20 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
                             }
                             sawContentLength = parsedLen
                         } else if name == "content-encoding" {
-                            let enc = val.lowercased()
-                            if !enc.isEmpty && enc != "identity" {
-                                finishError("AiHttp request failed: [bad_response] Unsupported compressed AI response.")
-                                return false
+                            for tok in val.split(separator: ",") {
+                                let cleaned = tok.trimmingCharacters(in: .whitespaces).lowercased()
+                                if !cleaned.isEmpty && cleaned != "identity" {
+                                    contentEncodings.append(cleaned)
+                                }
                             }
                         }
+                    }
+                    if !contentEncodings.isEmpty {
+                        guard contentEncodings == ["gzip"] || contentEncodings == ["x-gzip"] else {
+                            finishError("AiHttp request failed: [bad_response] Unsupported compressed AI response.")
+                            return false
+                        }
+                        isGzip = true
                     }
                     if code == 204 {
                         expectedContentLength = 0
@@ -766,7 +971,7 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
             if isChunked, let decoder = chunkDecoder {
                 switch decoder.feed(incomingBody) {
                 case .complete(let decoded):
-                    finishSuccess(status: statusCode, body: decoded)
+                    finishBody(status: statusCode, body: decoded, isGzip: isGzip)
                     return false
                 case .invalid(let reason):
                     finishError("AiHttp request failed: [bad_response] \(reason)")
@@ -787,7 +992,7 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
                 }
                 if let expected = expectedContentLength {
                     if bodyBuf.count >= expected {
-                        finishSuccess(status: statusCode, body: Data(bodyBuf.prefix(expected)))
+                        finishBody(status: statusCode, body: Data(bodyBuf.prefix(expected)), isGzip: isGzip)
                         return false
                     }
                     if isComplete {
@@ -795,7 +1000,7 @@ private final class PinnedPublicHttpsRequest: CancellableAiRequest {
                         return false
                     }
                 } else if isComplete {
-                    finishSuccess(status: statusCode, body: bodyBuf)
+                    finishBody(status: statusCode, body: bodyBuf, isGzip: isGzip)
                     return false
                 }
             }
@@ -937,7 +1142,7 @@ private final class AiRequestCoordinator: NSObject, URLSessionDataDelegate, URLS
         lock.unlock()
 
         previous?.cancelByUser()
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + totalTimeoutSec, execute: deadlineItem)
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + totalTimeoutSec, execute: deadlineItem)
         return true
     }
 
@@ -1226,7 +1431,7 @@ public class AiHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         var headerLines = "\(method) \(target) HTTP/1.1\r\n"
         headerLines += "Host: \(hostHeader)\r\n"
         headerLines += "Connection: close\r\n"
-        headerLines += "Accept-Encoding: identity\r\n"
+        headerLines += "Accept-Encoding: gzip\r\n"
         for (name, val) in sanitizedHeaders {
             headerLines += "\(name): \(val)\r\n"
         }

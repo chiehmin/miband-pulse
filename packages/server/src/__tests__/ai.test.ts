@@ -270,7 +270,7 @@ describe('server BYOK AI routes & storage', () => {
         presetId: 'gemini',
         baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
         model: 'gemini-2.5-flash',
-        visionModel: 'gemini-2.5-flash',
+        visionModel: null,
         apiKey: 'AIza-test',
         consentAccepted: true,
         enableAi: true,

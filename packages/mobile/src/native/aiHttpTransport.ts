@@ -91,32 +91,102 @@ export function createMobileAiHttpTransport(): AiHttpTransport {
           throw new AiError('cancelled', 'Request cancelled.');
         }
         const requestId = nextRequestId();
-        let finished = false;
-        const onAbort = () => {
-          if (finished) return;
-          void AiHttp.cancel({ requestId }).catch(() => undefined);
+        const rawTimeout = req.timeoutMs;
+        const timeoutMs = Math.max(
+          1_000,
+          Math.min(Number.isFinite(rawTimeout) ? rawTimeout : 120_000, 300_000),
+        );
+        const watchdogMs = timeoutMs + 3_000;
+        const now = () =>
+          typeof performance !== 'undefined' && typeof performance.now === 'function'
+            ? performance.now()
+            : Date.now();
+        const deadlineAt = now() + watchdogMs;
+        let settled = false;
+        let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+        let onAbort: (() => void) | null = null;
+        let onVisibility: (() => void) | null = null;
+
+        const safeCancelNative = () => {
+          try {
+            void Promise.resolve(AiHttp.cancel({ requestId })).catch(() => undefined);
+          } catch {
+            // ignore synchronous cancel errors
+          }
         };
-        req.signal?.addEventListener('abort', onAbort, { once: true });
+
         try {
-          const res = await AiHttp.request({
-            requestId,
-            url: req.url,
-            method: req.method,
-            headers: req.headers,
-            body: req.method === 'POST' ? (req.body ?? '') : undefined,
-            timeoutMs: req.timeoutMs,
-            allowLocalNetwork: req.allowLocalNetwork === true,
+          const res = await new Promise<AiHttpNativeResponse>((resolve, reject) => {
+            const settleResolve = (value: AiHttpNativeResponse) => {
+              if (settled) return;
+              settled = true;
+              resolve(value);
+            };
+            const settleReject = (err: unknown) => {
+              if (settled) return;
+              settled = true;
+              reject(err);
+            };
+            const triggerTimeout = () => {
+              if (settled) return;
+              settleReject(new AiError('timeout', 'Request timed out.'));
+              safeCancelNative();
+            };
+            const armWatchdog = (delayMs: number) => {
+              if (watchdogTimer !== null) clearTimeout(watchdogTimer);
+              watchdogTimer = setTimeout(triggerTimeout, Math.max(0, Math.ceil(delayMs)));
+            };
+            onAbort = () => {
+              if (settled) return;
+              settleReject(new AiError('cancelled', 'Request cancelled.'));
+              safeCancelNative();
+            };
+            req.signal?.addEventListener('abort', onAbort, { once: true });
+            armWatchdog(watchdogMs);
+            if (typeof document !== 'undefined') {
+              onVisibility = () => {
+                if (settled || document.visibilityState !== 'visible') return;
+                const remaining = deadlineAt - now();
+                if (remaining <= 0) {
+                  triggerTimeout();
+                } else {
+                  armWatchdog(remaining);
+                }
+              };
+              document.addEventListener('visibilitychange', onVisibility);
+            }
+            try {
+              Promise.resolve(
+                AiHttp.request({
+                  requestId,
+                  url: req.url,
+                  method: req.method,
+                  headers: req.headers,
+                  body: req.method === 'POST' ? (req.body ?? '') : undefined,
+                  timeoutMs,
+                  allowLocalNetwork: req.allowLocalNetwork === true,
+                }),
+              ).then(settleResolve, settleReject);
+            } catch (syncErr) {
+              settleReject(syncErr);
+            }
           });
           return {
             status: Number(res.status ?? 0),
             text: typeof res.data === 'string' ? res.data : '',
           };
         } catch (err) {
+          if (req.signal?.aborted) {
+            throw new AiError('cancelled', 'Request cancelled.');
+          }
+          if (err instanceof AiError) {
+            throw err;
+          }
           const msg = err instanceof Error ? err.message : String(err);
           const tagMatch = /^(?:AiHttp request failed:\s*)?\[(cancelled|invalid_url|bad_response|timeout)\]\s*/.exec(msg);
           const tag = tagMatch?.[1] ?? null;
           const detail = tagMatch ? msg.slice(tagMatch[0].length) : msg;
-          if (req.signal?.aborted || tag === 'cancelled') {
+          if (tag === 'cancelled') {
             throw new AiError('cancelled', 'Request cancelled.');
           }
           if (tag === 'invalid_url') {
@@ -130,8 +200,12 @@ export function createMobileAiHttpTransport(): AiHttpTransport {
           }
           throw err;
         } finally {
-          finished = true;
-          req.signal?.removeEventListener('abort', onAbort);
+          settled = true;
+          if (watchdogTimer !== null) clearTimeout(watchdogTimer);
+          if (onAbort) req.signal?.removeEventListener('abort', onAbort);
+          if (onVisibility && typeof document !== 'undefined') {
+            document.removeEventListener('visibilitychange', onVisibility);
+          }
         }
       },
     };

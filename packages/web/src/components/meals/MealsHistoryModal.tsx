@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
+import { useSwipeToDismiss } from '../../hooks/useSwipeToDismiss';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { type Lang, useCopy } from '../../lib/i18n';
 import {
@@ -127,7 +128,18 @@ export function MealsHistoryModal({
     stopBackImmediatePropagation: true,
   });
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<HTMLDivElement | null>(null);
+
   useDialogFocusTrap(open, panelRef, open && dismissEnabled);
+
+  useSwipeToDismiss({
+    enabled: open && dismissEnabled,
+    panelRef,
+    backdropRef,
+    handleRef,
+    onDismiss: handleCloseStable,
+  });
 
   // Reset filters, query, and cached pages whenever switching user/session/sample preview.
   useEffect(() => {
@@ -341,7 +353,10 @@ export function MealsHistoryModal({
   const hasActiveFilter = filterType !== 'all' || Boolean(debouncedQuery);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/55 backdrop-blur-[2px] sm:p-4">
+    <div
+      ref={backdropRef}
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/55 backdrop-blur-[2px] sm:p-4"
+    >
       <div
         ref={panelRef}
         tabIndex={-1}
@@ -351,7 +366,14 @@ export function MealsHistoryModal({
         className="flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-zinc-50 outline-none dark:bg-zinc-950 sm:h-[86dvh] sm:rounded-3xl sm:border sm:border-zinc-200/80 sm:shadow-2xl sm:dark:border-white/10"
       >
         {/* Sticky header (explicit calc so unlayered .safe-header-top never overrides pt-3) */}
-        <div className="shrink-0 border-b border-zinc-200/80 bg-white px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-2.5 dark:border-white/10 dark:bg-zinc-900 sm:pt-3">
+        <div
+          ref={handleRef}
+          className="shrink-0 border-b border-zinc-200/80 bg-white px-4 pt-[calc(env(safe-area-inset-top,0px)+0.45rem)] pb-2.5 dark:border-white/10 dark:bg-zinc-900 sm:pt-3"
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-2 h-1 w-9 rounded-full bg-zinc-300 dark:bg-zinc-700 sm:hidden"
+          />
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-zinc-100 sm:text-base">
               <UtensilsCrossed className="h-4 w-4 shrink-0 text-orange-500 dark:text-orange-400" />

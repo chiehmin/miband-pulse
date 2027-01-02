@@ -10,7 +10,7 @@ import {
 import { joinAiUrlPath } from './url.js';
 
 const ANTHROPIC_VERSION = '2023-06-01';
-const MAX_MODELS_LIST = 500;
+const MAX_MODELS_LIST = 1000;
 
 export interface OpenAiPayloadStyle {
   tokenField: 'max_tokens' | 'max_completion_tokens';
@@ -48,9 +48,9 @@ function toParts(content: string | readonly AiContentPart[]): readonly AiContent
   return content;
 }
 
-function isOpenRouterHost(urlStr: string): boolean {
+export function isOpenRouterHost(urlStr: string): boolean {
   try {
-    const host = new URL(urlStr).hostname.toLowerCase();
+    const host = new URL(urlStr).hostname.replace(/\.$/, '').toLowerCase();
     return host === 'openrouter.ai' || host.endsWith('.openrouter.ai');
   } catch {
     return false;
@@ -360,17 +360,24 @@ export function buildDialectModelsRequest(
   dialect: AiDialect,
   baseUrl: string,
   apiKey: string,
+  options: { sort?: 'popularity' | 'default' } = {},
 ): BuiltAiRequest {
   const trimmedKey = apiKey.trim();
   const strippedBase = baseUrl.replace(/\/(?:chat\/completions|messages)$/i, '');
-  const url = /\/models$/i.test(strippedBase)
+  const baseModelsUrl = /\/models$/i.test(strippedBase)
     ? strippedBase
     : joinAiUrlPath(strippedBase, '/models');
+  const openRouter = dialect === 'openai-chat' && isOpenRouterHost(baseModelsUrl);
+  // OpenRouter's /api/v1/models supports `?sort=top-weekly` for popularity ranking.
+  const url =
+    openRouter && options.sort !== 'default'
+      ? `${baseModelsUrl}?sort=top-weekly`
+      : baseModelsUrl;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (dialect === 'openai-chat') {
     if (trimmedKey) headers.Authorization = `Bearer ${trimmedKey}`;
-    if (isOpenRouterHost(url)) {
+    if (openRouter) {
       headers['HTTP-Referer'] = 'https://cmwang.dev/miband-pulse';
       headers['X-Title'] = 'MiBand Pulse';
     }
@@ -383,7 +390,11 @@ export function buildDialectModelsRequest(
   return { url, method: 'GET', headers };
 }
 
-export function parseDialectModelsResponse(dialect: AiDialect, parsed: unknown): string[] {
+export function parseDialectModelsResponse(
+  dialect: AiDialect,
+  parsed: unknown,
+  options: { preserveOrder?: boolean } = {},
+): string[] {
   const root = asRecord(parsed);
   if (root && root.error != null) {
     throw new AiError(
@@ -398,10 +409,13 @@ export function parseDialectModelsResponse(dialect: AiDialect, parsed: unknown):
       : root && Array.isArray(root.models)
         ? root.models
         : [];
-  const models: string[] = [];
+  const preserveOrder = Boolean(options.preserveOrder || dialect !== 'openai-chat');
+  const entries: Array<{ id: string; created: number | null; index: number }> = [];
   const seen = new Set<string>();
+  const distinctCreated = new Set<number>();
   for (const item of candidates) {
     let raw: unknown = item;
+    let created: number | null = null;
     const rec = asRecord(item);
     if (rec) {
       if (
@@ -412,6 +426,9 @@ export function parseDialectModelsResponse(dialect: AiDialect, parsed: unknown):
         continue;
       }
       raw = rec.id ?? rec.name ?? rec.model;
+      if (!preserveOrder && typeof rec.created === 'number' && Number.isFinite(rec.created)) {
+        created = rec.created;
+      }
     }
     if (typeof raw !== 'string') continue;
     let id = raw.trim().slice(0, 160);
@@ -420,10 +437,18 @@ export function parseDialectModelsResponse(dialect: AiDialect, parsed: unknown):
     }
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    models.push(id);
-    if (models.length >= MAX_MODELS_LIST) break;
+    if (created !== null && distinctCreated.size < 2) distinctCreated.add(created);
+    entries.push({ id, created, index: entries.length });
+    if (preserveOrder && entries.length >= MAX_MODELS_LIST) break;
   }
-  return models;
+  if (!preserveOrder && distinctCreated.size >= 2) {
+    entries.sort(
+      (a, b) =>
+        (b.created ?? Number.NEGATIVE_INFINITY) - (a.created ?? Number.NEGATIVE_INFINITY) ||
+        a.index - b.index,
+    );
+  }
+  return entries.slice(0, MAX_MODELS_LIST).map((e) => e.id);
 }
 
 /**

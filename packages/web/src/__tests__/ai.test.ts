@@ -10,7 +10,11 @@ import {
   loadAiChatHistory,
   sendAiChatMessage,
 } from '../lib/ai/chatController';
+import { shouldCommitSwipeDismiss } from '../hooks/useSwipeToDismiss';
+import { formatAiError } from '../lib/ai/errors';
+import { filterAiModels } from '../lib/ai/models';
 import { buildHealthSnapshot } from '../lib/ai/snapshot';
+import { copy } from '../lib/i18n';
 import { ApiAiError, PulseApiClient } from '../lib/api';
 import { demoApiRequest } from '../lib/demoData';
 import { isExternalAccountLinksEnabled, setDistributionConfigOverrideForTests } from '../lib/distribution';
@@ -368,6 +372,59 @@ describe('web BYOK AI helpers, MarkdownText, and Demo gating', () => {
     expect(html).toContain('AI 助手（選用）');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('ai-api-key-input');
+
+    // Expanded card uses a single model field and omits the removed split-vision UI
+    const expandedHtml = renderToStaticMarkup(
+      createElement(AiSettingsCard, {
+        lang: 'zh-TW',
+        api: new PulseApiClient(''),
+        defaultExpanded: true,
+        aiState: {
+          enabled: false,
+          activeProfileId: null,
+          profiles: [],
+          supported: true,
+          localNetworkAllowed: false,
+          localHttpSupported: false,
+        },
+        onAiStateChanged: () => {},
+      }),
+    );
+    expect(expandedHtml).toContain('aria-expanded="true"');
+    expect(expandedHtml).toContain('ai-chat-model-input');
+    expect(expandedHtml).not.toContain('飲食照片辨識');
+    expect(expandedHtml).not.toContain('視覺模型');
+
+    // filterAiModels matches multi-token queries case-insensitively while preserving order
+    expect(
+      filterAiModels(['google/gemini-2.5-flash', 'z-ai/glm-5.3:free', 'openai/gpt-4o'], '  FREE  glm '),
+    ).toEqual(['z-ai/glm-5.3:free']);
+    expect(filterAiModels(['b', 'a'], '   ')).toEqual(['b', 'a']);
+
+    // formatAiError bad_request sanitizes control/bidi chars, skips bare code/duplicate, truncates by code points
+    const badReqMsg = formatAiError(
+      new ApiAiError('bad_request', 'model \u0000does\u202E not\n support image input', 400),
+      copy['zh-TW'],
+    );
+    expect(badReqMsg).toContain('model does not support image input');
+    expect(badReqMsg).not.toContain('\u202E');
+    expect(formatAiError(new ApiAiError('bad_request', 'bad_request', 400), copy['zh-TW'])).toBe(
+      copy['zh-TW'].aiErrBadRequest,
+    );
+    expect(
+      formatAiError(new ApiAiError('bad_request', copy['zh-TW'].aiErrBadRequest, 400), copy['zh-TW']),
+    ).toBe(copy['zh-TW'].aiErrBadRequest);
+    const longEmoji = '🔥'.repeat(200);
+    const truncMsg = formatAiError(new ApiAiError('bad_request', longEmoji, 400), copy.en);
+    expect(truncMsg).toContain('…');
+    expect(() => encodeURIComponent(truncMsg)).not.toThrow();
+
+    // shouldCommitSwipeDismiss threshold & flick velocity checks
+    expect(shouldCommitSwipeDismiss(0, 1, 600)).toBe(false);
+    expect(shouldCommitSwipeDismiss(30, 0.2, 600)).toBe(false);
+    expect(shouldCommitSwipeDismiss(120, 0, 800)).toBe(true);
+    expect(shouldCommitSwipeDismiss(50, 0.6, 800)).toBe(true);
+    expect(shouldCommitSwipeDismiss(40, 1.0, 800)).toBe(false);
 
     // External API-key links fail closed on store & unrecognized distribution channels
     setDistributionConfigOverrideForTests({ channel: 'playstore' });

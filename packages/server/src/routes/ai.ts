@@ -318,12 +318,12 @@ export function registerAiRoutes(
     const resolved = resolveDraftCredentials(userId, parsed.data, { requireModel: false });
     if (!resolved.ok) return c.json({ code: resolved.code, error: resolved.error }, resolved.status);
     try {
-      const models = await client.listModels({
+      const out = await client.listModelsWithMeta({
         ...resolved,
         allowLocalHttp: localHttpSupported,
         signal: c.req.raw.signal,
       });
-      return c.json({ ok: true, models });
+      return c.json({ ok: true, models: out.models, sortOrder: out.sortOrder });
     } catch (err) {
       if (err instanceof AiError) {
         return c.json({ code: err.code, error: err.detail || err.message, status: err.status }, mapAiErrorStatus(err) as 400);

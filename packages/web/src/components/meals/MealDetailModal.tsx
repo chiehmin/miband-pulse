@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Loader2, Pencil, Sparkles, Trash2, X } from 'lucide-react';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
+import { useSwipeToDismiss } from '../../hooks/useSwipeToDismiss';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { type Lang, useCopy } from '../../lib/i18n';
 import type { MealLogRecord } from '../../lib/types';
@@ -38,7 +39,9 @@ export function MealDetailModal({
   onUnauthorized,
 }: MealDetailModalProps) {
   const t = useCopy(lang);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<HTMLDivElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +89,14 @@ export function MealDetailModal({
   });
 
   useDialogFocusTrap(Boolean(meal), panelRef, Boolean(meal) && dismissEnabled);
+
+  useSwipeToDismiss({
+    enabled: Boolean(meal) && dismissEnabled && !deleting,
+    panelRef,
+    backdropRef,
+    handleRef,
+    onDismiss: handleRequestClose,
+  });
 
   if (!meal || typeof document === 'undefined') return null;
 
@@ -146,7 +157,10 @@ export function MealDetailModal({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center overscroll-contain bg-black/65 pt-[env(safe-area-inset-top,0px)] backdrop-blur-[2px] sm:items-center sm:p-4">
+    <div
+      ref={backdropRef}
+      className="fixed inset-0 z-[60] flex items-end justify-center overscroll-contain bg-black/65 pt-[env(safe-area-inset-top,0px)] backdrop-blur-[2px] sm:items-center sm:p-4"
+    >
       <div
         ref={panelRef}
         tabIndex={-1}
@@ -155,7 +169,15 @@ export function MealDetailModal({
         aria-label={meal.title || t.mealUntitled}
         className="flex max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top,0px)-0.5rem))] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-zinc-200/80 bg-white shadow-2xl outline-none dark:border-white/10 dark:bg-zinc-900 sm:max-h-[88dvh] sm:rounded-3xl"
       >
-        <div className="flex items-center justify-between border-b border-zinc-200/80 px-4 py-3 dark:border-white/10">
+        <div
+          ref={handleRef}
+          className="shrink-0 border-b border-zinc-200/80 px-4 pt-2 pb-2.5 dark:border-white/10 sm:py-3"
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-1.5 h-1 w-9 rounded-full bg-zinc-300 dark:bg-zinc-700 sm:hidden"
+          />
+          <div className="flex items-center justify-between">
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${getMealTypeBadgeClass(meal.mealType)}`}
@@ -175,6 +197,7 @@ export function MealDetailModal({
           >
             <X className="h-4 w-4" />
           </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain">

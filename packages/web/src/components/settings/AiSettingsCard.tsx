@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
@@ -10,13 +11,16 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { formatAiError, isAiCancelledError } from '../../lib/ai/errors';
+import { filterAiModels } from '../../lib/ai/models';
 import { IS_DEMO_MODE } from '../../lib/demoMode';
 import { IS_STORE_BUILD, isExternalAccountLinksEnabled } from '../../lib/distribution';
 import { type Lang, useCopy } from '../../lib/i18n';
@@ -62,6 +66,7 @@ interface AiSettingsCardProps {
   loadError?: string | null;
   onRetryLoad?: () => void;
   forceExpandNonce?: number;
+  defaultExpanded?: boolean;
   onExpandHandled?: () => void;
   onAiStateChanged: (next: AiStateResponse) => void;
   onUnauthorized?: () => void;
@@ -102,6 +107,7 @@ export function AiSettingsCard({
   loadError = null,
   onRetryLoad,
   forceExpandNonce = 0,
+  defaultExpanded = false,
   onExpandHandled,
   onAiStateChanged,
   onUnauthorized,
@@ -116,12 +122,17 @@ export function AiSettingsCard({
   const testAbortRef = useRef<AbortController | null>(null);
   const modelsAbortRef = useRef<AbortController | null>(null);
   const expandRafRef = useRef<number | null>(null);
+  const modelPickerFocusRafRef = useRef<number | null>(null);
+  const modelInputRef = useRef<HTMLInputElement | null>(null);
+  const modelSearchRef = useRef<HTMLInputElement | null>(null);
+  const modelPickerToggleRef = useRef<HTMLButtonElement | null>(null);
+  const modelOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const isDemoOrPreview = IS_DEMO_MODE || isSamplePreviewActive();
   const isStandalone = !isDemoOrPreview && (IS_MOBILE_BUILD || isStandaloneMobile());
   const supported = !isDemoOrPreview && (aiState ? aiState.supported : true);
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
 
@@ -130,14 +141,20 @@ export function AiSettingsCard({
   const [dialect, setDialect] = useState<AiDialect>('gemini');
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
-  const [visionModel, setVisionModel] = useState('');
-  const [visionProfileId, setVisionProfileId] = useState('');
   const [allowLocalNetwork, setAllowLocalNetwork] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
 
   const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+  const [modelsSort, setModelsSort] = useState<'popularity' | 'default'>('default');
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState('');
+  const [modelsNotice, setModelsNotice] = useState<NoticeState | null>(null);
+  const filteredModels = useMemo(
+    () => filterAiModels(fetchedModels, modelQuery),
+    [fetchedModels, modelQuery],
+  );
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -149,6 +166,26 @@ export function AiSettingsCard({
   const hydratedApiRef = useRef<PulseApiClient | null>(null);
   const handledForceNonceRef = useRef(0);
 
+  function clearFetchedModels() {
+    setFetchedModels([]);
+    setModelsSort('default');
+    setModelPickerOpen(false);
+    setModelQuery('');
+    setModelsNotice(null);
+  }
+
+  function scheduleFocus(getter: () => HTMLElement | null) {
+    if (typeof window === 'undefined') return;
+    if (modelPickerFocusRafRef.current !== null) {
+      window.cancelAnimationFrame(modelPickerFocusRafRef.current);
+    }
+    modelPickerFocusRafRef.current = window.requestAnimationFrame(() => {
+      modelPickerFocusRafRef.current = null;
+      if (!mountedRef.current) return;
+      getter()?.focus({ preventScroll: true });
+    });
+  }
+
   function loadProfileIntoForm(p: AiProfile) {
     setSelectedId(p.id);
     setIsCreatingNew(false);
@@ -157,13 +194,11 @@ export function AiSettingsCard({
     setDialect(p.dialect);
     setBaseUrl(p.baseUrl);
     setModel(p.model);
-    setVisionModel(p.visionModel ?? '');
-    setVisionProfileId(p.visionProfileId ?? '');
     setAllowLocalNetwork(p.allowLocalNetwork);
     setApiKeyInput('');
     setShowKey(false);
     setConsentChecked(isAiProfileConsentedForOrigin(p));
-    setFetchedModels([]);
+    clearFetchedModels();
     setConfirmClearKey(false);
     setConfirmDelete(false);
   }
@@ -177,13 +212,11 @@ export function AiSettingsCard({
     setDialect(preset.dialect);
     setBaseUrl(preset.defaultBaseUrl);
     setModel(preset.defaultModel);
-    setVisionModel(preset.defaultVisionModel ?? '');
-    setVisionProfileId('');
     setAllowLocalNetwork(preset.allowLocalHttp === true && Boolean(aiState?.localNetworkAllowed));
     setApiKeyInput('');
     setShowKey(false);
     setConsentChecked(false);
-    setFetchedModels([]);
+    clearFetchedModels();
     setConfirmClearKey(false);
     setConfirmDelete(false);
   }
@@ -201,12 +234,20 @@ export function AiSettingsCard({
         expandRafRef.current = null;
         handledForceNonceRef.current = 0;
       }
+      if (modelPickerFocusRafRef.current !== null) {
+        if (typeof window !== 'undefined') {
+          window.cancelAnimationFrame(modelPickerFocusRafRef.current);
+        }
+        modelPickerFocusRafRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
     testAbortRef.current?.abort();
+    testAbortRef.current = null;
     modelsAbortRef.current?.abort();
+    modelsAbortRef.current = null;
     if (expandRafRef.current !== null) {
       if (typeof window !== 'undefined') {
         window.cancelAnimationFrame(expandRafRef.current);
@@ -221,9 +262,9 @@ export function AiSettingsCard({
     setTesting(false);
     setFetchingModels(false);
     setNotice(null);
+    clearFetchedModels();
     setConfirmClearKey(false);
     setConfirmDelete(false);
-    setFetchedModels([]);
     setApiKeyInput('');
     setShowKey(false);
   }, [api]);
@@ -265,7 +306,7 @@ export function AiSettingsCard({
     if (isFreshApi) {
       hydratedApiRef.current = api;
       const shouldExpand =
-        aiState.enabled || aiState.profiles.length > 0 || forceExpandNonce > 0;
+        defaultExpanded || aiState.enabled || aiState.profiles.length > 0 || forceExpandNonce > 0;
       setExpanded(shouldExpand);
       const initial =
         aiState.profiles.find((p) => p.id === aiState.activeProfileId) ??
@@ -381,7 +422,6 @@ export function AiSettingsCard({
     !IS_STORE_BUILD && isExternalAccountLinksEnabled() && PROVIDER_KEY_URLS
       ? (PROVIDER_KEY_URLS[presetId] ?? null)
       : null;
-  const otherProfiles = profiles.filter((p) => p.id !== editingProfile?.id);
   const busy = saving || toggling || testing || fetchingModels;
   const effectiveDialect = presetId === 'custom' ? dialect : preset.dialect;
   const isEnabled = Boolean(aiState?.enabled);
@@ -395,7 +435,6 @@ export function AiSettingsCard({
     }
     setBaseUrl(nextPreset.defaultBaseUrl);
     setModel(nextPreset.defaultModel);
-    setVisionModel(nextPreset.defaultVisionModel ?? '');
     setAllowLocalNetwork(
       nextPreset.allowLocalHttp === true && Boolean(aiState?.localNetworkAllowed),
     );
@@ -403,7 +442,7 @@ export function AiSettingsCard({
     if (!editingProfile || editingProfile.consentedOrigin !== nextOrigin) {
       setConsentChecked(false);
     }
-    setFetchedModels([]);
+    clearFetchedModels();
     setNotice(null);
   }
 
@@ -413,6 +452,7 @@ export function AiSettingsCard({
     if (!editingProfile || !nextOrigin || editingProfile.consentedOrigin !== nextOrigin) {
       setConsentChecked(false);
     }
+    clearFetchedModels();
   }
 
   async function handleToggleEnabled() {
@@ -485,6 +525,7 @@ export function AiSettingsCard({
       : generateProfileId(presetId, profiles);
     setSaving(true);
     setNotice(null);
+    setModelsNotice(null);
     setConfirmClearKey(false);
     setConfirmDelete(false);
     try {
@@ -494,8 +535,8 @@ export function AiSettingsCard({
         dialect: presetId === 'custom' ? dialect : undefined,
         baseUrl: baseUrl.trim(),
         model: model.trim(),
-        visionModel: visionProfileId ? null : visionModel.trim() || null,
-        visionProfileId: visionProfileId || null,
+        visionModel: null,
+        visionProfileId: null,
         allowLocalNetwork: Boolean(aiState?.localNetworkAllowed && allowLocalNetwork),
         ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
         consentAccepted: consentChecked,
@@ -525,6 +566,13 @@ export function AiSettingsCard({
     }
   }
 
+  const MAX_RENDERED_MODELS = 150;
+  const visibleModels =
+    filteredModels.length > MAX_RENDERED_MODELS
+      ? filteredModels.slice(0, MAX_RENDERED_MODELS)
+      : filteredModels;
+  modelOptionRefs.current.length = visibleModels.length;
+
   async function handleTest() {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -534,6 +582,9 @@ export function AiSettingsCard({
     testAbortRef.current = ctrl;
     setTesting(true);
     setNotice(null);
+    setModelsNotice(null);
+    setConfirmClearKey(false);
+    setConfirmDelete(false);
     try {
       const res = await activeApi.testAiConnection(
         {
@@ -547,7 +598,14 @@ export function AiSettingsCard({
         },
         ctrl.signal,
       );
-      if (!mountedRef.current || apiRef.current !== activeApi) return;
+      if (
+        !mountedRef.current ||
+        apiRef.current !== activeApi ||
+        testAbortRef.current !== ctrl ||
+        ctrl.signal.aborted
+      ) {
+        return;
+      }
       setNotice({
         kind: 'success',
         text: tRef.current.aiTestSuccessNotice
@@ -555,20 +613,47 @@ export function AiSettingsCard({
           .replace('{dialect}', dialectLabel(res.dialect, tRef.current)),
       });
     } catch (err) {
-      if (!mountedRef.current || apiRef.current !== activeApi) return;
-      if (isAiCancelledError(err)) return;
+      if (
+        !mountedRef.current ||
+        apiRef.current !== activeApi ||
+        testAbortRef.current !== ctrl ||
+        ctrl.signal.aborted ||
+        isAiCancelledError(err)
+      ) {
+        return;
+      }
       if (err instanceof ApiAuthError) {
         onUnauthorized?.();
         return;
       }
       setNotice({ kind: 'error', text: formatAiError(err, tRef.current) });
     } finally {
-      if (testAbortRef.current === ctrl) testAbortRef.current = null;
-      if (mountedRef.current && apiRef.current === activeApi) {
-        busyRef.current = false;
-        setTesting(false);
+      if (testAbortRef.current === ctrl) {
+        testAbortRef.current = null;
+        if (mountedRef.current && apiRef.current === activeApi && !ctrl.signal.aborted) {
+          busyRef.current = false;
+          setTesting(false);
+        }
       }
     }
+  }
+
+  function handleCancelTest() {
+    const ctrl = testAbortRef.current;
+    if (!ctrl) return;
+    testAbortRef.current = null;
+    ctrl.abort();
+    busyRef.current = false;
+    setTesting(false);
+  }
+
+  function handleCancelFetchModels() {
+    const ctrl = modelsAbortRef.current;
+    if (!ctrl) return;
+    modelsAbortRef.current = null;
+    ctrl.abort();
+    busyRef.current = false;
+    setFetchingModels(false);
   }
 
   async function handleFetchModels() {
@@ -579,7 +664,10 @@ export function AiSettingsCard({
     modelsAbortRef.current?.abort();
     modelsAbortRef.current = ctrl;
     setFetchingModels(true);
+    setModelsNotice(null);
     setNotice(null);
+    setConfirmClearKey(false);
+    setConfirmDelete(false);
     try {
       const res = await activeApi.listAiModels(
         {
@@ -592,25 +680,44 @@ export function AiSettingsCard({
         },
         ctrl.signal,
       );
-      if (!mountedRef.current || apiRef.current !== activeApi) return;
+      if (
+        !mountedRef.current ||
+        apiRef.current !== activeApi ||
+        modelsAbortRef.current !== ctrl ||
+        ctrl.signal.aborted
+      ) {
+        return;
+      }
       setFetchedModels(res.models);
-      setNotice({
+      setModelsSort(res.sortOrder === 'popularity' ? 'popularity' : 'default');
+      setModelQuery('');
+      setModelPickerOpen(true);
+      setModelsNotice({
         kind: 'info',
         text: tRef.current.aiModelsLoadedNotice.replace('{count}', String(res.models.length)),
       });
     } catch (err) {
-      if (!mountedRef.current || apiRef.current !== activeApi) return;
-      if (isAiCancelledError(err)) return;
+      if (
+        !mountedRef.current ||
+        apiRef.current !== activeApi ||
+        modelsAbortRef.current !== ctrl ||
+        ctrl.signal.aborted ||
+        isAiCancelledError(err)
+      ) {
+        return;
+      }
       if (err instanceof ApiAuthError) {
         onUnauthorized?.();
         return;
       }
-      setNotice({ kind: 'error', text: formatAiError(err, tRef.current) });
+      setModelsNotice({ kind: 'error', text: formatAiError(err, tRef.current) });
     } finally {
-      if (modelsAbortRef.current === ctrl) modelsAbortRef.current = null;
-      if (mountedRef.current && apiRef.current === activeApi) {
-        busyRef.current = false;
-        setFetchingModels(false);
+      if (modelsAbortRef.current === ctrl) {
+        modelsAbortRef.current = null;
+        if (mountedRef.current && apiRef.current === activeApi && !ctrl.signal.aborted) {
+          busyRef.current = false;
+          setFetchingModels(false);
+        }
       }
     }
   }
@@ -621,6 +728,7 @@ export function AiSettingsCard({
     const activeApi = api;
     setSaving(true);
     setNotice(null);
+    setModelsNotice(null);
     try {
       const res = await activeApi.clearAiProfileKey(editingProfile.id);
       if (!mountedRef.current || apiRef.current !== activeApi) return;
@@ -652,6 +760,7 @@ export function AiSettingsCard({
     const activeApi = api;
     setSaving(true);
     setNotice(null);
+    setModelsNotice(null);
     try {
       const res = await activeApi.deleteAiProfile(editingProfile.id);
       if (!mountedRef.current || apiRef.current !== activeApi) return;
@@ -888,7 +997,10 @@ export function AiSettingsCard({
               <select
                 value={dialect}
                 disabled={busy}
-                onChange={(e) => setDialect(e.target.value as AiDialect)}
+                onChange={(e) => {
+                  setDialect(e.target.value as AiDialect);
+                  clearFetchedModels();
+                }}
                 className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-base text-zinc-900 outline-none focus:border-emerald-500 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950/70 dark:text-zinc-100 sm:text-xs"
               >
                 {AI_DIALECTS.map((d) => (
@@ -933,7 +1045,10 @@ export function AiSettingsCard({
                     type="checkbox"
                     disabled={busy}
                     checked={allowLocalNetwork}
-                    onChange={(e) => setAllowLocalNetwork(e.target.checked)}
+                    onChange={(e) => {
+                      setAllowLocalNetwork(e.target.checked);
+                      clearFetchedModels();
+                    }}
                     className="h-3.5 w-3.5 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500 dark:border-white/20 dark:bg-zinc-900"
                   />
                   <span>{t.aiAllowLocalLabel}</span>
@@ -1034,6 +1149,7 @@ export function AiSettingsCard({
             </label>
             <div className="mt-1 flex items-center gap-2">
               <input
+                ref={modelInputRef}
                 id="ai-chat-model-input"
                 type="text"
                 autoComplete="off"
@@ -1050,87 +1166,246 @@ export function AiSettingsCard({
               {preset.supportsModelList && (
                 <button
                   type="button"
-                  disabled={busy || !baseUrl.trim()}
-                  onClick={() => void handleFetchModels()}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  aria-label={fetchingModels ? t.aiCancelFetchModelsLabel : undefined}
+                  disabled={fetchingModels ? false : busy || !baseUrl.trim()}
+                  onClick={() =>
+                    fetchingModels ? handleCancelFetchModels() : void handleFetchModels()
+                  }
+                  className={`inline-flex min-w-[5.25rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-medium transition disabled:opacity-50 ${
+                    fetchingModels
+                      ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:border-rose-400/30 dark:bg-rose-400/15 dark:text-rose-200'
+                      : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                  }`}
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${fetchingModels ? 'animate-spin' : ''}`} />
-                  <span>{fetchingModels ? t.aiFetchingModelsBtn : t.aiFetchModelsBtn}</span>
+                  {fetchingModels ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      <span>{t.cancel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.aiFetchModelsBtn}</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
-            {fetchedModels.length > 0 && (
-              <select
-                aria-label={t.aiModelLabel}
-                disabled={busy}
-                value={fetchedModels.includes(model) ? model : ''}
-                onChange={(e) => {
-                  if (e.target.value) setModel(e.target.value);
-                }}
-                className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-base text-zinc-800 outline-none focus:border-emerald-500 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200 sm:text-xs"
-              >
-                <option value="">
-                  {t.aiModelsSelectPlaceholder.replace('{count}', String(fetchedModels.length))}
-                </option>
-                {fetchedModels.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+            {(fetchingModels || testing) && (
+              <span role="status" aria-live="polite" className="sr-only">
+                {fetchingModels ? t.aiFetchingModelsStatus : t.aiTestingStatus}
+              </span>
             )}
-          </div>
-
-          {/* Optional Vision model for meal photos */}
-          <div className="rounded-xl border border-zinc-200/75 bg-zinc-50/50 p-3 dark:border-white/8 dark:bg-zinc-950/40">
-            <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
-              {t.aiVisionSectionLabel}
-            </div>
-            <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {otherProfiles.length > 0 && (
-                <label className="block min-w-0">
-                  <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">
-                    {t.aiVisionSourceLabel}
+            {modelsNotice && (modelsNotice.kind === 'error' || fetchedModels.length === 0) && (
+              <p
+                role={modelsNotice.kind === 'error' ? 'alert' : 'status'}
+                aria-live={modelsNotice.kind === 'error' ? 'assertive' : 'polite'}
+                className={`mt-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug [overflow-wrap:anywhere] ${
+                  modelsNotice.kind === 'error'
+                    ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                    : 'border-zinc-200 bg-zinc-100/80 text-zinc-700 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-200'
+                }`}
+              >
+                {modelsNotice.text}
+              </p>
+            )}
+            {fetchedModels.length > 0 && (
+              <div className="mt-1.5">
+                {modelsNotice?.kind === 'info' && (
+                  <span role="status" aria-live="polite" className="sr-only">
+                    {modelsNotice.text}
                   </span>
-                  <select
-                    value={visionProfileId}
+                )}
+                {modelPickerOpen ? (
+                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-950">
+                    <div className="flex items-center gap-1.5 border-b border-zinc-200/80 px-2.5 py-1.5 dark:border-white/10">
+                      <Search
+                        className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+                        aria-hidden="true"
+                      />
+                      <input
+                        ref={modelSearchRef}
+                        type="search"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        aria-controls={visibleModels.length > 0 ? 'ai-models-listbox' : undefined}
+                        aria-label={t.aiModelsSearchPlaceholder.replace(
+                          '{count}',
+                          String(fetchedModels.length),
+                        )}
+                        disabled={busy}
+                        value={modelQuery}
+                        placeholder={t.aiModelsSearchPlaceholder.replace(
+                          '{count}',
+                          String(fetchedModels.length),
+                        )}
+                        onChange={(e) => setModelQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.defaultPrevented || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+                            return;
+                          }
+                          if (e.key === 'ArrowDown' && visibleModels.length > 0) {
+                            e.preventDefault();
+                            modelOptionRefs.current[0]?.focus();
+                          } else if (e.key === 'ArrowUp' && visibleModels.length > 0) {
+                            e.preventDefault();
+                            modelOptionRefs.current[visibleModels.length - 1]?.focus();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (modelQuery) {
+                              setModelQuery('');
+                            } else {
+                              setModelPickerOpen(false);
+                              scheduleFocus(() => modelPickerToggleRef.current);
+                            }
+                          }
+                        }}
+                        className="min-w-0 flex-1 bg-transparent text-base text-zinc-900 outline-none placeholder:text-zinc-400 disabled:opacity-60 dark:text-zinc-100 sm:text-xs [&::-webkit-search-cancel-button]:hidden"
+                      />
+                      {modelQuery && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setModelQuery('');
+                            modelSearchRef.current?.focus();
+                          }}
+                          aria-label={t.mealClearSearchLabel}
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setModelPickerOpen(false);
+                          scheduleFocus(() => modelPickerToggleRef.current);
+                        }}
+                        aria-label={t.aiModelsClosePickerLabel}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      >
+                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50/80 px-2.5 py-1 text-[10.5px] text-zinc-500 dark:border-white/5 dark:bg-zinc-900/60 dark:text-zinc-400">
+                      <span className="shrink-0 whitespace-nowrap tabular-nums">
+                        {filteredModels.length} / {fetchedModels.length}
+                      </span>
+                      <span className="truncate">
+                        {modelsSort === 'popularity'
+                          ? t.aiModelsSortedPopular
+                          : t.aiModelsSortedDefault}
+                      </span>
+                    </div>
+                    {visibleModels.length === 0 ? (
+                      <p className="px-3 py-3 text-center text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {t.aiModelsNoMatch}
+                      </p>
+                    ) : (
+                      <>
+                        <div
+                          id="ai-models-listbox"
+                          role="listbox"
+                          aria-label={t.aiModelLabel}
+                          className="max-h-56 divide-y divide-zinc-100 overflow-y-auto overscroll-contain dark:divide-white/5"
+                        >
+                          {visibleModels.map((m, idx) => {
+                            const selected = m === model;
+                            return (
+                              <button
+                                key={m}
+                                ref={(el) => {
+                                  modelOptionRefs.current[idx] = el;
+                                }}
+                                type="button"
+                                role="option"
+                                tabIndex={-1}
+                                aria-selected={selected}
+                                disabled={busy}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    modelOptionRefs.current[
+                                      Math.min(visibleModels.length - 1, idx + 1)
+                                    ]?.focus();
+                                  } else if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    if (idx === 0) modelSearchRef.current?.focus();
+                                    else modelOptionRefs.current[idx - 1]?.focus();
+                                  } else if (e.key === 'Home') {
+                                    e.preventDefault();
+                                    modelOptionRefs.current[0]?.focus();
+                                  } else if (e.key === 'End') {
+                                    e.preventDefault();
+                                    modelOptionRefs.current[visibleModels.length - 1]?.focus();
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setModelPickerOpen(false);
+                                    scheduleFocus(() => modelPickerToggleRef.current);
+                                  }
+                                }}
+                                onClick={() => {
+                                  setModel(m);
+                                  setModelQuery('');
+                                  setModelPickerOpen(false);
+                                  scheduleFocus(() => modelInputRef.current);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left font-mono text-xs transition outline-none focus:bg-emerald-500/15 disabled:opacity-60 ${
+                                  selected
+                                    ? 'bg-emerald-500/12 font-semibold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200'
+                                    : 'text-zinc-800 hover:bg-zinc-100/80 dark:text-zinc-200 dark:hover:bg-zinc-800/70'
+                                }`}
+                              >
+                                <span className="min-w-0 truncate">{m}</span>
+                                {selected && (
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {filteredModels.length > MAX_RENDERED_MODELS && (
+                          <p className="border-t border-zinc-100 bg-zinc-50/70 px-3 py-1.5 text-center text-[10.5px] text-zinc-500 dark:border-white/5 dark:bg-zinc-900/50 dark:text-zinc-400">
+                            {t.aiModelsRefineHint
+                              .replace('{shown}', String(MAX_RENDERED_MODELS))
+                              .replace('{total}', String(filteredModels.length))}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    ref={modelPickerToggleRef}
+                    type="button"
+                    aria-expanded={false}
                     disabled={busy}
-                    onChange={(e) => setVisionProfileId(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-base text-zinc-900 outline-none focus:border-emerald-500 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 sm:text-xs"
+                    onClick={() => {
+                      setModelPickerOpen(true);
+                      scheduleFocus(() => modelSearchRef.current);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                   >
-                    <option value="">{t.aiVisionSourceSame}</option>
-                    {otherProfiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.visionModel || p.model})
-                        {!isAiProfileReady(p) ? ` — ${t.aiStatusNeedsSetup}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {!visionProfileId && (
-                <label className={`block min-w-0 ${otherProfiles.length === 0 ? 'sm:col-span-2' : ''}`}>
-                  <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">
-                    {t.aiVisionModelLabel}
-                  </span>
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    maxLength={160}
-                    disabled={busy}
-                    value={visionModel}
-                    placeholder={t.aiVisionModelPlaceholder}
-                    onChange={(e) => setVisionModel(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-1.5 font-mono text-base text-zinc-900 outline-none placeholder:font-sans placeholder:text-zinc-400 focus:border-emerald-500 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 sm:text-xs"
-                  />
-                </label>
-              )}
-            </div>
-            <p className="mt-1.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
-              {t.aiVisionCrossProfileHint}
+                    <Search className="h-3 w-3 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                    <span>
+                      {t.aiModelsOpenPickerBtn.replace('{count}', String(fetchedModels.length))}
+                    </span>
+                    <ChevronDown className="h-3 w-3 text-zinc-400" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+              {t.aiModelSingleHint}
             </p>
           </div>
 
@@ -1163,7 +1438,7 @@ export function AiSettingsCard({
             <div
               role={notice.kind === 'error' ? 'alert' : 'status'}
               aria-live={notice.kind === 'error' ? 'assertive' : 'polite'}
-              className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+              className={`rounded-xl border px-3 py-2 text-xs leading-relaxed [overflow-wrap:anywhere] ${
                 notice.kind === 'error'
                   ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
                   : notice.kind === 'success'
@@ -1201,12 +1476,17 @@ export function AiSettingsCard({
 
             <button
               type="button"
-              disabled={busy || !baseUrl.trim() || !model.trim()}
-              onClick={() => void handleTest()}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              aria-label={testing ? t.aiCancelTestLabel : undefined}
+              disabled={testing ? false : busy || !baseUrl.trim() || !model.trim()}
+              onClick={() => (testing ? handleCancelTest() : void handleTest())}
+              className={`inline-flex min-w-[5rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-medium transition disabled:opacity-50 ${
+                testing
+                  ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:border-rose-400/30 dark:bg-rose-400/15 dark:text-rose-200'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800'
+              }`}
             >
-              {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>{testing ? t.aiTestingBtn : t.aiTestBtn}</span>
+              {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              <span>{testing ? t.cancel : t.aiTestBtn}</span>
             </button>
 
             {editingProfile?.hasApiKey &&

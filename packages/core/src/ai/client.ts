@@ -3,6 +3,7 @@ import {
   buildDialectChatRequest,
   buildDialectModelsRequest,
   extractProviderErrorMessage,
+  isOpenRouterHost,
   parseDialectChatResponse,
   parseDialectModelsResponse,
   type OpenAiPayloadStyle,
@@ -16,6 +17,7 @@ import {
   type AiGenerateResponse,
   type AiHttpTransport,
   type AiMessage,
+  type AiModelsSortOrder,
   type AiResponseFormat,
 } from './types.js';
 import { scrubAiSecrets, validateAiBaseUrl } from './url.js';
@@ -228,6 +230,13 @@ export class AiClient {
   }
 
   async listModels(options: AiClientListModelsOptions): Promise<string[]> {
+    const res = await this.listModelsWithMeta(options);
+    return res.models;
+  }
+
+  async listModelsWithMeta(
+    options: AiClientListModelsOptions,
+  ): Promise<{ models: string[]; sortOrder: AiModelsSortOrder }> {
     const apiKey = options.apiKey.trim();
     if (options.requiresApiKey && !apiKey) {
       throw new AiError('missing_key', 'API key is required for this endpoint.');
@@ -240,17 +249,61 @@ export class AiClient {
       throw new AiError('invalid_url', validated.error);
     }
 
-    const built = buildDialectModelsRequest(options.dialect, validated.normalized, apiKey);
-    const parsed = await this.executeJson({
-      ...built,
-      timeoutMs: options.timeoutMs ?? 30_000,
-      allowLocalNetwork: options.allowLocalNetwork === true,
-      apiKey,
-      signal: options.signal,
+    const rawTimeout = options.timeoutMs;
+    const totalTimeoutMs = Math.max(
+      1_000,
+      Math.min(Number.isFinite(rawTimeout) ? (rawTimeout as number) : 30_000, 300_000),
+    );
+    const deadline = Date.now() + totalTimeoutMs;
+    const openRouter =
+      options.dialect === 'openai-chat' && isOpenRouterHost(validated.normalized);
+    let usedPopularitySort = openRouter;
+    let built = buildDialectModelsRequest(options.dialect, validated.normalized, apiKey, {
+      sort: openRouter ? 'popularity' : 'default',
     });
+    let parsed: unknown;
+    try {
+      parsed = await this.executeJson({
+        ...built,
+        timeoutMs: totalTimeoutMs,
+        allowLocalNetwork: options.allowLocalNetwork === true,
+        apiKey,
+        signal: options.signal,
+      });
+    } catch (err) {
+      if (
+        usedPopularitySort &&
+        err instanceof AiError &&
+        err.code === 'bad_request' &&
+        err.status === 400
+      ) {
+        if (options.signal?.aborted) {
+          throw new AiError('cancelled', 'Request cancelled.');
+        }
+        const remaining = deadline - Date.now();
+        if (remaining < 1_000) {
+          throw new AiError('timeout', 'Request exceeded total timeout deadline.');
+        }
+        usedPopularitySort = false;
+        built = buildDialectModelsRequest(options.dialect, validated.normalized, apiKey, {
+          sort: 'default',
+        });
+        parsed = await this.executeJson({
+          ...built,
+          timeoutMs: remaining,
+          allowLocalNetwork: options.allowLocalNetwork === true,
+          apiKey,
+          signal: options.signal,
+        });
+      } else {
+        throw err;
+      }
+    }
     let models: string[];
     try {
-      models = parseDialectModelsResponse(options.dialect, parsed);
+      models = parseDialectModelsResponse(options.dialect, parsed, {
+        preserveOrder: usedPopularitySort || options.dialect !== 'openai-chat',
+      });
     } catch (err) {
       if (err instanceof AiError) {
         throw new AiError(
@@ -264,7 +317,7 @@ export class AiClient {
     if (models.length === 0) {
       throw new AiError('empty_models', 'Provider returned no selectable models.');
     }
-    return models;
+    return { models, sortOrder: usedPopularitySort ? 'popularity' : 'default' };
   }
 
   async testConnection(

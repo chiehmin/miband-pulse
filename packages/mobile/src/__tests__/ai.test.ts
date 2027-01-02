@@ -11,9 +11,11 @@ import {
   type AiStateResponse,
   type MiHttpTransport,
 } from '@miband-pulse/core';
+import { createMobileAiRouteHandler } from '../native/aiRoutes';
 import { InMemoryAiSecretStore, NativeAiSecretStore } from '../native/aiSecretStore';
-import { InMemoryMobileAiStore, SqliteMobileAiStore } from '../native/aiStore';
+import { InMemoryMobileMealStore } from '../native/mealStore';
 import { createMobileBackendAdapter } from '../native/mobileBackend';
+import { InMemoryMobileAiStore, SqliteMobileAiStore } from '../native/aiStore';
 import { InMemoryCredentialStore } from '../native/secureCredentials';
 import { InMemoryHealthStore, type SqliteExecutor } from '../native/sqliteStore';
 
@@ -171,7 +173,7 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
         presetId: 'gemini',
         baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
         model: 'gemini-2.5-flash',
-        visionModel: 'gemini-2.5-flash',
+        visionModel: null,
         apiKey: 'AIza-mobile',
         consentAccepted: true,
         setActive: true,
@@ -233,6 +235,7 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
 
     expect(androidPlugin).toContain('followRedirects(false)');
     expect(androidPlugin).toContain('CookieJar.NO_COOKIES');
+    expect(androidPlugin).toContain('Math.min(timeoutMs, 10_000)');
     expect(mainActivity).toContain('registerPlugin(AiHttpPlugin.class)');
     expect(iosPlugin).toContain('CAPBridgedPlugin');
     expect(iosPlugin).toContain('URLSessionConfiguration.ephemeral');
@@ -245,6 +248,14 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
     expect(iosPlugin).toContain('infoBlockCount');
     expect(iosPlugin).toContain('[weak self, weak conn]');
     expect(iosPlugin).toContain('rawKey.utf8.allSatisfy');
+    expect(iosPlugin).toContain('AI_ADDRCONFIG');
+    expect(iosPlugin).toContain('lookupPublicIpsOnce');
+    expect(iosPlugin).toContain('interleaveAddresses');
+    expect(iosPlugin).toContain('gunzipBounded');
+    expect(iosPlugin).toContain('inflateReset');
+    expect(iosPlugin).toContain('systemUptime');
+    expect(iosPlugin).toContain('scheduleAttemptTimer');
+    expect(iosPlugin).toContain('.ETIMEDOUT');
     expect(iosBridge).toContain('AiHttpPlugin()');
     expect(pbxproj).toContain('AiHttpPlugin.swift');
     expect(aiStoreSrc).not.toContain('.execute(');
@@ -296,5 +307,52 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
       () => true,
     );
     expect(skipped).toBeNull();
+
+    // Aborting while resolveDraftCredentials awaits getProfile cancels immediately without hitting getKeyForOrigin
+    let getKeyCalls = 0;
+    let rejectProfile!: (err: Error) => void;
+    const stalledStore: typeof mem = Object.assign(Object.create(Object.getPrototypeOf(mem)), mem, {
+      getProfile: () => new Promise((_r, rej) => { rejectProfile = rej; }),
+      getKeyForOrigin: async () => {
+        getKeyCalls += 1;
+        return 'sk-valid';
+      },
+    });
+    const routes = createMobileAiRouteHandler({
+      aiStore: stalledStore,
+      aiTransport: { async request() { throw new Error('should not call transport'); } },
+      mealStore: new InMemoryMobileMealStore(),
+      platform: 'ios',
+    });
+    const abortCtrl = new AbortController();
+    const pending = routes.handle('POST', '/api/ai/models', { profileId: 'openai' }, abortCtrl.signal);
+    abortCtrl.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
+    rejectProfile(new Error('late sqlite error'));
+    await Promise.resolve();
+    expect(getKeyCalls).toBe(0);
+
+    // abortAll() also cancels while resolveDraftCredentials awaits getKeyForOrigin
+    let resolveKeyEntered!: () => void;
+    const keyEntered = new Promise<void>((r) => { resolveKeyEntered = r; });
+    let rejectKey!: (err: Error) => void;
+    const stalledKeyStore: typeof mem = Object.assign(Object.create(Object.getPrototypeOf(mem)), mem, {
+      getKeyForOrigin: () => {
+        resolveKeyEntered();
+        return new Promise((_r, rej) => { rejectKey = rej; });
+      },
+    });
+    const routes2 = createMobileAiRouteHandler({
+      aiStore: stalledKeyStore,
+      aiTransport: { async request() { throw new Error('should not call transport'); } },
+      mealStore: new InMemoryMobileMealStore(),
+      platform: 'ios',
+    });
+    const pendingKey = routes2.handle('POST', '/api/ai/models', { profileId: 'openai' });
+    await keyEntered;
+    routes2.abortAll();
+    await expect(pendingKey).rejects.toMatchObject({ code: 'cancelled' });
+    rejectKey(new Error('late keychain error'));
+    await Promise.resolve();
   });
 });
