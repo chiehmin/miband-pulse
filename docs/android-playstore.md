@@ -24,6 +24,7 @@
   - `dev.cmwang.mibandpulse.tip.latte`（Latte / 一杯拿鐵）
   - `dev.cmwang.mibandpulse.tip.double`（Pour-Over / 一杯手沖）
   - `dev.cmwang.mibandpulse.tip.beans`（Single Origin / 一杯單品）
+- **Google Play 原生評分引導（僅限 Play Store 版本，無新增權限）**：透過原生 `MiReviewPlugin`（`com.google.android.play:review:2.0.2`，採延遲初始化，側載 APK 絕不觸碰 Play Services，且不合併任何新權限）在穩定、無錯誤／無健康警訊／非低恢復日／非跨時區旅行的使用場景（首次記錄 ≥ 5 天且活躍 ≥ 3 個不同日期，90 天冷卻、每版最多 1 次；排除「試用範例資料」預覽與 Nightly）直接呼叫官方 In-App Review 流程（無 Review Gating）；設定頁另常駐中立的「前往 Google Play 評分」直連按鈕，點擊後即停止後續自動彈窗。
 - **官方合規網址**：
   - 隱私權政策：`https://cmwang.dev/miband-pulse/privacy.html`
   - 使用條款：`https://cmwang.dev/miband-pulse/terms.html`

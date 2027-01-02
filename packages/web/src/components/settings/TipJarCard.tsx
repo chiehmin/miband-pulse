@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
 import { type Lang, useCopy } from '../../lib/i18n';
+import { markStoreReviewTipPurchased } from '../../lib/storeReview';
 import {
   getTipStoreDisplayName,
   isTipJarEnabled,
@@ -267,6 +268,9 @@ export function TipJarCard({ lang }: TipJarCardProps) {
       if (result.status === 'cancelled') {
         setOutcome(null);
         return;
+      }
+      if (result.status === 'purchased') {
+        markStoreReviewTipPurchased();
       }
       setOutcome(result);
     },

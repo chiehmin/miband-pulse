@@ -557,4 +557,8 @@ export const zhCN: CopyDict = {
   tipJarErrNetwork: '网络连接异常，请稍后再试',
   tipJarErrInvalid: '无效的赞助项目',
   tipJarErrGeneric: '无法完成赞助，请稍后再试',
+  rateAppTitle: '为 MiBand Pulse 评分',
+  rateAppDesc:
+    '如果 MiBand Pulse 对你的睡眠或训练有帮助，欢迎到 {store} 留下星级与评论，让更多小米手环用户找到我们。',
+  rateAppBtn: '前往 {store} 评分',
 };

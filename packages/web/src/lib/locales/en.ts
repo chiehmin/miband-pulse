@@ -573,4 +573,8 @@ export const en: CopyDict = {
   tipJarErrNetwork: 'Network error. Please try again later.',
   tipJarErrInvalid: 'Invalid tip item.',
   tipJarErrGeneric: 'Unable to complete the tip. Please try again later.',
+  rateAppTitle: 'Rate MiBand Pulse',
+  rateAppDesc:
+    'Find MiBand Pulse helpful for your sleep or training? Leaving a quick rating on {store} helps other Xiaomi Band users discover it.',
+  rateAppBtn: 'Rate on {store}',
 };

@@ -17,6 +17,7 @@
 		9582B6852FE996820072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6842FE996800072D4E8 /* SceneDelegate.swift */; };
 		A1B2C3D42FE997020072D4E8 /* MiHttpPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42FE997010072D4E8 /* MiHttpPlugin.swift */; };
 		A1B2C3D42FE997080072D4E8 /* MiBillingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42FE997070072D4E8 /* MiBillingPlugin.swift */; };
+		A1B2C3D42FE9970A0072D4E8 /* MiReviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42FE997090072D4E8 /* MiReviewPlugin.swift */; };
 		A1B2C3D42FE997040072D4E8 /* AppBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42FE997030072D4E8 /* AppBridgeViewController.swift */; };
 		A1B2C3D42FE997060072D4E8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42FE997050072D4E8 /* PrivacyInfo.xcprivacy */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
@@ -35,6 +36,7 @@
 		9582B6842FE996800072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A1B2C3D42FE997010072D4E8 /* MiHttpPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiHttpPlugin.swift; sourceTree = "<group>"; };
 		A1B2C3D42FE997070072D4E8 /* MiBillingPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiBillingPlugin.swift; sourceTree = "<group>"; };
+		A1B2C3D42FE997090072D4E8 /* MiReviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiReviewPlugin.swift; sourceTree = "<group>"; };
 		A1B2C3D42FE997030072D4E8 /* AppBridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBridgeViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D42FE997050072D4E8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -86,6 +88,7 @@
 				9582B6842FE996800072D4E8 /* SceneDelegate.swift */,
 				A1B2C3D42FE997010072D4E8 /* MiHttpPlugin.swift */,
 				A1B2C3D42FE997070072D4E8 /* MiBillingPlugin.swift */,
+				A1B2C3D42FE997090072D4E8 /* MiReviewPlugin.swift */,
 				A1B2C3D42FE997030072D4E8 /* AppBridgeViewController.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -231,6 +234,7 @@
 				9582B6852FE996820072D4E8 /* SceneDelegate.swift in Sources */,
 				A1B2C3D42FE997020072D4E8 /* MiHttpPlugin.swift in Sources */,
 				A1B2C3D42FE997080072D4E8 /* MiBillingPlugin.swift in Sources */,
+				A1B2C3D42FE9970A0072D4E8 /* MiReviewPlugin.swift in Sources */,
 				A1B2C3D42FE997040072D4E8 /* AppBridgeViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -17,6 +17,7 @@ import {
   saveSession,
 } from './lib/connection';
 import { IS_DEMO_MODE } from './lib/demoMode';
+import { CAN_SHOW_STORE_UI_BUILD } from './lib/distribution';
 import {
   copy,
   ensureLocaleLoaded,
@@ -34,6 +35,11 @@ import {
   type MobileSyncState,
 } from './lib/localAdapter';
 import { applyTheme, resolveInitialTheme, subscribeSystemTheme, type Theme } from './lib/theme';
+import {
+  buildStoreReviewPromptSnapshot,
+  maybeRequestStoreReview,
+  recordStoreReviewActiveDay,
+} from './lib/storeReview';
 import type { AuthUser, FamilyMemberSummary } from './lib/types';
 import { AppHeader, type AppTab } from './components/layout/AppHeader';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
@@ -501,6 +507,40 @@ export function App() {
       sendHeartbeat();
     }
   }, [api, session, dayData, effectiveSyncing, sendHeartbeat]);
+
+  // Track active calendar days on native store builds and quietly trigger the official
+  // OS rating prompt during calm, healthy, established sessions (zero custom pre-gating).
+  useEffect(() => {
+    if (!CAN_SHOW_STORE_UI_BUILD || !session || samplePreview) return;
+    recordStoreReviewActiveDay();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        recordStoreReviewActiveDay();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [session, samplePreview]);
+
+  useEffect(() => {
+    if (!CAN_SHOW_STORE_UI_BUILD || !session || samplePreview) return;
+    if (tab !== 'today' && tab !== 'trends') return;
+    if (!dayData || effectiveSyncing || Boolean(actionError)) return;
+    const timer = window.setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      const hasOpenDialog =
+        typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]'));
+      const snapshot = buildStoreReviewPromptSnapshot({
+        dayData,
+        syncing: effectiveSyncing,
+        hasActionError: Boolean(actionError),
+        samplePreview,
+        hasOpenDialog,
+      });
+      void maybeRequestStoreReview(snapshot);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [session, samplePreview, tab, dayData, effectiveSyncing, actionError]);
 
   // Handle native hardware back button (Android): return to Today tab before exiting
   useEffect(() => {

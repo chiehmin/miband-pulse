@@ -16,6 +16,7 @@
 - **Privacy Manifest**：`packages/mobile/ios/App/App/PrivacyInfo.xcprivacy` 已註冊於 Xcode target Resources，宣告 `NSPrivacyTracking = false`、`UserDefaults` 必要原因 API（`CA92.1`），以及非關聯身分之產品互動、診斷、隨機 Device ID 與選用約略定位。
 - **Info.plist**：`ITSAppUsesNonExemptEncryption = false`、`NSLocationWhenInUseUsageDescription`、`CFBundleLocalizations = ["zh-Hant", "zh-Hans", "en"]`。
 - **對外合規網頁**：`https://cmwang.dev/miband-pulse/{privacy,terms,support}.html`（並於 App 設定頁直接提供連結與非醫療免責聲明）。
+- **App Store 原生評分引導（僅限 App Store 版本，無 Review Gating）**：透過原生 `MiReviewPlugin`（iOS 16+ `AppStore.requestReview(in:)`、iOS 15 降級 `SKStoreReviewController`，無須 `.entitlements`）在已連線且無錯誤／無健康警訊／非低恢復日／非跨時區旅行的穩定使用場景（首次記錄 ≥ 5 天且活躍 ≥ 3 個不同日期，90 天冷卻、每版最多 1 次；排除「試用範例資料」預覽與 Nightly）直接呼叫官方評分窗；設定頁另常駐中立的「前往 App Store 評分」直連按鈕（`?action=write-review`），點擊後即停止後續自動彈窗。
 - **範例預覽模式**：未登入時可點選首頁「試用範例資料」體驗完整 60 天示範數據（零網路請求、零統計）。
 
 ---

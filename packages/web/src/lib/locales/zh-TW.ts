@@ -555,4 +555,8 @@ export const zhTW = {
   tipJarErrNetwork: '網路連線異常，請稍後再試',
   tipJarErrInvalid: '無效的贊助項目',
   tipJarErrGeneric: '無法完成贊助，請稍後再試',
+  rateAppTitle: '為 MiBand Pulse 評分',
+  rateAppDesc:
+    '如果 MiBand Pulse 對你的睡眠或訓練有幫助，歡迎到 {store} 留下星等與評論，讓更多小米手環使用者找到我們。',
+  rateAppBtn: '前往 {store} 評分',
 } as const;

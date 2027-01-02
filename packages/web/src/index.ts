@@ -32,3 +32,8 @@ export {
   type NativeTipPurchaseResult,
   type TipJarAdapter,
 } from './lib/tipJar';
+export {
+  registerStoreReviewAdapter,
+  type StoreReviewAdapter,
+  type StoreReviewResult,
+} from './lib/storeReview';

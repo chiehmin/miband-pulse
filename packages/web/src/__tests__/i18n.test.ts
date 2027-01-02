@@ -160,6 +160,7 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'travelTitle',
       'activityTitle',
       'comparisonTitle',
+      'rateAppTitle',
     ];
 
     const compactLabelsAndBtns: CopyKey[] = [

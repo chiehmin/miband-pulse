@@ -42,10 +42,12 @@ export const IS_STORE_BUILD: boolean =
     import.meta.env.VITE_DISTRIBUTION_CHANNEL === 'appstore');
 
 /**
- * Compile-time guard allowing Rollup/Vite to tree-shake in-app tip jar UI out of
- * web, public Demo, and sideload production bundles while staying active in tests.
+ * Compile-time guard allowing Rollup/Vite to tree-shake store-only UI (IAP tip jar,
+ * store review card/prompt) out of web, public Demo, and sideload production bundles
+ * while staying active in tests.
  */
-export const CAN_SHOW_TIP_JAR_BUILD: boolean = IS_TEST_ENV || IS_STORE_BUILD;
+export const CAN_SHOW_STORE_UI_BUILD: boolean = IS_TEST_ENV || IS_STORE_BUILD;
+export const CAN_SHOW_TIP_JAR_BUILD: boolean = CAN_SHOW_STORE_UI_BUILD;
 
 export interface DistributionConfigTestOverride {
   channel?: DistributionChannel | string | null;
