@@ -9,9 +9,11 @@ import {
   isAiProfileConsentedForOrigin,
   isAiProfileReady,
   isAiProviderPresetId,
+  isAiReasoningEffort,
   type AiChatEntry,
   type AiErrorCode,
   type AiProfile,
+  type AiReasoningEffort,
   type AiStateResponse,
   type NormalizedUpsertAiProfile,
 } from '@miband-pulse/core';
@@ -44,6 +46,12 @@ export interface MobileAiStore {
     opts: MobileAiRuntimeOptions,
     nowSec?: number,
   ): Promise<{ profile: AiProfile; state: AiStateResponse }>;
+  updateProfileReasoningEffort(
+    id: string,
+    reasoningEffort: AiReasoningEffort,
+    opts: MobileAiRuntimeOptions,
+    nowSec?: number,
+  ): Promise<{ profile: AiProfile; state: AiStateResponse }>;
   clearProfileKey(id: string, opts: MobileAiRuntimeOptions): Promise<AiStateResponse>;
   deleteProfile(id: string, opts: MobileAiRuntimeOptions): Promise<AiStateResponse>;
   getKeyForOrigin(profileId: string, expectedOrigin: string): Promise<string | null>;
@@ -67,6 +75,7 @@ interface RawAiProfileRow {
   model: string;
   vision_model: string | null;
   vision_profile_id: string | null;
+  reasoning_effort: string | null;
   allow_local_network: number;
   key_origin: string | null;
   consented_at: number | null;
@@ -129,6 +138,7 @@ function mapRawProfile(row: RawAiProfileRow): AiProfile {
     model: String(row.model),
     visionModel: row.vision_model || null,
     visionProfileId: row.vision_profile_id || null,
+    reasoningEffort: isAiReasoningEffort(row.reasoning_effort) ? row.reasoning_effort : 'auto',
     allowLocalNetwork: row.allow_local_network === 1,
     requiresApiKey: preset.requiresApiKey,
     hasApiKey: Boolean(row.key_origin),
@@ -181,7 +191,7 @@ export class SqliteMobileAiStore implements MobileAiStore {
   private async listProfilesInternal(): Promise<AiProfile[]> {
     const rows = await this.sql.query<RawAiProfileRow>(
       `SELECT id, name, preset_id, dialect, base_url, origin, model, vision_model,
-              vision_profile_id, allow_local_network, key_origin,
+              vision_profile_id, reasoning_effort, allow_local_network, key_origin,
               consented_at, consented_origin, created_at, updated_at
        FROM ai_profiles ORDER BY created_at ASC, id ASC`,
     );
@@ -191,7 +201,7 @@ export class SqliteMobileAiStore implements MobileAiStore {
   async getProfile(id: string): Promise<AiProfile | null> {
     const rows = await this.sql.query<RawAiProfileRow>(
       `SELECT id, name, preset_id, dialect, base_url, origin, model, vision_model,
-              vision_profile_id, allow_local_network, key_origin,
+              vision_profile_id, reasoning_effort, allow_local_network, key_origin,
               consented_at, consented_origin, created_at, updated_at
        FROM ai_profiles WHERE id = ? LIMIT 1`,
       [id],
@@ -351,15 +361,18 @@ export class SqliteMobileAiStore implements MobileAiStore {
         await this.secrets.save(id, shouldWriteSecret);
       }
 
+      const nextEffort: AiReasoningEffort =
+        input.reasoningEffort !== undefined ? input.reasoningEffort : (existing?.reasoningEffort ?? 'auto');
+      const nextEffortCol = nextEffort === 'auto' ? null : nextEffort;
       const createdAt = existing ? existing.createdAt : nowSec;
       try {
         await this.sql.run(
           `INSERT INTO ai_profiles (
             id, name, preset_id, dialect, base_url, origin, model,
-            vision_model, vision_profile_id, allow_local_network,
+            vision_model, vision_profile_id, reasoning_effort, allow_local_network,
             api_key_enc, key_origin, consented_at, consented_origin,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             preset_id = excluded.preset_id,
@@ -369,6 +382,7 @@ export class SqliteMobileAiStore implements MobileAiStore {
             model = excluded.model,
             vision_model = excluded.vision_model,
             vision_profile_id = excluded.vision_profile_id,
+            reasoning_effort = excluded.reasoning_effort,
             allow_local_network = excluded.allow_local_network,
             api_key_enc = NULL,
             key_origin = excluded.key_origin,
@@ -385,6 +399,7 @@ export class SqliteMobileAiStore implements MobileAiStore {
             input.model,
             input.visionModel,
             visionProfileId,
+            nextEffortCol,
             input.allowLocalNetwork ? 1 : 0,
             nextKeyOrigin,
             nextConsentedAt,
@@ -416,6 +431,24 @@ export class SqliteMobileAiStore implements MobileAiStore {
 
       const saved = (await this.getProfile(id))!;
       return { profile: saved, state: await this.getStateInternal(opts) };
+    });
+  }
+
+  updateProfileReasoningEffort(
+    id: string,
+    reasoningEffort: AiReasoningEffort,
+    opts: MobileAiRuntimeOptions,
+    nowSec = Math.floor(Date.now() / 1000),
+  ): Promise<{ profile: AiProfile; state: AiStateResponse }> {
+    return this.enqueue(async () => {
+      const col = reasoningEffort === 'auto' ? null : reasoningEffort;
+      const res = await this.sql.run(
+        'UPDATE ai_profiles SET reasoning_effort = ?, updated_at = ? WHERE id = ?',
+        [col, nowSec, id],
+      );
+      if (res.changes === 0) throw new AiError('not_found', 'AI profile not found.');
+      const profile = (await this.getProfile(id))!;
+      return { profile, state: await this.getStateInternal(opts) };
     });
   }
 
@@ -725,6 +758,8 @@ export class InMemoryMobileAiStore implements MobileAiStore {
           input.visionProfileId && this.profiles.has(input.visionProfileId)
             ? input.visionProfileId
             : null,
+        reasoningEffort:
+          input.reasoningEffort !== undefined ? input.reasoningEffort : (existing?.reasoningEffort ?? 'auto'),
         allowLocalNetwork: input.allowLocalNetwork,
         requiresApiKey: input.requiresApiKey,
         hasApiKey: Boolean(keyOrigin),
@@ -742,6 +777,21 @@ export class InMemoryMobileAiStore implements MobileAiStore {
         this.enabled = false;
       }
       return { profile: { ...profile }, state: this.getStateInternal(opts) };
+    });
+  }
+
+  updateProfileReasoningEffort(
+    id: string,
+    reasoningEffort: AiReasoningEffort,
+    opts: MobileAiRuntimeOptions,
+    nowSec = Math.floor(Date.now() / 1000),
+  ): Promise<{ profile: AiProfile; state: AiStateResponse }> {
+    return this.enqueue(async () => {
+      const existing = this.profiles.get(id);
+      if (!existing) throw new AiError('not_found', 'AI profile not found.');
+      const updated: AiProfile = { ...existing, reasoningEffort, updatedAt: nowSec };
+      this.profiles.set(id, updated);
+      return { profile: { ...updated }, state: this.getStateInternal(opts) };
     });
   }
 

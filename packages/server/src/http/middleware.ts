@@ -57,7 +57,7 @@ export function registerBaseMiddleware(app: Hono<AppEnv>, deps: RouteDeps): void
           if (origin && allowedOrigins.includes(origin)) return origin;
           return '';
         },
-        allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowHeaders: ['Content-Type', 'Authorization', 'If-None-Match'],
         exposeHeaders: ['ETag', 'Retry-After'],
         maxAge: 86400,
@@ -70,7 +70,7 @@ export function registerBaseMiddleware(app: Hono<AppEnv>, deps: RouteDeps): void
     const method = c.req.method.toUpperCase();
     if (
       !auth.isAuthRequired() &&
-      (method === 'POST' || method === 'PUT' || method === 'DELETE')
+      (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE')
     ) {
       const reqOrigin = c.req.header('origin');
       const explicitlyAllowedOrigin =

@@ -5,9 +5,11 @@ import {
   getAiProviderPreset,
   isAiDialect,
   isAiProviderPresetId,
+  isAiReasoningEffort,
   type AiDialect,
   type AiProfile,
   type AiProviderPresetId,
+  type AiReasoningEffort,
 } from './types.js';
 import { normalizeAiProfileId, validateAiBaseUrl } from './url.js';
 
@@ -26,6 +28,8 @@ export interface NormalizedUpsertAiProfile {
   model: string;
   visionModel: string | null;
   visionProfileId: string | null;
+  /** `undefined` = preserve existing profile preference (defaults to `'auto'` on insert). */
+  reasoningEffort: AiReasoningEffort | undefined;
   allowLocalNetwork: boolean;
   requiresApiKey: boolean;
   /** `undefined` = keep existing key (only valid if origin unchanged); `string` = replace; `null` = clear. */
@@ -112,6 +116,17 @@ export function normalizeUpsertAiProfileInput(
     }
   }
 
+  let reasoningEffort: AiReasoningEffort | undefined;
+  if (raw.reasoningEffort !== undefined) {
+    if (raw.reasoningEffort === null || raw.reasoningEffort === '') {
+      reasoningEffort = 'auto';
+    } else if (isAiReasoningEffort(raw.reasoningEffort)) {
+      reasoningEffort = raw.reasoningEffort;
+    } else {
+      return { ok: false, error: 'Invalid reasoningEffort.' };
+    }
+  }
+
   let apiKeyAction: NormalizedUpsertAiProfile['apiKeyAction'] = { kind: 'keep' };
   if (raw.apiKey !== undefined) {
     if (raw.apiKey === null) {
@@ -141,6 +156,7 @@ export function normalizeUpsertAiProfileInput(
       model,
       visionModel,
       visionProfileId,
+      reasoningEffort,
       allowLocalNetwork,
       requiresApiKey: preset.requiresApiKey,
       apiKeyAction,

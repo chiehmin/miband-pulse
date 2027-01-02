@@ -346,3 +346,38 @@ export function cancelAllAiChats(): void {
   }
   activeControllers.clear();
 }
+
+const aiStateVersions = new WeakMap<PulseApiClient, { next: number; applied: number }>();
+
+function getAiStateVersion(api: PulseApiClient): { next: number; applied: number } {
+  let rec = aiStateVersions.get(api);
+  if (!rec) {
+    rec = { next: 0, applied: 0 };
+    aiStateVersions.set(api, rec);
+  }
+  return rec;
+}
+
+/** Reserves a monotonic sequence number before an async AI state read or mutation starts. */
+export function claimAiStateVersion(api: PulseApiClient): number {
+  const rec = getAiStateVersion(api);
+  rec.next += 1;
+  return rec.next;
+}
+
+/**
+ * Commits an AI state write when it is strictly newer than the last applied version for `api`.
+ * Returns `false` for stale out-of-order responses. Omitting `seq` unconditionally advances.
+ */
+export function commitAiStateVersion(api: PulseApiClient, seq?: number): boolean {
+  const rec = getAiStateVersion(api);
+  if (seq === undefined) {
+    rec.next += 1;
+    rec.applied = rec.next;
+    return true;
+  }
+  if (seq <= rec.applied) return false;
+  rec.applied = seq;
+  if (seq > rec.next) rec.next = seq;
+  return true;
+}

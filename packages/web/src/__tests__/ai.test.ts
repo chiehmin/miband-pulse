@@ -5,7 +5,9 @@ import { MarkdownText } from '../components/ai/MarkdownText';
 import { AiSettingsCard } from '../components/settings/AiSettingsCard';
 import {
   cancelAiChatMessage,
+  claimAiStateVersion,
   clearAiChatHistory,
+  commitAiStateVersion,
   getAiChatStoreSnapshot,
   loadAiChatHistory,
   sendAiChatMessage,
@@ -219,7 +221,7 @@ describe('web BYOK AI helpers, MarkdownText, and Demo gating', () => {
       cardioFitness: { ...emptyDay.cardioFitness, vo2Max: 47.5, fitnessAge: 28, ageDelta: -6 },
     };
     const points = Array.from({ length: 45 }, (_, i) => ({
-      date: `2026-11-${String((i % 30) + 1).padStart(2, '0')}`,
+      date: new Date(Date.UTC(2026, 9, 18 + i)).toISOString().slice(0, 10),
       recoveryScore: 70,
       recoveryZone: 'green' as const,
       strainPct: 50,
@@ -271,12 +273,184 @@ describe('web BYOK AI helpers, MarkdownText, and Demo gating', () => {
     const snapTrends = snap.trends as {
       pointsDays: number;
       fullRangeDays: number;
+      windowSummary: {
+        days: number;
+        recovery: Record<string, number> | null;
+        strainPct: Record<string, number> | null;
+        sleepScore: Record<string, number> | null;
+        sleepMin: Record<string, number> | null;
+        hrvMs: Record<string, number> | null;
+        rhr: Record<string, number> | null;
+        spo2: Record<string, number> | null;
+        stressAvg: Record<string, number> | null;
+        steps: Record<string, number> | null;
+        activeCal: Record<string, number> | null;
+        workouts: {
+          totalCount: number;
+          shownCount: number;
+          totalDurationMin: number;
+          totalDistanceKm: number | null;
+          totalCalories: number | null;
+          bySport: Array<{ sport: string; count: number; durationMin: number; distanceKm: number | null }>;
+          otherSportsCount?: number;
+        };
+      };
       recentWorkouts: Array<{ sport: string }>;
     };
     expect(snapTrends.pointsDays).toBe(30);
     expect(snapTrends.fullRangeDays).toBe(45);
     expect(snapTrends.recentWorkouts).toHaveLength(24);
     expect(snapTrends.recentWorkouts[0].sport).toBe('run_30 script');
+    expect(snapTrends.windowSummary.days).toBe(30);
+    expect(snapTrends.windowSummary.sleepMin).toEqual({
+      count: 30,
+      avg: 440,
+      min: 440,
+      max: 440,
+      recent7dAvg: 440,
+    });
+    expect(snapTrends.windowSummary.hrvMs).toEqual({
+      count: 30,
+      avg: 62,
+      min: 62,
+      max: 62,
+      recent7dAvg: 62,
+    });
+    expect(snapTrends.windowSummary.spo2).toEqual({ count: 30, avg: 98, min: 98, max: 98 });
+    expect(snapTrends.windowSummary.stressAvg).toEqual({ count: 30, avg: 30, min: 30, max: 30 });
+    expect(snapTrends.windowSummary.steps).toEqual({ count: 30, avg: 8000, recent7dAvg: 8000 });
+    expect(snapTrends.windowSummary.activeCal).toEqual({ count: 30, avg: 400, recent7dAvg: 400 });
+    expect(snapTrends.windowSummary.workouts.totalCount).toBe(30);
+    expect(snapTrends.windowSummary.workouts.shownCount).toBe(24);
+    expect(snapTrends.windowSummary.workouts.totalDurationMin).toBe(900);
+    expect(snapTrends.windowSummary.workouts.totalDistanceKm).toBe(150);
+    expect(snapTrends.windowSummary.workouts.totalCalories).toBe(9600);
+    expect(snapTrends.windowSummary.workouts.bySport).toHaveLength(8);
+    expect(snapTrends.windowSummary.workouts.otherSportsCount).toBe(22);
+
+    // Excludes zero/nap-only sleep (<180 min), no-HR strainPct (0 with rawTrimp 0), invalid/out-of-range vitals, and -0
+    const sparsePoints = points.slice(-10).map((pt, i) => ({
+      ...pt,
+      sleepDurationMin: i === 0 ? 0 : i === 1 ? 45 : i === 2 ? 400 : 480,
+      hrvMs: i === 0 ? 0 : i === 1 ? 4 : i === 2 ? 50 : 70,
+      restingHrBpm: i === 0 ? -5 : i === 1 ? 200 : 54,
+      spo2Avg: i === 0 ? 0 : 98,
+      stressAvg: i === 0 ? 0 : 30,
+      recoveryScore: i === 0 ? -1 : i === 1 ? Number.NaN : 70,
+      strainPct: i === 0 ? 0 : i === 1 ? -0 : i === 2 ? -5 : 60,
+      rawTrimp: i === 0 ? 0 : i === 1 ? 5 : i === 2 ? 50 : 50,
+    }));
+    const sparseSnap = buildHealthSnapshot(
+      {
+        ...activeDay,
+        recovery: { ...activeDay.recovery, hrvDeltaPct: -0.04 },
+      },
+      { ...trends, points: sparsePoints, workouts: [] } as unknown as TrendsResponse,
+      'zh-TW',
+    )!;
+    const sparseWs = (sparseSnap.trends as typeof snapTrends).windowSummary;
+    expect(sparseWs.sleepMin).toEqual({ count: 8, avg: 470, min: 400, max: 480, recent7dAvg: 480 });
+    expect(sparseWs.hrvMs).toEqual({ count: 8, avg: 67.5, min: 50, max: 70, recent7dAvg: 70 });
+    expect(sparseWs.rhr?.count).toBe(8);
+    expect(sparseWs.spo2?.count).toBe(9);
+    expect(sparseWs.stressAvg?.count).toBe(9);
+    expect(sparseWs.recovery?.count).toBe(8);
+    expect(sparseWs.strainPct?.count).toBe(8); // i=1 (-0% with rawTrimp=5 -> +0) + i=3..9 (60%); i=0 and i=2 (-5%) excluded
+    expect(Object.is(sparseWs.strainPct?.min, 0)).toBe(true);
+    expect(
+      Object.is((sparseSnap.day as { recovery: { hrvDeltaPct: number } }).recovery.hrvDeltaPct, 0),
+    ).toBe(true);
+    expect(sparseWs.workouts).toEqual({
+      totalCount: 0,
+      shownCount: 0,
+      totalDurationMin: 0,
+      totalDistanceKm: null,
+      totalCalories: null,
+      bySport: [],
+    });
+
+    // <= 7 points omits recent7dAvg; > 7 points with empty trailing 7 days omits recent7dAvg but preserves avg; all-null returns null
+    const sevenSnap = buildHealthSnapshot(
+      activeDay,
+      { ...trends, points: points.slice(-7).map((p) => ({ ...p, hrvMs: null })), workouts: [] } as unknown as TrendsResponse,
+      'en',
+    )!;
+    const sevenWs = (sevenSnap.trends as typeof snapTrends).windowSummary;
+    expect(sevenWs.sleepMin).not.toHaveProperty('recent7dAvg');
+    expect(sevenWs.hrvMs).toBeNull();
+
+    const staleTrailPoints = points.slice(-10).map((p, i) => ({
+      ...p,
+      hrvMs: i < 2 ? 60 : null,
+    }));
+    const staleTrailSnap = buildHealthSnapshot(
+      activeDay,
+      { ...trends, points: staleTrailPoints, workouts: [] } as unknown as TrendsResponse,
+      'en',
+    )!;
+    expect((staleTrailSnap.trends as typeof snapTrends).windowSummary.hrvMs).toEqual({
+      count: 2,
+      avg: 60,
+      min: 60,
+      max: 60,
+    });
+
+    // bySport grouping, deterministic ASCII tie-break, label fallback, and invalid/mixed workout fields
+    const mixedWorkouts: WorkoutSummary[] = [
+      { ...makeWorkout(1, validDate, 1_790_000_000), sportKey: 'walk', durationSec: 600, distanceM: null, calories: null },
+      { ...makeWorkout(2, validDate, 1_790_000_100), sportKey: 'walk', durationSec: 1200, distanceM: 1500, calories: 100 },
+      { ...makeWorkout(3, validDate, 1_790_000_200), sportKey: 'dance', durationSec: 1800, distanceM: -50, calories: Number.NaN },
+      { ...makeWorkout(4, validDate, 1_790_000_300), sportKey: 'chair_yoga', durationSec: 1800, distanceM: Number.POSITIVE_INFINITY, calories: 80 },
+      { ...makeWorkout(5, validDate, 1_790_000_400), sportKey: '!!!', category: 'cycling', durationSec: -10, distanceM: null, calories: null },
+      { ...makeWorkout(6, validDate, 1_790_000_500), sportKey: '   ', category: '@@@', durationSec: Number.NaN, distanceM: null, calories: null },
+    ];
+    const mixedSnap = buildHealthSnapshot(
+      activeDay,
+      { ...trends, points: points.slice(-7), workouts: mixedWorkouts } as unknown as TrendsResponse,
+      'en',
+    )!;
+    expect((mixedSnap.trends as typeof snapTrends).windowSummary.workouts).toEqual({
+      totalCount: 6,
+      shownCount: 6,
+      totalDurationMin: 90,
+      totalDistanceKm: 1.5,
+      totalCalories: 180,
+      bySport: [
+        { sport: 'walk', count: 2, durationMin: 30, distanceKm: 1.5 },
+        { sport: 'chair_yoga', count: 1, durationMin: 30, distanceKm: null },
+        { sport: 'dance', count: 1, durationMin: 30, distanceKm: null },
+        { sport: 'cycling', count: 1, durationMin: 0, distanceKm: null },
+        { sport: 'other', count: 1, durationMin: 0, distanceKm: null },
+      ],
+    });
+
+    // Worst-case snapshot JSON stays well below AI_MAX_SNAPSHOT_CHARS (32,000)
+    const longDay: DailyOverview = {
+      ...activeDay,
+      hrvRange: { min: 42.3, max: 88.7 },
+      stress: { ...activeDay.stress, sampleCount: 40, avg: 34.5, max: 78, highStressMin: 15, relaxedMin: 200, balanceScore: 82 },
+      healthMonitor: { status: 'flagged', flaggedCount: 3, reasonCodes: ['hrv_low', 'rhr_high', 'spo2_low'], recommendRest: true },
+      travelStatus: { active: true, circadianShiftHours: 8, direction: 'eastbound', daysSinceArrival: 2, remainingAdaptationDays: 4 },
+    } as unknown as DailyOverview;
+    const longWorkouts = Array.from({ length: 30 }, (_, i) => ({
+      ...makeWorkout(i, validDate, 1_790_000_000 - i * 100),
+      sportKey: `${String(i).padStart(2, '0')}_${'a'.repeat(80)}`,
+      category: `cat_${'b'.repeat(80)}`,
+      elevationGainM: 120,
+      heatStressLevel: 'moderate',
+      vo2MaxEstimate: 48.2,
+    })) as unknown as WorkoutSummary[];
+    const worstSnap = buildHealthSnapshot(
+      longDay,
+      {
+        ...trends,
+        hrvStatus: { status: 'balanced', rolling7dGeoMean: 62.1, baselineGeoMean: 60.4, deltaPct: 2.8 },
+        stressHrvCorrelation: { pairedDays: 28, hrvDiffPct: -6.5 },
+        workouts: longWorkouts,
+      } as unknown as TrendsResponse,
+      'zh-TW',
+    )!;
+    expect(JSON.stringify(worstSnap).length).toBeLessThan(32_000);
   });
 
   it('renders MarkdownText safely (https-only links, pipe-less tables, non-table | lines) in linear time', () => {
@@ -392,6 +566,21 @@ describe('web BYOK AI helpers, MarkdownText, and Demo gating', () => {
     );
     expect(expandedHtml).toContain('aria-expanded="true"');
     expect(expandedHtml).toContain('ai-chat-model-input');
+    expect(expandedHtml).toContain('ai-reasoning-effort-select');
+    expect(expandedHtml).toContain('思考程度');
+    for (const val of ['auto', 'none', 'low', 'medium', 'high']) {
+      expect(expandedHtml).toContain(`value="${val}"`);
+    }
+
+    // Per-API AI state version tracking rejects stale out-of-order commits
+    const verApi = new PulseApiClient('');
+    const s1 = claimAiStateVersion(verApi);
+    const s2 = claimAiStateVersion(verApi);
+    expect(commitAiStateVersion(verApi, s2)).toBe(true);
+    expect(commitAiStateVersion(verApi, s1)).toBe(false);
+    const s3 = claimAiStateVersion(verApi);
+    expect(commitAiStateVersion(verApi)).toBe(true); // unconditional commit (e.g. Settings PUT)
+    expect(commitAiStateVersion(verApi, s3)).toBe(false);
     expect(expandedHtml).not.toContain('飲食照片辨識');
     expect(expandedHtml).not.toContain('視覺模型');
 

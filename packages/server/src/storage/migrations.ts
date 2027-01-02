@@ -3,6 +3,7 @@ import {
   buildLegacyDropIndexStatements,
   buildMetricSchemaStatements,
   DEFAULT_USER_ID,
+  AI_PROFILE_COLUMN_ADDITIONS,
   SCHEMA_VERSION,
   SLEEP_COLUMN_ADDITIONS,
   WORKOUT_COLUMN_ADDITIONS,
@@ -190,6 +191,17 @@ export function runServerMigrations(
   for (const [col, type] of WORKOUT_COLUMN_ADDITIONS) {
     if (!workoutCols.has(col)) {
       db.exec(`ALTER TABLE workouts ADD COLUMN ${col} ${type};`);
+    }
+  }
+
+  const aiProfileCols = new Set(
+    (db.prepare('PRAGMA table_info(ai_profiles)').all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  for (const [col, type] of AI_PROFILE_COLUMN_ADDITIONS) {
+    if (!aiProfileCols.has(col)) {
+      db.exec(`ALTER TABLE ai_profiles ADD COLUMN ${col} ${type};`);
     }
   }
 

@@ -16,6 +16,7 @@ import { useDismissableOverlay } from '../../hooks/useDismissableOverlay';
 import { useSwipeToDismiss } from '../../hooks/useSwipeToDismiss';
 import {
   cancelAiChatMessage,
+  claimAiStateVersion,
   clearAiChatHistory,
   dismissAiChatError,
   getAiChatStoreSnapshot,
@@ -27,16 +28,19 @@ import {
 } from '../../lib/ai/chatController';
 import { formatAiError } from '../../lib/ai/errors';
 import { buildHealthSnapshot } from '../../lib/ai/snapshot';
-import type { PulseApiClient } from '../../lib/api';
+import { ApiAuthError, type PulseApiClient } from '../../lib/api';
 import { lockBodyScroll } from '../../lib/bodyScrollLock';
 import { type Lang, useCopy } from '../../lib/i18n';
 import { SUPPORT_URL } from '../../lib/legalLinks';
 import {
   AI_MAX_CHAT_INPUT_LENGTH,
+  AI_REASONING_EFFORTS,
+  type AiReasoningEffort,
   type AiStateResponse,
   type DailyOverview,
   getAiProviderPreset,
   isAiProfileReady,
+  isAiReasoningEffort,
   type TrendsResponse,
 } from '../../lib/types';
 import { MarkdownText } from './MarkdownText';
@@ -53,6 +57,11 @@ interface AiAssistantModalProps {
   onClose: () => void;
   onOpenSettings: () => void;
   onOpenAiSettings: () => void;
+  onAiStateChanged?: (
+    next: AiStateResponse,
+    sourceApi?: PulseApiClient,
+    mutationSeq?: number,
+  ) => void;
   onUnauthorized?: () => void;
 }
 
@@ -73,6 +82,7 @@ export function AiAssistantModal({
   onClose,
   onOpenSettings,
   onOpenAiSettings,
+  onAiStateChanged,
   onUnauthorized,
 }: AiAssistantModalProps) {
   const t = useCopy(lang);
@@ -94,6 +104,17 @@ export function AiAssistantModal({
   const [confirmClear, setConfirmClear] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [updatingEffort, setUpdatingEffort] = useState(false);
+  const [effortError, setEffortError] = useState<unknown>(null);
+  const mountedRef = useRef(true);
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const onAiStateChangedRef = useRef(onAiStateChanged);
+  onAiStateChangedRef.current = onAiStateChanged;
+  const updatingEffortRef = useRef(false);
+  const effortSelectRef = useRef<HTMLSelectElement | null>(null);
+  const effortWasFocusedRef = useRef(false);
+  const prevUpdatingEffortRef = useRef(false);
   const [viewportBox, setViewportBox] = useState<{
     height: number;
     offsetTop: number;
@@ -137,9 +158,48 @@ export function AiAssistantModal({
   }, [open, api, ready, onUnauthorized]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    updatingEffortRef.current = false;
+    effortWasFocusedRef.current = false;
+    setUpdatingEffort(false);
+    setEffortError(null);
+  }, [api]);
+
+  useEffect(() => {
+    if (chat.error) setEffortError(null);
+  }, [chat.error]);
+
+  useEffect(() => {
+    if (prevUpdatingEffortRef.current && !updatingEffort) {
+      const shouldRestore = effortWasFocusedRef.current;
+      effortWasFocusedRef.current = false;
+      if (
+        shouldRestore &&
+        open &&
+        typeof document !== 'undefined' &&
+        document.activeElement === document.body
+      ) {
+        if (effortSelectRef.current && !effortSelectRef.current.disabled) {
+          effortSelectRef.current.focus({ preventScroll: true });
+        } else {
+          panelRef.current?.focus({ preventScroll: true });
+        }
+      }
+    }
+    prevUpdatingEffortRef.current = updatingEffort;
+  }, [open, updatingEffort]);
+
+  useEffect(() => {
     if (!open) {
       setConfirmClear(false);
       setPreviewOpen(false);
+      setEffortError(null);
       didInitialBottomRef.current = false;
       prevConfirmClearRef.current = false;
       setViewportBox(null);
@@ -289,10 +349,12 @@ export function AiAssistantModal({
         !dataLoading &&
         !chat.loadingHistory &&
         !chat.sending &&
-        !chat.clearing,
+        !chat.clearing &&
+        !updatingEffort,
     ) && chat.draft.trim().length > 0;
   const showClear = (chat.messages.length > 0 || Boolean(chat.error)) && !chat.sending;
-  const errorText = chat.error ? formatAiError(chat.error, t) : null;
+  const activeError = effortError ?? chat.error;
+  const errorText = activeError ? formatAiError(activeError, t) : null;
 
   const quickPrompts = [
     t.aiModalQuickPrompt1,
@@ -318,13 +380,16 @@ export function AiAssistantModal({
       dataLoading ||
       chat.loadingHistory ||
       chat.sending ||
-      chat.clearing
+      chat.clearing ||
+      updatingEffort ||
+      updatingEffortRef.current
     ) {
       return;
     }
     const text = (questionOverride ?? chat.draft).trim();
     if (!text) return;
     setConfirmClear(false);
+    setEffortError(null);
     setAnnouncement(t.aiModalAnnounceSending);
     void sendAiChatMessage(
       api,
@@ -339,9 +404,66 @@ export function AiAssistantModal({
     window.requestAnimationFrame(scrollToBottomNow);
   }
 
+  function reasoningShortLabel(level: AiReasoningEffort): string {
+    switch (level) {
+      case 'none':
+        return t.aiReasoningNoneShort;
+      case 'low':
+        return t.aiReasoningLow;
+      case 'medium':
+        return t.aiReasoningMedium;
+      case 'high':
+        return t.aiReasoningHigh;
+      default:
+        return t.aiReasoningAutoShort;
+    }
+  }
+
+  async function handleChangeReasoningEffort(raw: string) {
+    if (!isAiReasoningEffort(raw)) return;
+    if (
+      !api ||
+      !aiState ||
+      !activeProfile ||
+      !onAiStateChanged ||
+      chat.sending ||
+      chat.clearing ||
+      updatingEffortRef.current ||
+      activeProfile.reasoningEffort === raw
+    ) {
+      return;
+    }
+    updatingEffortRef.current = true;
+    effortWasFocusedRef.current =
+      typeof document !== 'undefined' && document.activeElement === effortSelectRef.current;
+    const activeApi = api;
+    const seq = claimAiStateVersion(activeApi);
+    setUpdatingEffort(true);
+    setEffortError(null);
+    try {
+      const res = await activeApi.patchAiProfileReasoningEffort(activeProfile.id, raw);
+      // Forward persisted state even if the modal closed mid-request; App verifies `sourceApi`
+      // and monotonic `seq` so stale or cross-session responses are safely discarded.
+      onAiStateChangedRef.current?.(res.state, activeApi, seq);
+    } catch (err) {
+      if (!mountedRef.current || apiRef.current !== activeApi) return;
+      if (err instanceof ApiAuthError) {
+        onUnauthorized?.();
+        return;
+      }
+      setEffortError(err);
+    } finally {
+      if (mountedRef.current && apiRef.current === activeApi) {
+        updatingEffortRef.current = false;
+        setUpdatingEffort(false);
+      }
+    }
+  }
+
   async function handleConfirmClear() {
     if (!api || chat.clearing) return;
     setConfirmClear(false);
+    setEffortError(null);
     const cleared = await clearAiChatHistory(api, onUnauthorized);
     if (cleared) setAnnouncement(t.aiModalAnnounceCleared);
   }
@@ -488,6 +610,58 @@ export function AiAssistantModal({
                   {reportDate} · {t.aiModalContextWindow}
                 </span>
               )}
+              {onAiStateChanged ? (
+                (() => {
+                  const effortDisabled = !api || chat.sending || chat.clearing || updatingEffort;
+                  return (
+                    <label
+                      className={`relative inline-flex shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded-full bg-zinc-200/70 px-2 py-0.5 font-medium text-zinc-700 transition focus-within:ring-2 focus-within:ring-emerald-500/50 dark:bg-zinc-800 dark:text-zinc-200 ${
+                        effortDisabled
+                          ? 'opacity-50'
+                          : 'hover:bg-zinc-200 dark:hover:bg-zinc-700/80'
+                      }`}
+                    >
+                      <span aria-hidden="true">
+                        {t.aiReasoningLabel}: {reasoningShortLabel(activeProfile.reasoningEffort)}
+                      </span>
+                      {updatingEffort ? (
+                        <Loader2 className="h-3 w-3 shrink-0 animate-spin opacity-70" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+                      )}
+                      <select
+                        ref={effortSelectRef}
+                        aria-label={t.aiReasoningLabel}
+                        aria-busy={updatingEffort || undefined}
+                        value={activeProfile.reasoningEffort}
+                        disabled={effortDisabled}
+                        onChange={(e) => void handleChangeReasoningEffort(e.target.value)}
+                        className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0 disabled:cursor-not-allowed"
+                      >
+                        {AI_REASONING_EFFORTS.map((level) => (
+                          <option key={level} value={level}>
+                            {level === 'auto'
+                              ? t.aiReasoningAuto
+                              : level === 'none'
+                                ? t.aiReasoningNone
+                                : level === 'low'
+                                  ? t.aiReasoningLow
+                                  : level === 'medium'
+                                    ? t.aiReasoningMedium
+                                    : t.aiReasoningHigh}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })()
+              ) : (
+                activeProfile.reasoningEffort !== 'auto' && (
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-zinc-200/70 px-2 py-0.5 font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    {t.aiReasoningLabel}: {reasoningShortLabel(activeProfile.reasoningEffort)}
+                  </span>
+                )
+              )}
               {!isToday && reportDate && (
                 <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
                   {t.aiModalPastDateNote.replace('{date}', reportDate)}
@@ -591,6 +765,7 @@ export function AiAssistantModal({
                       chat.clearing ||
                       chat.loadingHistory ||
                       dataLoading ||
+                      updatingEffort ||
                       !healthSnapshot
                     }
                     onClick={() => handleSend(prompt)}
@@ -677,7 +852,10 @@ export function AiAssistantModal({
             <span className="min-w-0 leading-relaxed">{errorText}</span>
             <button
               type="button"
-              onClick={() => dismissAiChatError(api)}
+              onClick={() => {
+                setEffortError(null);
+                dismissAiChatError(api);
+              }}
               aria-label={t.dismiss}
               className="shrink-0 rounded p-0.5 hover:bg-rose-500/15"
             >
@@ -693,7 +871,7 @@ export function AiAssistantModal({
               <button
                 key={prompt}
                 type="button"
-                disabled={!api || dataLoading || chat.loadingHistory || chat.clearing}
+                disabled={!api || dataLoading || chat.loadingHistory || chat.clearing || updatingEffort}
                 onClick={() => handleSend(prompt)}
                 className="shrink-0 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-600 hover:border-emerald-500/40 hover:text-emerald-700 disabled:opacity-40 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-emerald-300"
               >

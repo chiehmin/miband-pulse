@@ -10,9 +10,11 @@ import {
   isAiProfileConsentedForOrigin,
   isAiProfileReady,
   isAiProviderPresetId,
+  isAiReasoningEffort,
   type AiChatEntry,
   type AiErrorCode,
   type AiProfile,
+  type AiReasoningEffort,
   type AiStateResponse,
   type NormalizedUpsertAiProfile,
 } from '@miband-pulse/core';
@@ -32,6 +34,7 @@ interface RawAiProfileRow {
   model: string;
   vision_model: string | null;
   vision_profile_id: string | null;
+  reasoning_effort: string | null;
   allow_local_network: number;
   api_key_enc: string | null;
   key_origin: string | null;
@@ -85,6 +88,7 @@ function mapProfileRow(row: RawAiProfileRow): AiProfile {
     model: String(row.model),
     visionModel: row.vision_model || null,
     visionProfileId: row.vision_profile_id || null,
+    reasoningEffort: isAiReasoningEffort(row.reasoning_effort) ? row.reasoning_effort : 'auto',
     allowLocalNetwork: row.allow_local_network === 1,
     requiresApiKey: preset.requiresApiKey,
     hasApiKey: Boolean(row.api_key_enc && row.key_origin),
@@ -129,7 +133,7 @@ export class AiRepository {
     const row = this.db
       .prepare(
         `SELECT id, name, preset_id, dialect, base_url, origin, model, vision_model,
-                vision_profile_id, allow_local_network, api_key_enc, key_origin,
+                vision_profile_id, reasoning_effort, allow_local_network, api_key_enc, key_origin,
                 consented_at, consented_origin, created_at, updated_at
          FROM ai_profiles WHERE user_id = ? AND id = ?`,
       )
@@ -141,7 +145,7 @@ export class AiRepository {
     const rows = this.db
       .prepare(
         `SELECT id, name, preset_id, dialect, base_url, origin, model, vision_model,
-                vision_profile_id, allow_local_network, api_key_enc, key_origin,
+                vision_profile_id, reasoning_effort, allow_local_network, api_key_enc, key_origin,
                 consented_at, consented_origin, created_at, updated_at
          FROM ai_profiles WHERE user_id = ? ORDER BY created_at ASC, id ASC`,
       )
@@ -282,15 +286,23 @@ export class AiRepository {
         if (ref) visionProfileId = ref.id;
       }
 
+      const existingEffort: AiReasoningEffort =
+        existing && isAiReasoningEffort(existing.reasoning_effort)
+          ? existing.reasoning_effort
+          : 'auto';
+      const nextEffort: AiReasoningEffort =
+        input.reasoningEffort !== undefined ? input.reasoningEffort : existingEffort;
+      const nextEffortCol = nextEffort === 'auto' ? null : nextEffort;
+
       const createdAt = existing ? Number(existing.created_at) : nowSec;
       this.db
         .prepare(
           `INSERT INTO ai_profiles (
             user_id, id, name, preset_id, dialect, base_url, origin, model,
-            vision_model, vision_profile_id, allow_local_network,
+            vision_model, vision_profile_id, reasoning_effort, allow_local_network,
             api_key_enc, key_origin, consented_at, consented_origin,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id, id) DO UPDATE SET
             name = excluded.name,
             preset_id = excluded.preset_id,
@@ -300,6 +312,7 @@ export class AiRepository {
             model = excluded.model,
             vision_model = excluded.vision_model,
             vision_profile_id = excluded.vision_profile_id,
+            reasoning_effort = excluded.reasoning_effort,
             allow_local_network = excluded.allow_local_network,
             api_key_enc = excluded.api_key_enc,
             key_origin = excluded.key_origin,
@@ -318,6 +331,7 @@ export class AiRepository {
           input.model,
           input.visionModel,
           visionProfileId,
+          nextEffortCol,
           input.allowLocalNetwork ? 1 : 0,
           nextKeyEnc,
           nextKeyOrigin,
@@ -354,6 +368,28 @@ export class AiRepository {
         this.kv.setUserKv(userId, KV_AI_ENABLED, '0');
       }
       return { profile: saved, state: this.getState(userId, opts) };
+    });
+  }
+
+  updateProfileReasoningEffort(
+    userId: string,
+    id: string,
+    reasoningEffort: AiReasoningEffort,
+    opts: { localNetworkAllowed: boolean; localHttpSupported: boolean },
+    nowSec = Math.floor(Date.now() / 1000),
+  ): { profile: AiProfile; state: AiStateResponse } {
+    return this.kv.runInTransaction(() => {
+      const col = reasoningEffort === 'auto' ? null : reasoningEffort;
+      const res = this.db
+        .prepare(
+          `UPDATE ai_profiles SET reasoning_effort = ?, updated_at = ?
+           WHERE user_id = ? AND id = ?`,
+        )
+        .run(col, nowSec, userId, id);
+      if (Number(res.changes ?? 0) === 0) {
+        throw new AiRepoError(404, 'AI profile not found.', 'not_found');
+      }
+      return { profile: this.getProfile(userId, id)!, state: this.getState(userId, opts) };
     });
   }
 

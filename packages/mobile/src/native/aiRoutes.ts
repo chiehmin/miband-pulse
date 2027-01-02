@@ -1,9 +1,12 @@
 import {
+  AI_CHAT_MAX_TOKENS,
   AI_MAX_API_KEY_LEN,
   AI_MAX_CHAT_ANSWER_LENGTH,
   AI_MAX_CHAT_INPUT_LENGTH,
   AI_MAX_MODEL_LEN,
   AI_MAX_SNAPSHOT_CHARS,
+  AI_MEAL_ESTIMATE_MAX_TOKENS,
+  AI_MEAL_ESTIMATE_TIMEOUT_MS,
   AiClient,
   AiError,
   buildHealthChatSystemPrompt,
@@ -14,6 +17,7 @@ import {
   isAiProfileConsentedForOrigin,
   isAiProfileReady,
   isAiProviderPresetId,
+  isAiReasoningEffort,
   MEAL_ESTIMATE_RESPONSE_FORMAT,
   MEAL_MAX_PHOTO_BYTES,
   normalizeAiProfileId,
@@ -229,6 +233,20 @@ export function createMobileAiRouteHandler(options: {
             const res = await aiStore.upsertProfile(id, normalized.value, runtimeOpts);
             return { handled: true, value: { ok: true, ...res } };
           }
+          if (method === 'PATCH') {
+            const rawEffort = body.reasoningEffort;
+            const reasoningEffort =
+              rawEffort === null || rawEffort === ''
+                ? 'auto'
+                : isAiReasoningEffort(rawEffort)
+                  ? rawEffort
+                  : null;
+            if (!reasoningEffort) {
+              throw new AiError('invalid_config', 'Invalid reasoningEffort.');
+            }
+            const res = await aiStore.updateProfileReasoningEffort(id, reasoningEffort, runtimeOpts);
+            return { handled: true, value: { ok: true, ...res } };
+          }
           if (method === 'DELETE') {
             return { handled: true, value: { ok: true, state: await aiStore.deleteProfile(id, runtimeOpts) } };
           }
@@ -318,8 +336,9 @@ export function createMobileAiRouteHandler(options: {
             model: profile.model,
             system,
             messages: [...history, { role: 'user', content: question }],
-            maxTokens: 1600,
+            maxTokens: AI_CHAT_MAX_TOKENS,
             temperature: 0.4,
+            reasoningEffort: profile.reasoningEffort,
             signal: sig,
           }),
         );
@@ -402,10 +421,11 @@ export function createMobileAiRouteHandler(options: {
                 ],
               },
             ],
-            maxTokens: 500,
+            maxTokens: AI_MEAL_ESTIMATE_MAX_TOKENS,
             temperature: 0.2,
+            reasoningEffort: profile.reasoningEffort,
             responseFormat: preset.supportsJsonSchema ? MEAL_ESTIMATE_RESPONSE_FORMAT : 'text',
-            timeoutMs: 60_000,
+            timeoutMs: AI_MEAL_ESTIMATE_TIMEOUT_MS,
             signal: sig,
           }),
         );
@@ -415,7 +435,12 @@ export function createMobileAiRouteHandler(options: {
           nowSec: Math.floor(Date.now() / 1000),
         });
         if (!estimate) {
-          throw new AiError('bad_response', 'AI returned an unparseable meal estimate.');
+          throw new AiError(
+            result.finishReason === 'length' ? 'truncated' : 'bad_response',
+            result.finishReason === 'length'
+              ? 'AI exhausted token budget before completing the meal estimate.'
+              : 'AI returned an unparseable meal estimate.',
+          );
         }
         return { handled: true, value: { ok: true, estimate } };
       }

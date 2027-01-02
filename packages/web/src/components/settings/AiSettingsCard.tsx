@@ -30,15 +30,18 @@ import {
   AI_DIALECTS,
   AI_MAX_PROFILES,
   AI_PROVIDER_PRESETS,
+  AI_REASONING_EFFORTS,
   type AiDialect,
   type AiProfile,
   type AiProviderPresetId,
+  type AiReasoningEffort,
   type AiStateResponse,
   extractHostSafe,
   extractOriginSafe,
   getAiProviderPreset,
   isAiProfileConsentedForOrigin,
   isAiProfileReady,
+  isAiReasoningEffort,
 } from '../../lib/types';
 
 /**
@@ -141,6 +144,7 @@ export function AiSettingsCard({
   const [dialect, setDialect] = useState<AiDialect>('gemini');
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
+  const [reasoningEffort, setReasoningEffort] = useState<AiReasoningEffort>('auto');
   const [allowLocalNetwork, setAllowLocalNetwork] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -165,6 +169,7 @@ export function AiSettingsCard({
 
   const hydratedApiRef = useRef<PulseApiClient | null>(null);
   const handledForceNonceRef = useRef(0);
+  const syncedProfileEffortRef = useRef<{ id: string; effort: AiReasoningEffort } | null>(null);
 
   function clearFetchedModels() {
     setFetchedModels([]);
@@ -194,6 +199,8 @@ export function AiSettingsCard({
     setDialect(p.dialect);
     setBaseUrl(p.baseUrl);
     setModel(p.model);
+    setReasoningEffort(p.reasoningEffort);
+    syncedProfileEffortRef.current = { id: p.id, effort: p.reasoningEffort };
     setAllowLocalNetwork(p.allowLocalNetwork);
     setApiKeyInput('');
     setShowKey(false);
@@ -212,6 +219,8 @@ export function AiSettingsCard({
     setDialect(preset.dialect);
     setBaseUrl(preset.defaultBaseUrl);
     setModel(preset.defaultModel);
+    setReasoningEffort('auto');
+    syncedProfileEffortRef.current = null;
     setAllowLocalNetwork(preset.allowLocalHttp === true && Boolean(aiState?.localNetworkAllowed));
     setApiKeyInput('');
     setShowKey(false);
@@ -257,6 +266,8 @@ export function AiSettingsCard({
     busyRef.current = false;
     hydratedApiRef.current = null;
     handledForceNonceRef.current = 0;
+    syncedProfileEffortRef.current = null;
+    setReasoningEffort('auto');
     setSaving(false);
     setToggling(false);
     setTesting(false);
@@ -319,10 +330,19 @@ export function AiSettingsCard({
       }
       return;
     }
-    if (!isCreatingNew && selectedId && !aiState.profiles.some((p) => p.id === selectedId)) {
-      const fallback = aiState.profiles[0] ?? null;
-      if (fallback) loadProfileIntoForm(fallback);
-      else loadNewPresetIntoForm('gemini');
+    if (!isCreatingNew && selectedId) {
+      const current = aiState.profiles.find((p) => p.id === selectedId);
+      if (!current) {
+        const fallback = aiState.profiles[0] ?? null;
+        if (fallback) loadProfileIntoForm(fallback);
+        else loadNewPresetIntoForm('gemini');
+      } else {
+        const prev = syncedProfileEffortRef.current;
+        if (!prev || prev.id !== current.id || prev.effort !== current.reasoningEffort) {
+          syncedProfileEffortRef.current = { id: current.id, effort: current.reasoningEffort };
+          setReasoningEffort(current.reasoningEffort);
+        }
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiState, api]);
@@ -435,6 +455,7 @@ export function AiSettingsCard({
     }
     setBaseUrl(nextPreset.defaultBaseUrl);
     setModel(nextPreset.defaultModel);
+    setReasoningEffort('auto');
     setAllowLocalNetwork(
       nextPreset.allowLocalHttp === true && Boolean(aiState?.localNetworkAllowed),
     );
@@ -537,6 +558,7 @@ export function AiSettingsCard({
         model: model.trim(),
         visionModel: null,
         visionProfileId: null,
+        reasoningEffort,
         allowLocalNetwork: Boolean(aiState?.localNetworkAllowed && allowLocalNetwork),
         ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
         consentAccepted: consentChecked,
@@ -1406,6 +1428,42 @@ export function AiSettingsCard({
             )}
             <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
               {t.aiModelSingleHint}
+            </p>
+          </div>
+
+          {/* Thinking level */}
+          <div>
+            <label
+              htmlFor="ai-reasoning-effort-select"
+              className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+            >
+              {t.aiReasoningLabel}
+            </label>
+            <select
+              id="ai-reasoning-effort-select"
+              value={reasoningEffort}
+              disabled={busy}
+              onChange={(e) => {
+                if (isAiReasoningEffort(e.target.value)) setReasoningEffort(e.target.value);
+              }}
+              className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-base text-zinc-900 outline-none focus:border-emerald-500 disabled:opacity-60 dark:border-white/10 dark:bg-zinc-950/70 dark:text-zinc-100 sm:text-xs"
+            >
+              {AI_REASONING_EFFORTS.map((level) => (
+                <option key={level} value={level}>
+                  {level === 'auto'
+                    ? t.aiReasoningAuto
+                    : level === 'none'
+                      ? t.aiReasoningNone
+                      : level === 'low'
+                        ? t.aiReasoningLow
+                        : level === 'medium'
+                          ? t.aiReasoningMedium
+                          : t.aiReasoningHigh}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+              {t.aiReasoningHint}
             </p>
           </div>
 

@@ -1,10 +1,13 @@
 import type { Hono } from 'hono';
 import {
+  AI_CHAT_MAX_TOKENS,
   AI_MAX_API_KEY_LEN,
   AI_MAX_CHAT_ANSWER_LENGTH,
   AI_MAX_CHAT_INPUT_LENGTH,
   AI_MAX_MODEL_LEN,
   AI_MAX_SNAPSHOT_CHARS,
+  AI_MEAL_ESTIMATE_MAX_TOKENS,
+  AI_MEAL_ESTIMATE_TIMEOUT_MS,
   AiClient,
   AiError,
   buildHealthChatSystemPrompt,
@@ -15,6 +18,7 @@ import {
   isAiProfileConsentedForOrigin,
   isAiProfileReady,
   isAiProviderPresetId,
+  isAiReasoningEffort,
   MEAL_ESTIMATE_RESPONSE_FORMAT,
   MEAL_MAX_PHOTO_BYTES,
   normalizeAiProfileId,
@@ -252,6 +256,32 @@ export function registerAiRoutes(
     }
   });
 
+  app.patch('/api/ai/profiles/:id', async (c) => {
+    const userId = c.get('userId');
+    const id = normalizeAiProfileId(c.req.param('id') ?? '');
+    if (!id) return c.json({ code: 'invalid_config', error: 'Invalid profile ID.' }, 400);
+    const parsed = await readJsonObject(c);
+    if (!parsed.ok) return c.json({ code: 'bad_request', error: 'Invalid JSON request body.' }, 400);
+    if (!db.users.getUserById(userId)) return c.json({ error: 'Unauthorized.' }, 401);
+    const rawEffort = parsed.data.reasoningEffort;
+    const reasoningEffort =
+      rawEffort === null || rawEffort === ''
+        ? 'auto'
+        : isAiReasoningEffort(rawEffort)
+          ? rawEffort
+          : null;
+    if (!reasoningEffort) {
+      return c.json({ code: 'invalid_config', error: 'Invalid reasoningEffort.' }, 400);
+    }
+    try {
+      const res = db.ai.updateProfileReasoningEffort(userId, id, reasoningEffort, runtimeOpts);
+      return c.json({ ok: true, ...res });
+    } catch (err) {
+      if (err instanceof AiRepoError) return c.json({ code: err.code, error: err.message }, err.status);
+      throw err;
+    }
+  });
+
   app.delete('/api/ai/profiles/:id/key', (c) => {
     const userId = c.get('userId');
     const id = normalizeAiProfileId(c.req.param('id') ?? '');
@@ -407,8 +437,9 @@ export function registerAiRoutes(
         model: profile.model,
         system,
         messages: [...history, { role: 'user', content: question }],
-        maxTokens: 1600,
+        maxTokens: AI_CHAT_MAX_TOKENS,
         temperature: 0.4,
+        reasoningEffort: profile.reasoningEffort,
         signal: c.req.raw.signal,
       });
       if (c.req.raw.signal.aborted) {
@@ -505,10 +536,11 @@ export function registerAiRoutes(
             ],
           },
         ],
-        maxTokens: 500,
+        maxTokens: AI_MEAL_ESTIMATE_MAX_TOKENS,
         temperature: 0.2,
+        reasoningEffort: profile.reasoningEffort,
         responseFormat: preset.supportsJsonSchema ? MEAL_ESTIMATE_RESPONSE_FORMAT : 'text',
-        timeoutMs: 60_000,
+        timeoutMs: AI_MEAL_ESTIMATE_TIMEOUT_MS,
         signal: c.req.raw.signal,
       });
       const estimate = parseMealEstimateResponse(result.text, {
@@ -517,7 +549,16 @@ export function registerAiRoutes(
         nowSec: Math.floor(Date.now() / 1000),
       });
       if (!estimate) {
-        return c.json({ code: 'bad_response', error: 'AI returned an unparseable meal estimate.' }, 502);
+        const truncated = result.finishReason === 'length';
+        return c.json(
+          {
+            code: truncated ? 'truncated' : 'bad_response',
+            error: truncated
+              ? 'AI exhausted token budget before completing the meal estimate.'
+              : 'AI returned an unparseable meal estimate.',
+          },
+          502,
+        );
       }
       return c.json({ ok: true, estimate });
     } catch (err) {

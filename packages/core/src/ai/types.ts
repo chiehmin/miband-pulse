@@ -3,6 +3,10 @@ import type { MealType } from '../meals/types.js';
 export const AI_DIALECTS = ['openai-chat', 'anthropic', 'gemini'] as const;
 export type AiDialect = (typeof AI_DIALECTS)[number];
 
+export const AI_REASONING_EFFORTS = ['auto', 'none', 'low', 'medium', 'high'] as const;
+export type AiReasoningEffort = (typeof AI_REASONING_EFFORTS)[number];
+export type AiExplicitReasoningEffort = Exclude<AiReasoningEffort, 'auto'>;
+
 export const AI_PROVIDER_PRESET_IDS = [
   'gemini',
   'deepseek',
@@ -28,6 +32,10 @@ export const AI_MAX_SNAPSHOT_CHARS = 32_000;
 export const AI_MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 export const AI_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const AI_DEFAULT_TIMEOUT_MS = 120_000;
+export const AI_MEAL_ESTIMATE_TIMEOUT_MS = 90_000;
+export const AI_CHAT_MAX_TOKENS = 8192;
+export const AI_MEAL_ESTIMATE_MAX_TOKENS = 4096;
+export const AI_MAX_RETRY_TOKENS = 16_384;
 export const AI_MEAL_META_MAX_LEN = 2048;
 
 export interface AiProviderPreset {
@@ -153,6 +161,10 @@ export function isAiDialect(value: unknown): value is AiDialect {
   return typeof value === 'string' && (AI_DIALECTS as readonly string[]).includes(value);
 }
 
+export function isAiReasoningEffort(value: unknown): value is AiReasoningEffort {
+  return typeof value === 'string' && (AI_REASONING_EFFORTS as readonly string[]).includes(value);
+}
+
 export function isAiProviderPresetId(value: unknown): value is AiProviderPresetId {
   return (
     typeof value === 'string' && (AI_PROVIDER_PRESET_IDS as readonly string[]).includes(value)
@@ -174,6 +186,7 @@ export interface AiProfile {
   model: string;
   visionModel: string | null;
   visionProfileId: string | null;
+  reasoningEffort: AiReasoningEffort;
   allowLocalNetwork: boolean;
   requiresApiKey: boolean;
   hasApiKey: boolean;
@@ -204,6 +217,7 @@ export interface UpsertAiProfileInput {
   model: string;
   visionModel?: string | null;
   visionProfileId?: string | null;
+  reasoningEffort?: AiReasoningEffort | null;
   allowLocalNetwork?: boolean;
   apiKey?: string;
   consentAccepted?: boolean;

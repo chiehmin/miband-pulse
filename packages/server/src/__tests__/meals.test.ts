@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MEAL_MAX_PHOTO_BYTES, MEAL_MAX_THUMB_BYTES } from '@miband-pulse/core';
+import { MEAL_MAX_PHOTO_BYTES, MEAL_MAX_THUMB_BYTES, SCHEMA_VERSION } from '@miband-pulse/core';
 import { createApp } from '../app.js';
 import { BearerAuthManager } from '../auth/bearer.js';
 import { hashPassword } from '../auth/password.js';
@@ -293,11 +293,36 @@ describe('server meal photo log routes & storage', () => {
 
     const upgraded = new PulseDatabase(dbPath, crypto.randomBytes(32));
     openDbs.push(upgraded);
-    expect(upgraded.kv.getKv('schema_version')).toBe('9');
+    expect(upgraded.kv.getKv('schema_version')).toBe(String(SCHEMA_VERSION));
     const tables = upgraded.db
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='meal_logs'")
       .all();
     expect(tables.length).toBe(1);
+
+    // Also verifies legacy v9 ai_profiles table without reasoning_effort migrates cleanly to v10
+    const v9Path = path.join(dir, 'v9.db');
+    const rawV9 = new DatabaseSync(v9Path);
+    rawV9.exec(`
+      CREATE TABLE kv_store (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
+      INSERT INTO kv_store (key, value, updated_at) VALUES ('schema_version', '9', 1);
+      CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, password_hash TEXT, role TEXT NOT NULL DEFAULT 'member', created_at INTEGER NOT NULL);
+      INSERT INTO users VALUES ('default', 'admin', 'Admin', NULL, 'admin', 1);
+      CREATE TABLE ai_profiles (
+        user_id TEXT NOT NULL DEFAULT 'default', id TEXT NOT NULL, name TEXT NOT NULL,
+        preset_id TEXT NOT NULL, dialect TEXT NOT NULL, base_url TEXT NOT NULL, origin TEXT NOT NULL,
+        model TEXT NOT NULL, vision_model TEXT, vision_profile_id TEXT,
+        allow_local_network INTEGER NOT NULL DEFAULT 0, api_key_enc TEXT, key_origin TEXT,
+        consented_at INTEGER, consented_origin TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, id)
+      );
+      INSERT INTO ai_profiles (user_id, id, name, preset_id, dialect, base_url, origin, model, created_at, updated_at)
+      VALUES ('default', 'or', 'OpenRouter', 'openrouter', 'openai-chat', 'https://openrouter.ai/api/v1', 'https://openrouter.ai', 'deepseek/deepseek-v4.1-flash-1214', 1, 1);
+    `);
+    rawV9.close();
+    const upgradedV9 = new PulseDatabase(v9Path, crypto.randomBytes(32));
+    openDbs.push(upgradedV9);
+    expect(upgradedV9.kv.getKv('schema_version')).toBe(String(SCHEMA_VERSION));
+    expect(upgradedV9.ai.getProfile('default', 'or')?.reasoningEffort).toBe('auto');
   });
 
   it('accepts max-contract photo + thumb within 2 MiB bodyLimit, handles RFC 9110 ETag/304 & thumb updates, and matches non-ASCII search', async () => {

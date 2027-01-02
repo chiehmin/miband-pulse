@@ -7,7 +7,12 @@ import {
   trackSyncFailure,
 } from './lib/analytics';
 import { ApiAuthError, pingServer, PulseApiClient } from './lib/api';
-import { cancelAllAiChats, resetAiChatForApi } from './lib/ai/chatController';
+import {
+  cancelAllAiChats,
+  claimAiStateVersion,
+  commitAiStateVersion,
+  resetAiChatForApi,
+} from './lib/ai/chatController';
 import { isNightlyVersion } from './lib/appUpdate';
 import {
   clearSession,
@@ -192,9 +197,11 @@ export function App() {
           localHttpSupported: false,
         },
       });
+      commitAiStateVersion(api);
       return;
     }
     const ctrl = new AbortController();
+    const loadSeq = claimAiStateVersion(api);
     let active = true;
     setAiStateLoading(true);
     setAiStateErrorEntry(null);
@@ -202,6 +209,7 @@ export function App() {
       .getAiState(ctrl.signal)
       .then((state) => {
         if (!active || apiRef.current !== api) return;
+        if (!commitAiStateVersion(api, loadSeq)) return;
         setAiStateEntry({ api, state });
         setAiStateErrorEntry(null);
       })
@@ -883,13 +891,18 @@ export function App() {
     setSession(nextSession);
   }
 
-  const handleAiStateChanged = useCallback((next: AiStateResponse) => {
-    const activeApi = apiRef.current;
-    if (!activeApi) return;
-    setAiStateEntry({ api: activeApi, state: next });
-    setAiStateErrorEntry(null);
-    if (!next.enabled) setAiModalOpen(false);
-  }, []);
+  const handleAiStateChanged = useCallback(
+    (next: AiStateResponse, sourceApi?: PulseApiClient, mutationSeq?: number) => {
+      const activeApi = apiRef.current;
+      if (!activeApi) return;
+      if (sourceApi && activeApi !== sourceApi) return;
+      if (!commitAiStateVersion(activeApi, mutationSeq)) return;
+      setAiStateEntry({ api: activeApi, state: next });
+      setAiStateErrorEntry(null);
+      if (!next.enabled) setAiModalOpen(false);
+    },
+    [],
+  );
 
   const handleRetryAiState = useCallback(() => {
     setAiStateRetryNonce((n) => n + 1);
@@ -1219,6 +1232,7 @@ export function App() {
               onClose={handleCloseAiModal}
               onOpenSettings={handleOpenSettingsFromAi}
               onOpenAiSettings={handleOpenAiSettings}
+              onAiStateChanged={handleAiStateChanged}
               onUnauthorized={handleSessionExpired}
             />
           </Suspense>

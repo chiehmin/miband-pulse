@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AiHttpRequest, AiHttpTransport } from '@miband-pulse/core';
+import {
+  AI_CHAT_MAX_TOKENS,
+  AI_MEAL_ESTIMATE_MAX_TOKENS,
+  AI_MEAL_ESTIMATE_TIMEOUT_MS,
+  type AiHttpRequest,
+  type AiHttpTransport,
+} from '@miband-pulse/core';
 import { createServerAiHttpTransport } from '../ai/httpTransport.js';
 import { createApp } from '../app.js';
 import { BearerAuthManager } from '../auth/bearer.js';
@@ -234,33 +240,62 @@ describe('server BYOK AI routes & storage', () => {
   });
 
   it('estimates meals from photoDataUrl and mealId, persists aiMetaJson, and clears it on photo replace', async () => {
-    const { app } = createTestEnv({
-      handler: async () => ({
-        status: 200,
-        text: JSON.stringify({
-          candidates: [
-            {
-              finishReason: 'STOP',
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      title: 'Salmon Bowl',
-                      mealType: 'dinner',
-                      calories: 590,
-                      proteinG: 39,
-                      carbsG: 40,
-                      fatG: 28,
-                      notes: 'With avocado',
-                      confidence: 'medium',
-                    }),
-                  },
-                ],
+    let nextMealMode: 'ok' | 'truncated' | 'bad_json' = 'ok';
+    const { app, db, seenRequests } = createTestEnv({
+      handler: async (req) => {
+        if (!req.body?.includes('inlineData')) {
+          return {
+            status: 200,
+            text: JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Steady week.' }] } }],
+            }),
+          };
+        }
+        if (nextMealMode === 'truncated') {
+          nextMealMode = 'ok';
+          return {
+            status: 200,
+            text: JSON.stringify({
+              candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"title":"Sal' }] } }],
+            }),
+          };
+        }
+        if (nextMealMode === 'bad_json') {
+          nextMealMode = 'ok';
+          return {
+            status: 200,
+            text: JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'not json' }] } }],
+            }),
+          };
+        }
+        return {
+          status: 200,
+          text: JSON.stringify({
+            candidates: [
+              {
+                finishReason: 'STOP',
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        title: 'Salmon Bowl',
+                        mealType: 'dinner',
+                        calories: 590,
+                        proteinG: 39,
+                        carbsG: 40,
+                        fatG: 28,
+                        notes: 'With avocado',
+                        confidence: 'medium',
+                      }),
+                    },
+                  ],
+                },
               },
-            },
-          ],
-        }),
-      }),
+            ],
+          }),
+        };
+      },
     });
 
     await app.request('/api/ai/profiles/gemini', {
@@ -285,6 +320,125 @@ describe('server BYOK AI routes & storage', () => {
     expect(estRes.status).toBe(200);
     const est = (await estRes.json()) as { estimate: { title: string; calories: number } };
     expect(est.estimate).toMatchObject({ title: 'Salmon Bowl', calories: 590 });
+    expect(
+      (JSON.parse(seenRequests[0].body ?? '{}') as { generationConfig: { maxOutputTokens: number } })
+        .generationConfig.maxOutputTokens,
+    ).toBe(AI_MEAL_ESTIMATE_MAX_TOKENS);
+    expect(seenRequests[0].timeoutMs).toBeLessThanOrEqual(AI_MEAL_ESTIMATE_TIMEOUT_MS);
+    expect(seenRequests[0].timeoutMs).toBeGreaterThan(60_000);
+
+    const setLow = await app.request('/api/ai/profiles/gemini', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        presetId: 'gemini',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-2.5-flash',
+        reasoningEffort: 'none',
+      }),
+    });
+    expect(setLow.status).toBe(200);
+    expect(((await setLow.json()) as { profile: { reasoningEffort: string } }).profile.reasoningEffort).toBe('none');
+
+    // Omitting reasoningEffort preserves persisted setting
+    const keepRes = await app.request('/api/ai/profiles/gemini', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        presetId: 'gemini',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-2.5-flash',
+      }),
+    });
+    expect(((await keepRes.json()) as { profile: { reasoningEffort: string } }).profile.reasoningEffort).toBe('none');
+
+    const chatRes = await app.request('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'How is my week?', lang: 'en', snapshot: { reportDate: '2027-01-02' } }),
+    });
+    expect(chatRes.status).toBe(200);
+    expect(
+      (JSON.parse(seenRequests[1].body ?? '{}') as { generationConfig: Record<string, unknown> })
+        .generationConfig,
+    ).toMatchObject({ maxOutputTokens: AI_CHAT_MAX_TOKENS, thinkingConfig: { thinkingBudget: 0 } });
+
+    nextMealMode = 'truncated';
+    const truncRes = await app.request('/api/ai/estimate-meal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photoDataUrl: makeJpegDataUrl(3), lang: 'en' }),
+    });
+    expect(truncRes.status).toBe(502);
+    expect(await truncRes.json()).toMatchObject({ code: 'truncated' });
+
+    nextMealMode = 'bad_json';
+    const badRes = await app.request('/api/ai/estimate-meal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photoDataUrl: makeJpegDataUrl(4), lang: 'en' }),
+    });
+    expect(badRes.status).toBe(502);
+    expect(await badRes.json()).toMatchObject({ code: 'bad_response' });
+
+    // estimate-meal forwards persisted thinkingConfig (`none` -> budget 0); PATCH updates only reasoningEffort
+    expect(
+      (JSON.parse(seenRequests[2].body ?? '{}') as { generationConfig: Record<string, unknown> })
+        .generationConfig.thinkingConfig,
+    ).toEqual({ thinkingBudget: 0 });
+
+    await app.request('/api/ai/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: false }),
+    });
+    const patchRes = await app.request('/api/ai/profiles/gemini', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reasoningEffort: 'high' }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patchedBody = (await patchRes.json()) as {
+      profile: { reasoningEffort: string; model: string };
+      state: { enabled: boolean };
+    };
+    expect(patchedBody.profile).toMatchObject({ reasoningEffort: 'high', model: 'gemini-2.5-flash' });
+    expect(patchedBody.state.enabled).toBe(false); // must NOT re-enable disabled AI
+
+    // /api/ai/test omits thinkingConfig even when profile is `high`
+    const testRes = await app.request('/api/ai/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId: 'gemini' }),
+    });
+    expect(testRes.status).toBe(200);
+    expect(
+      (JSON.parse(seenRequests[seenRequests.length - 1].body ?? '{}') as { generationConfig: Record<string, unknown> })
+        .generationConfig,
+    ).not.toHaveProperty('thinkingConfig');
+
+    // PATCH validation, 404, mpk_* denial, reset-to-NULL, and corrupt DB normalization
+    expect((await app.request('/api/ai/profiles/missing', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reasoningEffort: 'low' }) })).status).toBe(404);
+    expect((await app.request('/api/ai/profiles/gemini', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reasoningEffort: 'turbo' }) })).status).toBe(400);
+    expect((await app.request('/api/ai/profiles/gemini', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ reasoningEffort: 'low' }) })).status).toBe(403);
+    const mpkToken = db.users.getOrCreatePersonalApiToken(DEFAULT_USER_ID);
+    expect((await app.request('/api/ai/profiles/gemini', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${mpkToken}` }, body: JSON.stringify({ reasoningEffort: 'low' }) })).status).toBe(403);
+
+    await app.request('/api/ai/profiles/gemini', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reasoningEffort: null }),
+    });
+    expect((db.db.prepare('SELECT reasoning_effort FROM ai_profiles WHERE id = ?').get('gemini') as { reasoning_effort: string | null }).reasoning_effort).toBeNull();
+    db.db.prepare('UPDATE ai_profiles SET reasoning_effort = ? WHERE id = ?').run('invalid', 'gemini');
+    expect(db.ai.getProfile('default', 'gemini')?.reasoningEffort).toBe('auto');
+
+    // Re-enable for the remaining mealId assertions below
+    await app.request('/api/ai/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: true }),
+    });
 
     const aiMetaJson = JSON.stringify({ model: 'gemini-2.5-flash', confidence: 'medium' });
     const createMeal = await app.request('/api/meals', {

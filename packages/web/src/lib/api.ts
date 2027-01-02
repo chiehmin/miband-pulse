@@ -11,6 +11,7 @@ import {
   AiListModelsResponse,
   AiMealEstimateResponse,
   AiProfile,
+  AiReasoningEffort,
   AiStateResponse,
   AiTestConnectionInput,
   AiTestConnectionResponse,
@@ -573,6 +574,16 @@ export class PulseApiClient {
     return this.request(`/api/ai/profiles/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(input),
+    });
+  }
+
+  patchAiProfileReasoningEffort(
+    id: string,
+    reasoningEffort: AiReasoningEffort,
+  ): Promise<{ ok: true; profile: AiProfile; state: AiStateResponse }> {
+    return this.request(`/api/ai/profiles/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reasoningEffort }),
     });
   }
 

@@ -15,6 +15,8 @@ function createAndroidStrictMockSqlite(
     schemaVersion?: string;
     sleepColumns?: string[];
     workoutColumns?: string[];
+    aiProfileColumns?: string[];
+    existingTables?: string[];
   } = {},
 ) {
   const executed: string[] = [];
@@ -58,6 +60,9 @@ function createAndroidStrictMockSqlite(
       if (/SELECT value FROM kv_store WHERE key = 'schema_version'/i.test(sql)) {
         return { values: options.schemaVersion ? [{ value: options.schemaVersion }] : [] };
       }
+      if (/FROM sqlite_master WHERE type = 'table'/i.test(sql)) {
+        return { values: (options.existingTables ?? []).map((name) => ({ name })) };
+      }
       if (/PRAGMA table_info\(sleep_sessions\)/i.test(sql)) {
         const cols = options.sleepColumns ?? [
           'start_ts',
@@ -80,6 +85,10 @@ function createAndroidStrictMockSqlite(
           'sport_key',
           'zones_json',
         ];
+        return { values: cols.map((name) => ({ name })) };
+      }
+      if (/PRAGMA table_info\(ai_profiles\)/i.test(sql)) {
+        const cols = options.aiProfileColumns ?? ['id', 'model', 'vision_profile_id'];
         return { values: cols.map((name) => ({ name })) };
       }
       return { values: [{ journal_mode: 'wal' }] };
@@ -148,9 +157,11 @@ describe('CapacitorSqliteHealthStore Android SQLite contract', () => {
 
     await expect(store.init()).resolves.toBeUndefined();
 
-    // PRAGMA table_info for BOTH tables must use conn.query() (never conn.execute()) on Android SQLCipher
+    // PRAGMA table_info for all migrated tables must use conn.query() (never conn.execute()) on Android SQLCipher
     expect(queried.some((q) => /PRAGMA table_info\(sleep_sessions\)/i.test(q))).toBe(true);
     expect(queried.some((q) => /PRAGMA table_info\(workouts\)/i.test(q))).toBe(true);
+    expect(queried.some((q) => /PRAGMA table_info\(ai_profiles\)/i.test(q))).toBe(true);
+    expect(executed.some((s) => /ALTER TABLE ai_profiles ADD COLUMN reasoning_effort TEXT/i.test(s))).toBe(true);
     expect(executed.some((s) => /ALTER TABLE sleep_sessions ADD COLUMN tz_offset_min INTEGER/i.test(s))).toBe(true);
     expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN elevation_gain_m REAL/i.test(s))).toBe(true);
     expect(executed.some((s) => /ALTER TABLE workouts ADD COLUMN elevation_loss_m REAL/i.test(s))).toBe(true);
@@ -171,6 +182,25 @@ describe('CapacitorSqliteHealthStore Android SQLite contract', () => {
         (r) => r.sql.includes("VALUES ('schema_version'") && r.values.includes(String(SCHEMA_VERSION)),
       ),
     ).toBe(true);
+  });
+
+  it('migrates legacy ai_profiles when schema_version is absent (currentVer === 0) and is idempotent when column exists', async () => {
+    const legacy = createAndroidStrictMockSqlite({
+      existingTables: ['ai_profiles'],
+      sleepColumns: [],
+      workoutColumns: [],
+      aiProfileColumns: ['id', 'model'],
+    });
+    await expect(new CapacitorSqliteHealthStore(legacy.mockSqlite).init()).resolves.toBeUndefined();
+    expect(legacy.queried.some((q) => /PRAGMA table_info\(ai_profiles\)/i.test(q))).toBe(true);
+    expect(legacy.executed.some((s) => /ALTER TABLE ai_profiles ADD COLUMN reasoning_effort TEXT/i.test(s))).toBe(true);
+
+    const already = createAndroidStrictMockSqlite({
+      schemaVersion: '9',
+      aiProfileColumns: ['id', 'model', 'reasoning_effort'],
+    });
+    await expect(new CapacitorSqliteHealthStore(already.mockSqlite).init()).resolves.toBeUndefined();
+    expect(already.executed.some((s) => /ALTER TABLE ai_profiles/i.test(s))).toBe(false);
   });
 
   it('rejects init() and NEVER bumps schema_version when an upgrade PRAGMA/ALTER fails', async () => {

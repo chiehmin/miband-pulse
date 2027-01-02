@@ -30,10 +30,11 @@ function makeJpegDataUrl(payloadBytes = 16): string {
 }
 
 describe('meal schema & domain helpers', () => {
-  it('defines meal_logs and indexes in unified schema v8 honoring Android SQLCipher rules', () => {
-    expect(SCHEMA_VERSION).toBe(9);
+  it('defines meal_logs and indexes in unified schema v10 honoring Android SQLCipher rules', () => {
+    expect(SCHEMA_VERSION).toBe(10);
     const standalone = STANDALONE_SQLITE_SCHEMA_STATEMENTS;
     expect(standalone.some((s) => s.includes('CREATE TABLE IF NOT EXISTS meal_logs'))).toBe(true);
+    expect(standalone.some((s) => s.includes('reasoning_effort TEXT'))).toBe(true);
     expect(standalone.some((s) => s.includes('idx_meals_date_ts'))).toBe(true);
     expect(standalone.some((s) => s.includes('idx_meals_eaten_ts'))).toBe(true);
     for (const stmt of standalone) {

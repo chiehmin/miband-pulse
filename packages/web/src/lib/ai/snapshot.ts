@@ -4,6 +4,7 @@ import type { DailyOverview, TrendPoint, TrendsResponse, WorkoutSummary } from '
 
 const MAX_RECENT_DAYS = 30;
 const MAX_RECENT_WORKOUTS = 24;
+const MAX_SUMMARY_SPORTS = 8;
 const MAX_LABEL_LEN = 64;
 
 function sanitizeLabel(raw: string | null | undefined): string {
@@ -18,7 +19,8 @@ function sanitizeLabel(raw: string | null | undefined): string {
 function roundOpt(v: number | null | undefined, digits = 1): number | null {
   if (v == null || !Number.isFinite(v)) return null;
   const f = 10 ** digits;
-  return Math.round(v * f) / f;
+  const r = Math.round(v * f) / f;
+  return r === 0 ? 0 : r;
 }
 
 function isFiniteNum(v: unknown): v is number {
@@ -55,6 +57,132 @@ function hasDayData(day: DailyOverview | null): boolean {
     isFiniteNum(day.sleep.score) ||
     day.stress.sampleCount > 0
   );
+}
+
+function summarizeMetric(
+  points: readonly TrendPoint[],
+  pick: (pt: TrendPoint) => number | null | undefined,
+  options: {
+    digits?: number;
+    minValue?: number;
+    maxValue?: number;
+    positiveOnly?: boolean;
+    includeRange?: boolean;
+    includeRecent7d?: boolean;
+  } = {},
+): Record<string, number> | null {
+  const digits = options.digits ?? 1;
+  const minValue = options.minValue ?? 0;
+  const maxValue = options.maxValue;
+  const positiveOnly = options.positiveOnly === true;
+  const includeRange = options.includeRange !== false;
+  const isValid = (v: number | null | undefined): v is number =>
+    isFiniteNum(v) &&
+    v >= minValue &&
+    (maxValue === undefined || v <= maxValue) &&
+    (!positiveOnly || v > 0);
+  let sum = 0;
+  let count = 0;
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const pt of points) {
+    const v = pick(pt);
+    if (!isValid(v)) continue;
+    sum += v;
+    count += 1;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  if (count === 0) return null;
+  const out: Record<string, number> = {
+    count,
+    avg: roundOpt(sum / count, digits) ?? 0,
+  };
+  if (includeRange) {
+    out.min = roundOpt(min, digits) ?? 0;
+    out.max = roundOpt(max, digits) ?? 0;
+  }
+  if (options.includeRecent7d !== false && points.length > 7) {
+    let rSum = 0;
+    let rCount = 0;
+    for (const pt of points.slice(-7)) {
+      const v = pick(pt);
+      if (!isValid(v)) continue;
+      rSum += v;
+      rCount += 1;
+    }
+    if (rCount > 0) {
+      out.recent7dAvg = roundOpt(rSum / rCount, digits) ?? 0;
+    }
+  }
+  return out;
+}
+
+function summarizeWorkoutsWindow(
+  workouts: readonly WorkoutSummary[],
+  shownCount: number,
+): Record<string, unknown> {
+  let totalDurationSec = 0;
+  let totalDistanceM = 0;
+  let hasDistance = false;
+  let totalCalories = 0;
+  let hasCalories = false;
+  const bySportMap = new Map<
+    string,
+    { count: number; durationSec: number; distanceM: number; hasDistance: boolean }
+  >();
+  for (const w of workouts) {
+    const dur = isFiniteNum(w.durationSec) && w.durationSec >= 0 ? w.durationSec : 0;
+    const dist = isFiniteNum(w.distanceM) && w.distanceM >= 0 ? w.distanceM : null;
+    const cal = isFiniteNum(w.calories) && w.calories >= 0 ? w.calories : null;
+    totalDurationSec += dur;
+    if (dist !== null) {
+      totalDistanceM += dist;
+      hasDistance = true;
+    }
+    if (cal !== null) {
+      totalCalories += cal;
+      hasCalories = true;
+    }
+    const sport = sanitizeLabel(w.sportKey) || sanitizeLabel(w.category) || 'other';
+    const prev = bySportMap.get(sport) ?? {
+      count: 0,
+      durationSec: 0,
+      distanceM: 0,
+      hasDistance: false,
+    };
+    prev.count += 1;
+    prev.durationSec += dur;
+    if (dist !== null) {
+      prev.distanceM += dist;
+      prev.hasDistance = true;
+    }
+    bySportMap.set(sport, prev);
+  }
+  const bySport = [...bySportMap.entries()]
+    .sort(
+      (a, b) =>
+        b[1].count - a[1].count ||
+        b[1].durationSec - a[1].durationSec ||
+        (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
+    )
+    .slice(0, MAX_SUMMARY_SPORTS)
+    .map(([sport, agg]) => ({
+      sport,
+      count: agg.count,
+      durationMin: Math.round(agg.durationSec / 60),
+      distanceKm: agg.hasDistance ? roundOpt(agg.distanceM / 1000, 2) : null,
+    }));
+  const otherSportsCount = Math.max(0, bySportMap.size - bySport.length);
+  return {
+    totalCount: workouts.length,
+    shownCount,
+    totalDurationMin: Math.round(totalDurationSec / 60),
+    totalDistanceKm: hasDistance ? roundOpt(totalDistanceM / 1000, 2) : null,
+    totalCalories: hasCalories ? Math.round(totalCalories) : null,
+    bySport,
+    ...(otherSportsCount > 0 ? { otherSportsCount } : {}),
+  };
 }
 
 function summarizeWorkout(w: WorkoutSummary): Record<string, unknown> {
@@ -251,6 +379,68 @@ export function buildHealthSnapshot(
             deltaPct: roundOpt(trends.hrvStatus.deltaPct, 1),
           }
         : null,
+      // Ranges align with `packages/core/src/analytics/comparison.ts` so AI summaries match UI baselines
+      // (overnight-eligible sleep >= 180 min excludes nap-only days; strain requires strainPct > 0 or rawTrimp > 0).
+      windowSummary: {
+        days: pointsDays,
+        recovery: summarizeMetric(recentPoints, (pt) => pt.recoveryScore, {
+          digits: 1,
+          minValue: 0,
+          maxValue: 100,
+        }),
+        strainPct: summarizeMetric(
+          recentPoints,
+          (pt) =>
+            isFiniteNum(pt.strainPct) &&
+            pt.strainPct >= 0 &&
+            (pt.strainPct > 0 || (isFiniteNum(pt.rawTrimp) && pt.rawTrimp > 0))
+              ? pt.strainPct
+              : null,
+          { digits: 1, minValue: 0 },
+        ),
+        sleepScore: summarizeMetric(recentPoints, (pt) => pt.sleepScore, {
+          digits: 1,
+          minValue: 0,
+          maxValue: 100,
+        }),
+        sleepMin: summarizeMetric(recentPoints, (pt) => pt.sleepDurationMin, {
+          digits: 0,
+          minValue: 180,
+        }),
+        hrvMs: summarizeMetric(recentPoints, (pt) => pt.hrvMs, {
+          digits: 1,
+          minValue: 5,
+          maxValue: 300,
+        }),
+        rhr: summarizeMetric(recentPoints, (pt) => pt.restingHrBpm, {
+          digits: 1,
+          minValue: 30,
+          maxValue: 130,
+        }),
+        spo2: summarizeMetric(recentPoints, (pt) => pt.spo2Avg, {
+          digits: 1,
+          minValue: 70,
+          maxValue: 100,
+          includeRecent7d: false,
+        }),
+        stressAvg: summarizeMetric(recentPoints, (pt) => pt.stressAvg, {
+          digits: 1,
+          minValue: 1,
+          maxValue: 100,
+          includeRecent7d: false,
+        }),
+        steps: summarizeMetric(recentPoints, (pt) => pt.steps, {
+          digits: 0,
+          positiveOnly: true,
+          includeRange: false,
+        }),
+        activeCal: summarizeMetric(recentPoints, (pt) => pt.activeCalories, {
+          digits: 0,
+          positiveOnly: true,
+          includeRange: false,
+        }),
+        workouts: summarizeWorkoutsWindow(inWindowWorkouts, sortedWorkouts.length),
+      },
       fullRangeAggregates: {
         rangeDays: fullRangeDays,
         avgActiveCalories: roundOpt(trends.avgActiveCalories, 0),

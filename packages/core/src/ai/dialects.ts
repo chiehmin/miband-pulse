@@ -2,9 +2,11 @@ import {
   AiError,
   type AiContentPart,
   type AiDialect,
+  type AiExplicitReasoningEffort,
   type AiFinishReason,
   type AiGenerateResponse,
   type AiMessage,
+  type AiReasoningEffort,
   type AiResponseFormat,
 } from './types.js';
 import { joinAiUrlPath } from './url.js';
@@ -15,6 +17,16 @@ const MAX_MODELS_LIST = 1000;
 export interface OpenAiPayloadStyle {
   tokenField: 'max_tokens' | 'max_completion_tokens';
   includeTemperature: boolean;
+  /** OpenRouter-only fallback hint when retrying after empty truncation in `'auto'` mode. */
+  reasoningEffort?: AiExplicitReasoningEffort;
+}
+
+export interface AiThinkingRequestConfig {
+  effort: AiExplicitReasoningEffort;
+  /** Dialect-specific wire variant: Gemini `'level'`/`'budget'`, Anthropic `'adaptive'`/`'budget'`/`'disabled'`. */
+  mode?: 'level' | 'budget' | 'adaptive' | 'disabled';
+  /** Gemini 3+ `thinkingLevel`; `'none'` starts at `'minimal'` and falls back to `'low'` if rejected. */
+  geminiLevel?: 'minimal' | 'low' | 'medium' | 'high';
 }
 
 export interface BuildChatRequestParams {
@@ -26,8 +38,55 @@ export interface BuildChatRequestParams {
   messages: readonly AiMessage[];
   maxTokens: number;
   temperature: number;
+  includeTemperature?: boolean;
   responseFormat?: AiResponseFormat;
   openAiStyle?: OpenAiPayloadStyle;
+  thinking?: AiThinkingRequestConfig | null;
+}
+
+export function resolveAnthropicBudgetTokens(
+  effort: Exclude<AiExplicitReasoningEffort, 'none'>,
+  maxTokens: number,
+): number | null {
+  const target = effort === 'low' ? 1024 : effort === 'medium' ? 4096 : 6144;
+  const ratio = effort === 'low' ? 0.5 : effort === 'medium' ? 0.6 : 0.75;
+  const budget = Math.min(target, Math.floor(maxTokens * ratio), maxTokens - 1);
+  return budget >= 1024 ? budget : null;
+}
+
+export function createInitialThinkingConfig(
+  dialect: AiDialect,
+  model: string,
+  effort: AiReasoningEffort | undefined,
+): AiThinkingRequestConfig | null {
+  if (!effort || effort === 'auto') return null;
+  if (dialect === 'openai-chat') {
+    return { effort };
+  }
+  const trimmed = model.trim();
+  if (dialect === 'gemini') {
+    const cleanModel = trimmed.replace(/^models\//i, '').toLowerCase();
+    if (/^gemini-2(?:\.|-|$)/.test(cleanModel)) {
+      return { effort, mode: 'budget' };
+    }
+    return {
+      effort,
+      mode: 'level',
+      geminiLevel: effort === 'none' ? 'minimal' : effort,
+    };
+  }
+  const cleanModel = trimmed.replace(/^anthropic\//i, '').toLowerCase();
+  if (effort === 'none') {
+    return { effort, mode: 'disabled' };
+  }
+  if (
+    /^claude-(?:3(?:[.-]|$)|4(?:[.-](?:0|1|5|20\d{6}|sonnet|opus|haiku)(?:[.-]|$)|$))|^claude-(?:sonnet|opus|haiku)-4(?:[.-](?:0|1|5|20\d{6})(?:[.-]|$)|$)/.test(
+      cleanModel,
+    )
+  ) {
+    return { effort, mode: 'budget' };
+  }
+  return { effort, mode: 'adaptive' };
 }
 
 export interface BuiltAiRequest {
@@ -90,7 +149,8 @@ export function buildDialectChatRequest(params: BuildChatRequestParams): BuiltAi
       'Content-Type': 'application/json',
     };
     if (trimmedKey) headers.Authorization = `Bearer ${trimmedKey}`;
-    if (isOpenRouterHost(url)) {
+    const openRouter = isOpenRouterHost(url);
+    if (openRouter) {
       headers['HTTP-Referer'] = 'https://cmwang.dev/miband-pulse';
       headers['X-Title'] = 'MiBand Pulse';
     }
@@ -122,7 +182,16 @@ export function buildDialectChatRequest(params: BuildChatRequestParams): BuiltAi
       stream: false,
       [style.tokenField]: maxTokens,
     };
-    if (style.includeTemperature) body.temperature = temperature;
+    const includeTemp = params.includeTemperature !== false && style.includeTemperature;
+    if (includeTemp) body.temperature = temperature;
+    const effectiveEffort = params.thinking?.effort ?? style.reasoningEffort;
+    if (effectiveEffort) {
+      if (openRouter) {
+        body.reasoning = { effort: effectiveEffort };
+      } else if (params.thinking?.effort) {
+        body.reasoning_effort = effectiveEffort;
+      }
+    }
     if (params.responseFormat && typeof params.responseFormat === 'object') {
       body.response_format = { type: 'json_object' };
     }
@@ -157,9 +226,25 @@ export function buildDialectChatRequest(params: BuildChatRequestParams): BuiltAi
     const body: Record<string, unknown> = {
       model,
       max_tokens: maxTokens,
-      temperature,
       messages: wireMessages,
     };
+    let includeAnthropicTemp = params.includeTemperature !== false;
+    if (params.thinking) {
+      if (params.thinking.mode === 'disabled') {
+        body.thinking = { type: 'disabled' };
+      } else if (params.thinking.mode === 'budget' && params.thinking.effort !== 'none') {
+        const budgetTokens = resolveAnthropicBudgetTokens(params.thinking.effort, maxTokens);
+        if (budgetTokens !== null) {
+          body.thinking = { type: 'enabled', budget_tokens: budgetTokens };
+          includeAnthropicTemp = false;
+        }
+      } else if (params.thinking.mode === 'adaptive') {
+        body.thinking = { type: 'adaptive' };
+        body.output_config = { effort: params.thinking.effort };
+        includeAnthropicTemp = false;
+      }
+    }
+    if (includeAnthropicTemp) body.temperature = temperature;
     if (system && system.trim()) {
       body.system = system.trim();
     }
@@ -186,8 +271,25 @@ export function buildDialectChatRequest(params: BuildChatRequestParams): BuiltAi
 
   const generationConfig: Record<string, unknown> = {
     maxOutputTokens: maxTokens,
-    temperature,
   };
+  if (params.includeTemperature !== false) {
+    generationConfig.temperature = temperature;
+  }
+  if (params.thinking) {
+    if (params.thinking.mode === 'budget') {
+      const budget =
+        params.thinking.effort === 'none'
+          ? 0
+          : params.thinking.effort === 'low'
+            ? Math.min(1024, Math.floor(maxTokens * 0.5))
+            : params.thinking.effort === 'medium'
+              ? Math.min(4096, Math.floor(maxTokens * 0.6))
+              : Math.min(8192, Math.floor(maxTokens * 0.75));
+      generationConfig.thinkingConfig = { thinkingBudget: Math.max(0, budget) };
+    } else if (params.thinking.mode === 'level' && params.thinking.geminiLevel) {
+      generationConfig.thinkingConfig = { thinkingLevel: params.thinking.geminiLevel };
+    }
+  }
   if (params.responseFormat && typeof params.responseFormat === 'object') {
     generationConfig.responseMimeType = 'application/json';
     if (params.responseFormat.geminiSchema) {
@@ -223,14 +325,38 @@ function mapFinishReason(raw: unknown): AiFinishReason {
   return 'unknown';
 }
 
-export function extractProviderErrorMessage(parsed: unknown, fallbackText = ''): string | null {
+export function extractProviderErrorMessage(
+  parsed: unknown,
+  fallbackText = '',
+  depth = 0,
+): string | null {
   const root = asRecord(parsed);
   if (root) {
     const errObj = asRecord(root.error);
     if (errObj) {
       for (const key of ['message', 'detail', 'code', 'type', 'status']) {
         const v = errObj[key];
-        if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 400);
+        if (typeof v === 'string' && v.trim()) {
+          const trimmed = v.trim();
+          // OpenRouter wraps upstream HTTP 400/422 errors as `message: "Provider returned error"`
+          // with the real upstream payload serialized in `error.metadata.raw`.
+          if (depth === 0 && key === 'message' && /^provider returned error$/i.test(trimmed)) {
+            const raw = asRecord(errObj.metadata)?.raw;
+            if (typeof raw === 'string' && raw.trim()) {
+              let innerParsed: unknown = null;
+              if (raw.length <= 65_536) {
+                try {
+                  innerParsed = JSON.parse(raw);
+                } catch {
+                  innerParsed = null;
+                }
+              }
+              const innerMsg = extractProviderErrorMessage(innerParsed, raw.slice(0, 1024), 1);
+              if (innerMsg) return innerMsg.slice(0, 400);
+            }
+          }
+          return trimmed.slice(0, 400);
+        }
       }
     }
     for (const key of ['message', 'detail', 'error']) {
@@ -451,9 +577,272 @@ export function parseDialectModelsResponse(
   return entries.slice(0, MAX_MODELS_LIST).map((e) => e.id);
 }
 
+const MAX_TOKENS_LADDER = [8192, 4096, 2048, 1600, 1024] as const;
+const MIN_ADAPTED_MAX_TOKENS = 256;
+const INT_TOKEN = '(\\d{1,3}(?:,\\d{3})+|\\d{1,7})(?!\\d|,\\d)';
+const UNSAFE_PARAM_RE =
+  /(?:unsupported|unrecognized|unknown)\s+(?:request\s+)?(?:parameter|argument|field|name)|extra_forbidden/;
+const UNSUPPORTED_TEMP_RE =
+  /unsupported|not supported|not allowed|does not support|only (?:the )?(?:default|set to 1)|may only be set to 1|only \d+(?:\.\d+)? is allowed|must be \d|invalid temperature|extra_forbidden/;
+const THINKING_ERROR_RE =
+  /\b(?:reasoning|reasoning_effort|reasoningeffort|thinking|thinkingconfig|thinking_config|thinkinglevel|thinking_level|thinkingbudget|thinking_budget|output_config|outputconfig|budget_tokens|budgettokens|effort)\b|supported_efforts/;
+const REVERSED_BUDGET_RE =
+  /(?:budget_?tokens|thinking_?budget)[^.,;]{0,80}(?:less than|greater than|exceed|at most|too large|<=)/;
+const AFFORD_RE = new RegExp(`can only afford\\s+${INT_TOKEN}`);
+const CONTEXT_LEN_RE = new RegExp(`maximum context length(?:\\s+is)?[:\\s]+${INT_TOKEN}`);
+const PROMPT_TOKENS_RE = new RegExp(`\\(\\s*${INT_TOKEN}\\s+in the (?:messages|prompt)`);
+const STRICT_LESS_RE = new RegExp(`(?:strictly\\s+)?less than(?!\\s+or\\s+equal)\\s+${INT_TOKEN}`);
+const BETWEEN_RE = new RegExp(`\\bbetween\\s+${INT_TOKEN}\\s+and\\s+${INT_TOKEN}`);
+const INCLUSIVE_BOUND_PATTERNS = [
+  new RegExp(`\\b(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})\\s*>\\s*${INT_TOKEN}`),
+  new RegExp(`\\[\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})\\s*,\\s*${INT_TOKEN}\\s*\\]`),
+  new RegExp(`(?:is|was|cannot be|can't be|must not be)\\s+greater than\\s+${INT_TOKEN}`),
+  new RegExp(
+    `maximum(?:\\s+(?:allowed(?:\\s+(?:value\\s+)?is)?|is|of|value(?:\\s+is)?|(?:output|completion)\\s+tokens(?:\\s+(?:exceeded|is))?))?[:\\s]+${INT_TOKEN}`,
+  ),
+  new RegExp(`\\bmax(?:imum)?\\s*[:=]\\s*${INT_TOKEN}`),
+  new RegExp(
+    `(?:at most|<=|less than or equal to|(?:supports?|allow(?:s|ed)?|limited to)\\s+up to)\\s*${INT_TOKEN}(?!\\s+(?:input|prompt)\\b)`,
+  ),
+];
+
+function parseBoundInt(raw: string): number | null {
+  const n = Number(raw.replaceAll(',', ''));
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+export function isUnsupportedTemperatureError(error: AiError): boolean {
+  if (error.status !== 400 && error.status !== 422) return false;
+  if (!error.detail) return false;
+  const detail = error.detail.toLowerCase();
+  return detail.includes('temperature') && UNSUPPORTED_TEMP_RE.test(detail);
+}
+
+/**
+ * Lowers `maxTokens` when a provider rejects the requested output ceiling (HTTP 400/422)
+ * or OpenRouter's prepaid credit check reports a lower affordable token ceiling (HTTP 402
+ * when `options.allow402` is true). Always returns an integer in `[256, currentMaxTokens - 1]`,
+ * or `null`.
+ */
+export function adaptMaxTokensLimit(
+  error: AiError,
+  currentMaxTokens: number,
+  options: { allow402?: boolean } = {},
+): number | null {
+  if (error.status !== 400 && error.status !== 422 && error.status !== 402) return null;
+  if (!error.detail || currentMaxTokens <= MIN_ADAPTED_MAX_TOKENS) return null;
+  const detail = error.detail.toLowerCase();
+
+  if (error.status === 402) {
+    if (!options.allow402 || !detail.includes('token')) return null;
+    const afford = AFFORD_RE.exec(detail);
+    if (!afford) return null;
+    const n = parseBoundInt(afford[1]);
+    return n !== null && n >= MIN_ADAPTED_MAX_TOKENS && n < currentMaxTokens ? n : null;
+  }
+
+  // Let `adaptOpenAiPayloadStyle` / `adaptThinkingOnError` handle unsupported/replaced parameter
+  // names and reversed thinking-budget errors before stepping `max_tokens` downward.
+  if (
+    (detail.includes('max_tokens') && detail.includes('max_completion_tokens')) ||
+    UNSAFE_PARAM_RE.test(detail) ||
+    REVERSED_BUDGET_RE.test(detail)
+  ) {
+    return null;
+  }
+
+  const mentionsContextOverflow =
+    detail.includes('context length') && detail.includes('completion');
+  if (mentionsContextOverflow) {
+    const ctxMatch = CONTEXT_LEN_RE.exec(detail);
+    const promptMatch = PROMPT_TOKENS_RE.exec(detail);
+    if (ctxMatch && promptMatch) {
+      const ctx = parseBoundInt(ctxMatch[1]);
+      const prompt = parseBoundInt(promptMatch[1]);
+      if (ctx !== null && prompt !== null) {
+        const room = ctx - prompt;
+        return room >= MIN_ADAPTED_MAX_TOKENS && room < currentMaxTokens ? room : null;
+      }
+    }
+    for (const step of MAX_TOKENS_LADDER) {
+      if (step < currentMaxTokens) return step;
+    }
+    return null;
+  }
+
+  const mentionsTokenField =
+    /max_tokens|max_completion_tokens|max_output_tokens|maxoutputtokens|max(?:imum)? (?:output|completion) tokens/.test(
+      detail,
+    );
+  if (!mentionsTokenField) return null;
+
+  const isRangeOrLimitError =
+    /too (?:large|high|big)|exceed|(?:is|was|cannot be|can't be|must not be)\s+greater than|at most|maximum(?:\s+(?:output|completion)\s+tokens)?|valid range|\bbetween\s+\d|must be <=|less than or equal to|(?:must|should)\s+be\s+(?:strictly\s+)?less than|<=|\b(?:\d{1,3}(?:,\d{3})+|\d{1,7})\s*>\s*\d|out of range|(?:supports?|allow(?:s|ed)?|limited to)\s+up to\s+\d/.test(
+      detail,
+    );
+  if (!isRangeOrLimitError) return null;
+
+  const strictLess = STRICT_LESS_RE.exec(detail);
+  if (strictLess) {
+    const n = parseBoundInt(strictLess[1]);
+    if (n === null) return null;
+    const bound = n - 1;
+    return bound >= MIN_ADAPTED_MAX_TOKENS && bound < currentMaxTokens ? bound : null;
+  }
+
+  const between = BETWEEN_RE.exec(detail);
+  if (between) {
+    const n = parseBoundInt(between[2]);
+    return n !== null && n >= MIN_ADAPTED_MAX_TOKENS && n < currentMaxTokens ? n : null;
+  }
+
+  for (const re of INCLUSIVE_BOUND_PATTERNS) {
+    const match = re.exec(detail);
+    if (!match) continue;
+    const n = parseBoundInt(match[1]);
+    return n !== null && n >= MIN_ADAPTED_MAX_TOKENS && n < currentMaxTokens ? n : null;
+  }
+
+  for (const step of MAX_TOKENS_LADDER) {
+    if (step < currentMaxTokens) return step;
+  }
+  return null;
+}
+
+export function adaptThinkingOnError(
+  dialect: AiDialect,
+  error: AiError,
+  current: AiThinkingRequestConfig | null,
+  triedModes: ReadonlySet<string>,
+  maxTokens: number,
+): { handled: false } | { handled: true; next: AiThinkingRequestConfig | null } {
+  if (!current || (error.status !== 400 && error.status !== 422) || !error.detail) {
+    return { handled: false };
+  }
+  const detail = error.detail.toLowerCase();
+  if (!THINKING_ERROR_RE.test(detail)) {
+    return { handled: false };
+  }
+  const mentionsRejectedValue = /\b(?:none|minimal)\b/.test(detail);
+  const paramRejected =
+    UNSAFE_PARAM_RE.test(detail) ||
+    (!mentionsRejectedValue &&
+      /(?:does\s+not|doesn't|not)\s+support(?:ed)?\s+(?:the\s+)?(?:reasoning|reasoning_?effort|thinking|effort)\b|\b(?:reasoning|reasoning_?effort|thinking|thinking_?config|thinking_?level|thinking_?budget|output_?config)\b[^.,;]{0,20}\b(?:is\s+)?(?:not\s+supported|unsupported)\b/.test(
+        detail,
+      ));
+
+  if (dialect === 'openai-chat') {
+    if (
+      current.effort === 'none' &&
+      !paramRejected &&
+      !triedModes.has('low') &&
+      /mandatory|cannot be disabled|cannot disable|must be enabled|unsupported[_ ]value|allowed values|\bsupported(?:\s+|_)(?:values|efforts|levels|options)\b/.test(
+        detail,
+      )
+    ) {
+      return { handled: true, next: { effort: 'low' } };
+    }
+    return { handled: true, next: null };
+  }
+
+  if (dialect === 'gemini') {
+    if (current.mode === 'level') {
+      if (
+        current.geminiLevel === 'minimal' &&
+        !triedModes.has('level:low') &&
+        !UNSAFE_PARAM_RE.test(detail) &&
+        /\bminimal\b/.test(detail) &&
+        !/thinking_?budget|thinking_?config(?!\.thinking_?level\b)|unknown|unrecognized/.test(
+          detail,
+        )
+      ) {
+        return { handled: true, next: { effort: 'none', mode: 'level', geminiLevel: 'low' } };
+      }
+      if (
+        /thinking_?level/.test(detail) &&
+        /thinking_?budget|unknown|unrecognized|unsupported|not supported/.test(detail) &&
+        !triedModes.has('budget')
+      ) {
+        return { handled: true, next: { effort: current.effort, mode: 'budget' } };
+      }
+      if (
+        current.geminiLevel === 'minimal' &&
+        !triedModes.has('level:low') &&
+        !paramRejected &&
+        !/thinking_?config(?!\.thinking_?level\b)/.test(detail)
+      ) {
+        return { handled: true, next: { effort: 'none', mode: 'level', geminiLevel: 'low' } };
+      }
+      return { handled: true, next: null };
+    }
+    if (current.mode === 'budget') {
+      if (
+        current.effort === 'none' &&
+        !triedModes.has('budget:low') &&
+        !UNSAFE_PARAM_RE.test(detail) &&
+        /(?:thinking_?budget|\bbudget\b)[^.,;]{0,20}\b0\b(?!\.\d)|(?:^|[^\w.])0\b[^.,;]{0,20}(?:thinking_?budget|\bbudget\b)/.test(
+          detail,
+        ) &&
+        !/thinking_?level|thinking_?config(?!\.thinking_?budget\b)|deprecated|unknown|unrecognized/.test(
+          detail,
+        )
+      ) {
+        return { handled: true, next: { effort: 'low', mode: 'budget' } };
+      }
+      if (
+        /thinking_?budget/.test(detail) &&
+        /thinking_?level|deprecated|unsupported|not supported|unrecognized|unknown/.test(detail) &&
+        !triedModes.has('level')
+      ) {
+        return {
+          handled: true,
+          next: {
+            effort: current.effort,
+            mode: 'level',
+            geminiLevel: current.effort === 'none' ? 'minimal' : current.effort,
+          },
+        };
+      }
+      if (
+        current.effort === 'none' &&
+        !paramRejected &&
+        !triedModes.has('budget:low') &&
+        /mandatory|cannot be disabled|cannot disable|must be|only works in thinking|\bbudget\b/.test(
+          detail,
+        )
+      ) {
+        return { handled: true, next: { effort: 'low', mode: 'budget' } };
+      }
+      return { handled: true, next: null };
+    }
+    return { handled: true, next: null };
+  }
+
+  // Anthropic
+  if (current.mode === 'adaptive' && current.effort !== 'none') {
+    if (
+      !triedModes.has('budget') &&
+      resolveAnthropicBudgetTokens(current.effort, maxTokens) !== null &&
+      /adaptive|output_config|outputconfig|effort|unknown|unrecognized|unsupported|invalid/.test(
+        detail,
+      )
+    ) {
+      return { handled: true, next: { effort: current.effort, mode: 'budget' } };
+    }
+    return { handled: true, next: null };
+  }
+  if (current.mode === 'budget') {
+    if (!triedModes.has('adaptive') && /deprecated|adaptive|budget_tokens/.test(detail)) {
+      return { handled: true, next: { effort: current.effort, mode: 'adaptive' } };
+    }
+    return { handled: true, next: null };
+  }
+  return { handled: true, next: null };
+}
+
 /**
  * Adapts OpenAI-compatible payload parameters when a provider explicitly rejects
- * `max_tokens` or custom `temperature` (restricted strictly to HTTP 400 / 422).
+ * `max_tokens`, custom `temperature`, or `reasoning` hints (strictly HTTP 400 / 422).
  */
 export function adaptOpenAiPayloadStyle(
   error: AiError,
@@ -462,21 +851,24 @@ export function adaptOpenAiPayloadStyle(
   if (error.status !== 400 && error.status !== 422) return null;
   if (!error.detail) return null;
   const detail = error.detail.toLowerCase();
+  if (style.reasoningEffort && (detail.includes('reasoning') || detail.includes('effort'))) {
+    const { reasoningEffort: _omitted, ...rest } = style;
+    return rest;
+  }
   if (
     style.tokenField === 'max_tokens' &&
     detail.includes('max_tokens') &&
     (detail.includes('max_completion_tokens') ||
       /unsupported|not supported|not allowed|unrecognized|unknown|extra_forbidden/.test(detail))
   ) {
-    return { tokenField: 'max_completion_tokens', includeTemperature: false };
+    const { reasoningEffort } = style;
+    return {
+      tokenField: 'max_completion_tokens',
+      includeTemperature: false,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
+    };
   }
-  if (
-    style.includeTemperature &&
-    detail.includes('temperature') &&
-    /unsupported|not supported|not allowed|does not support|only (?:the )?default|only \d+(?:\.\d+)? is allowed|must be \d|invalid temperature|extra_forbidden/.test(
-      detail,
-    )
-  ) {
+  if (style.includeTemperature && isUnsupportedTemperatureError(error)) {
     return { ...style, includeTemperature: false };
   }
   return null;

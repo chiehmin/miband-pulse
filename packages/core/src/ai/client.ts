@@ -1,16 +1,24 @@
 import {
+  adaptMaxTokensLimit,
   adaptOpenAiPayloadStyle,
+  adaptThinkingOnError,
   buildDialectChatRequest,
   buildDialectModelsRequest,
+  createInitialThinkingConfig,
   extractProviderErrorMessage,
   isOpenRouterHost,
+  isUnsupportedTemperatureError,
   parseDialectChatResponse,
   parseDialectModelsResponse,
+  resolveAnthropicBudgetTokens,
+  type AiThinkingRequestConfig,
   type OpenAiPayloadStyle,
 } from './dialects.js';
 import {
+  AI_CHAT_MAX_TOKENS,
   AI_DEFAULT_TIMEOUT_MS,
   AI_MAX_REQUEST_BYTES,
+  AI_MAX_RETRY_TOKENS,
   AiError,
   type AiDialect,
   type AiErrorCode,
@@ -18,6 +26,7 @@ import {
   type AiHttpTransport,
   type AiMessage,
   type AiModelsSortOrder,
+  type AiReasoningEffort,
   type AiResponseFormat,
 } from './types.js';
 import { scrubAiSecrets, validateAiBaseUrl } from './url.js';
@@ -34,6 +43,7 @@ export interface AiClientGenerateOptions {
   messages: readonly AiMessage[];
   maxTokens?: number;
   temperature?: number;
+  reasoningEffort?: AiReasoningEffort;
   timeoutMs?: number;
   responseFormat?: AiResponseFormat;
   allowEmptyResponse?: boolean;
@@ -173,17 +183,96 @@ export class AiClient {
       throw new AiError('invalid_url', validated.error);
     }
 
-    const totalTimeoutMs = options.timeoutMs ?? AI_DEFAULT_TIMEOUT_MS;
+    const rawTimeout = options.timeoutMs;
+    const totalTimeoutMs = Math.max(
+      1_000,
+      Math.min(Number.isFinite(rawTimeout) ? (rawTimeout as number) : AI_DEFAULT_TIMEOUT_MS, 300_000),
+    );
     const deadline = Date.now() + totalTimeoutMs;
-    const maxTokens = options.maxTokens ?? 1600;
+    const rawMaxTokens = options.maxTokens;
+    let currentMaxTokens = Math.max(
+      1,
+      Math.floor(Number.isFinite(rawMaxTokens) ? (rawMaxTokens as number) : AI_CHAT_MAX_TOKENS),
+    );
     const temperature = options.temperature ?? 0.4;
+    let includeTemperature = true;
+    const openRouter =
+      options.dialect === 'openai-chat' && isOpenRouterHost(validated.normalized);
     let openAiStyle: OpenAiPayloadStyle = { tokenField: 'max_tokens', includeTemperature: true };
-    let retries = 0;
+    const explicitEffort =
+      options.reasoningEffort && options.reasoningEffort !== 'auto'
+        ? options.reasoningEffort
+        : undefined;
+    let thinking: AiThinkingRequestConfig | null = createInitialThinkingConfig(
+      options.dialect,
+      model,
+      explicitEffort,
+    );
+    const triedThinkingModes = new Set<string>();
+    const MAX_PARAM_RETRIES = 4;
+    let paramRetries = 0;
+    let retriedTruncated = false;
+    let truncatedRetryLoweredThinking = false;
+    let truncatedAtTokens: number | null = null;
+    let reasoningRejected = false;
+    let maxTokensCeiling: number | null = null;
+    let lastTruncatedError: AiError | null = null;
+    let attempt = 0;
+    const seenConfigs = new Set<string>();
+    const effectiveWireState = (
+      tokens: number,
+      style: OpenAiPayloadStyle,
+      th: AiThinkingRequestConfig | null,
+      tempOn: boolean,
+    ): { th: AiThinkingRequestConfig | null; tempOn: boolean } => {
+      if (options.dialect === 'anthropic' && th) {
+        if (th.mode === 'budget' && th.effort !== 'none') {
+          if (resolveAnthropicBudgetTokens(th.effort, tokens) === null) {
+            return { th: null, tempOn };
+          }
+          return { th, tempOn: false };
+        }
+        if (th.mode === 'adaptive') {
+          return { th, tempOn: false };
+        }
+      }
+      if (options.dialect === 'openai-chat') {
+        return { th, tempOn: tempOn && style.includeTemperature };
+      }
+      return { th, tempOn };
+    };
+    const configKey = (
+      tokens: number,
+      style: OpenAiPayloadStyle,
+      th: AiThinkingRequestConfig | null,
+      tempOn: boolean,
+    ) => {
+      const eff = effectiveWireState(tokens, style, th, tempOn);
+      return `${tokens}|${style.tokenField}|${eff.tempOn ? '1' : '0'}|${
+        eff.th ? `${eff.th.effort}:${eff.th.mode ?? ''}:${eff.th.geminiLevel ?? ''}` : ''
+      }`;
+    };
+    const ensureDeadlineForRetry = (): boolean => {
+      if (deadline - Date.now() >= 1_000) return true;
+      if (retriedTruncated && lastTruncatedError) throw lastTruncatedError;
+      throw new AiError('timeout', 'Request exceeded total timeout deadline.');
+    };
 
     for (;;) {
-      const remaining = deadline - Date.now();
-      if (remaining < 1_000) {
+      const remaining = attempt === 0 ? Math.max(1_000, deadline - Date.now()) : deadline - Date.now();
+      if (attempt > 0 && remaining < 1_000) {
+        if (retriedTruncated && lastTruncatedError) throw lastTruncatedError;
         throw new AiError('timeout', 'Request exceeded total timeout deadline.');
+      }
+      attempt += 1;
+      const eff = effectiveWireState(currentMaxTokens, openAiStyle, thinking, includeTemperature);
+      seenConfigs.add(configKey(currentMaxTokens, openAiStyle, thinking, includeTemperature));
+      if (eff.th) {
+        triedThinkingModes.add(eff.th.effort);
+        if (eff.th.mode) {
+          triedThinkingModes.add(eff.th.mode);
+          triedThinkingModes.add(`${eff.th.mode}:${eff.th.geminiLevel ?? eff.th.effort}`);
+        }
       }
       const built = buildDialectChatRequest({
         dialect: options.dialect,
@@ -192,10 +281,12 @@ export class AiClient {
         model,
         system: options.system,
         messages: options.messages,
-        maxTokens,
+        maxTokens: currentMaxTokens,
         temperature,
+        includeTemperature,
         responseFormat: options.responseFormat,
         openAiStyle,
+        thinking,
       });
 
       try {
@@ -211,19 +302,162 @@ export class AiClient {
         });
       } catch (err) {
         if (!(err instanceof AiError)) throw err;
+        if (options.signal?.aborted || err.code === 'cancelled') {
+          throw new AiError('cancelled', 'Request cancelled.');
+        }
         const scrubbed = new AiError(
           err.code,
           err.detail ? scrubAiSecrets(err.detail, [apiKey]).slice(0, 300) : undefined,
           err.status,
         );
-        if (options.dialect === 'openai-chat' && retries < 2) {
-          const nextStyle = adaptOpenAiPayloadStyle(scrubbed, openAiStyle);
-          if (nextStyle) {
-            openAiStyle = nextStyle;
-            retries += 1;
+
+        // Reasoning-by-default models can exhaust the entire output token budget before
+        // emitting visible text. Retry once with a higher ceiling (and, on OpenRouter when
+        // the user left thinking level on 'auto', a `low` effort hint) when >= 10 s remain.
+        if (
+          scrubbed.code === 'truncated' &&
+          !options.allowEmptyResponse &&
+          !retriedTruncated &&
+          deadline - Date.now() >= 10_000
+        ) {
+          let nextMax =
+            currentMaxTokens < AI_MAX_RETRY_TOKENS
+              ? Math.min(AI_MAX_RETRY_TOKENS, currentMaxTokens * 2)
+              : currentMaxTokens;
+          if (maxTokensCeiling !== null) {
+            nextMax = Math.min(nextMax, maxTokensCeiling);
+          }
+          const lowerToLow =
+            openRouter && !explicitEffort && !thinking && !reasoningRejected;
+          const nextThinking: AiThinkingRequestConfig | null = lowerToLow
+            ? { effort: 'low' }
+            : thinking;
+          const nextKey = configKey(nextMax, openAiStyle, nextThinking, includeTemperature);
+          if (!seenConfigs.has(nextKey)) {
+            retriedTruncated = true;
+            truncatedRetryLoweredThinking = lowerToLow;
+            truncatedAtTokens = currentMaxTokens;
+            lastTruncatedError = scrubbed;
+            currentMaxTokens = nextMax;
+            thinking = nextThinking;
             continue;
           }
         }
+
+        const nextMax = adaptMaxTokensLimit(scrubbed, currentMaxTokens, {
+          allow402: openRouter,
+        });
+        if (nextMax !== null) {
+          maxTokensCeiling =
+            maxTokensCeiling === null ? nextMax : Math.min(maxTokensCeiling, nextMax);
+          const allowsPostTruncated =
+            !retriedTruncated ||
+            truncatedAtTokens === null ||
+            (truncatedRetryLoweredThinking && thinking?.effort === 'low'
+              ? nextMax >= truncatedAtTokens
+              : nextMax > truncatedAtTokens);
+          const nextKey = configKey(nextMax, openAiStyle, thinking, includeTemperature);
+          if (allowsPostTruncated && paramRetries < MAX_PARAM_RETRIES && !seenConfigs.has(nextKey)) {
+            ensureDeadlineForRetry();
+            currentMaxTokens = nextMax;
+            paramRetries += 1;
+            continue;
+          }
+          if (retriedTruncated && lastTruncatedError) {
+            throw lastTruncatedError;
+          }
+        }
+
+        // Adapt parameter names (`max_tokens -> max_completion_tokens`) and unsupported
+        // `temperature` BEFORE `adaptThinkingOnError`, so errors like "temperature is not
+        // supported with reasoning models" drop `temperature` instead of stripping `thinking`.
+        if (options.dialect === 'openai-chat') {
+          const nextStyle = adaptOpenAiPayloadStyle(scrubbed, openAiStyle);
+          if (nextStyle) {
+            const nextTemp: boolean = includeTemperature && nextStyle.includeTemperature;
+            const nextKey = configKey(currentMaxTokens, nextStyle, thinking, nextTemp);
+            if (paramRetries < MAX_PARAM_RETRIES && !seenConfigs.has(nextKey)) {
+              ensureDeadlineForRetry();
+              openAiStyle = nextStyle;
+              includeTemperature = nextTemp;
+              paramRetries += 1;
+              continue;
+            }
+          }
+        } else if (eff.tempOn && isUnsupportedTemperatureError(scrubbed)) {
+          const nextKey = configKey(currentMaxTokens, openAiStyle, thinking, false);
+          if (paramRetries < MAX_PARAM_RETRIES && !seenConfigs.has(nextKey)) {
+            ensureDeadlineForRetry();
+            includeTemperature = false;
+            paramRetries += 1;
+            continue;
+          }
+        }
+
+        const thinkingAdapt = adaptThinkingOnError(
+          options.dialect,
+          scrubbed,
+          eff.th,
+          triedThinkingModes,
+          currentMaxTokens,
+        );
+        if (thinkingAdapt.handled) {
+          const nextThinking = thinkingAdapt.next;
+          const droppedRetryLowered =
+            truncatedRetryLoweredThinking && thinking !== null && nextThinking === null;
+          if (nextThinking === null) reasoningRejected = true;
+          const allowsPostTruncated =
+            !droppedRetryLowered ||
+            truncatedAtTokens === null ||
+            currentMaxTokens > truncatedAtTokens;
+          const nextKey = configKey(currentMaxTokens, openAiStyle, nextThinking, includeTemperature);
+          if (allowsPostTruncated && paramRetries < MAX_PARAM_RETRIES && !seenConfigs.has(nextKey)) {
+            ensureDeadlineForRetry();
+            thinking = nextThinking;
+            if (droppedRetryLowered) truncatedRetryLoweredThinking = false;
+            paramRetries += 1;
+            continue;
+          }
+          if (retriedTruncated && droppedRetryLowered && lastTruncatedError) {
+            throw lastTruncatedError;
+          }
+        }
+
+        // Opaque HTTP 400/422 (or unaffordable OpenRouter HTTP 402 with <256 tokens remaining)
+        // on a post-truncation retry: drop any retry-added `low` reasoning hint once if the
+        // budget is still strictly higher than Attempt 1, otherwise preserve `truncated`.
+        if (
+          retriedTruncated &&
+          lastTruncatedError &&
+          openRouter &&
+          scrubbed.status === 402 &&
+          scrubbed.detail &&
+          /token/i.test(scrubbed.detail) &&
+          /can only afford/i.test(scrubbed.detail)
+        ) {
+          throw lastTruncatedError;
+        }
+        if (retriedTruncated && (scrubbed.status === 400 || scrubbed.status === 422)) {
+          if (truncatedRetryLoweredThinking && thinking !== null) {
+            reasoningRejected = true;
+            truncatedRetryLoweredThinking = false;
+            const nextKey = configKey(currentMaxTokens, openAiStyle, null, includeTemperature);
+            if (
+              (truncatedAtTokens === null || currentMaxTokens > truncatedAtTokens) &&
+              paramRetries < MAX_PARAM_RETRIES &&
+              !seenConfigs.has(nextKey) &&
+              deadline - Date.now() >= 1_000
+            ) {
+              thinking = null;
+              paramRetries += 1;
+              continue;
+            }
+          }
+          if (lastTruncatedError) {
+            throw lastTruncatedError;
+          }
+        }
+
         throw scrubbed;
       }
     }
@@ -321,7 +555,7 @@ export class AiClient {
   }
 
   async testConnection(
-    options: Omit<AiClientGenerateOptions, 'messages' | 'system' | 'responseFormat'>,
+    options: Omit<AiClientGenerateOptions, 'messages' | 'system' | 'responseFormat' | 'reasoningEffort'>,
   ): Promise<{ preview: string; host: string }> {
     const validated = validateAiBaseUrl(options.baseUrl, {
       allowLocalNetwork: options.allowLocalNetwork,
@@ -335,6 +569,7 @@ export class AiClient {
       messages: [{ role: 'user', content: 'Reply with the single word OK.' }],
       maxTokens: 16,
       temperature: 0,
+      reasoningEffort: 'auto',
       timeoutMs: options.timeoutMs ?? 45_000,
       allowEmptyResponse: true,
     });

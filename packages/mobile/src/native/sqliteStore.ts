@@ -31,6 +31,7 @@ import {
   ParsedSyncBatch,
   RawSleepSqlRow,
   RawWorkoutSqlRow,
+  AI_PROFILE_COLUMN_ADDITIONS,
   SCHEMA_VERSION,
   shiftIsoDate,
   SLEEP_COLUMN_ADDITIONS,
@@ -200,12 +201,14 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       if (!needsColumnMigration) {
         try {
           const existingRes = await conn.query(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('sleep_sessions', 'workouts');",
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('sleep_sessions', 'workouts', 'ai_profiles');",
             [],
           );
           const names = ((existingRes.values ?? []) as Array<{ name?: string }>)
             .map((r) => r.name)
-            .filter((n): n is string => n === 'sleep_sessions' || n === 'workouts');
+            .filter(
+              (n): n is string => n === 'sleep_sessions' || n === 'workouts' || n === 'ai_profiles',
+            );
           needsColumnMigration = names.length > 0;
         } catch {
           needsColumnMigration = false;
@@ -230,6 +233,13 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
             .filter((n): n is string => typeof n === 'string'),
         );
 
+        const aiProfileInfoRes = await conn.query('PRAGMA table_info(ai_profiles);', []);
+        const existingAiProfileCols = new Set(
+          ((aiProfileInfoRes.values ?? []) as Array<{ name?: string }>)
+            .map((r) => r.name)
+            .filter((n): n is string => typeof n === 'string'),
+        );
+
         const alterStmts = [
           ...(existingSleepCols.size > 0
             ? SLEEP_COLUMN_ADDITIONS
@@ -240,6 +250,11 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
             ? WORKOUT_COLUMN_ADDITIONS
                 .filter(([col]) => !existingWorkoutCols.has(col))
                 .map(([col, type]) => `ALTER TABLE workouts ADD COLUMN ${col} ${type};`)
+            : []),
+          ...(existingAiProfileCols.size > 0
+            ? AI_PROFILE_COLUMN_ADDITIONS
+                .filter(([col]) => !existingAiProfileCols.has(col))
+                .map(([col, type]) => `ALTER TABLE ai_profiles ADD COLUMN ${col} ${type};`)
             : []),
         ];
         if (alterStmts.length > 0) {

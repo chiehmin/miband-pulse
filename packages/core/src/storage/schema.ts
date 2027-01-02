@@ -8,7 +8,11 @@
  *  - Row-returning PRAGMAs (`PRAGMA table_info`, `journal_mode`, `busy_timeout`) are NEVER
  *    included here because Android requires `conn.query()` instead of `conn.execute()`.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
+
+export const AI_PROFILE_COLUMN_ADDITIONS: ReadonlyArray<readonly [column: string, sqlType: string]> = [
+  ['reasoning_effort', 'TEXT'],
+];
 
 export const SLEEP_COLUMN_ADDITIONS: ReadonlyArray<readonly [column: string, sqlType: string]> = [
   ['in_bed_start_ts', 'INTEGER'],
@@ -193,6 +197,7 @@ ${uidCol}    id TEXT NOT NULL,
     model TEXT NOT NULL,
     vision_model TEXT,
     vision_profile_id TEXT,
+    reasoning_effort TEXT,
     allow_local_network INTEGER NOT NULL DEFAULT 0,
     api_key_enc TEXT,
     key_origin TEXT,

@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  AI_CHAT_MAX_TOKENS,
+  AI_MEAL_ESTIMATE_MAX_TOKENS,
+  AI_MEAL_ESTIMATE_TIMEOUT_MS,
   AiError,
   normalizeUpsertAiProfileInput,
   STANDALONE_SQLITE_SCHEMA_STATEMENTS,
@@ -108,15 +111,84 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
     // Origin mismatch returns null key
     expect(await aiStore.getKeyForOrigin('openai', 'https://api.openai.com')).toBe('sk-mobile-secret');
     expect(await aiStore.getKeyForOrigin('openai', 'https://evil.example.com')).toBeNull();
+
+    // SqliteMobileAiStore persists reasoningEffort, preserves on omission, patches narrowly, resets to NULL, and normalizes corrupt DB values
+    expect(saved.profile.reasoningEffort).toBe('auto');
+    const medNorm = normalizeUpsertAiProfileInput(
+      {
+        presetId: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini',
+        reasoningEffort: 'medium',
+      },
+      { ...runtimeOpts, selfId: 'openai' },
+    );
+    expect(medNorm.ok).toBe(true);
+    if (!medNorm.ok) return;
+    await aiStore.upsertProfile('openai', medNorm.value, runtimeOpts);
+    expect((db.prepare('SELECT reasoning_effort FROM ai_profiles WHERE id = ?').get('openai') as { reasoning_effort: string | null }).reasoning_effort).toBe('medium');
+
+    const omitNorm = normalizeUpsertAiProfileInput(
+      { presetId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+      { ...runtimeOpts, selfId: 'openai' },
+    );
+    expect(omitNorm.ok).toBe(true);
+    if (!omitNorm.ok) return;
+    expect((await aiStore.upsertProfile('openai', omitNorm.value, runtimeOpts)).profile.reasoningEffort).toBe('medium');
+
+    // Narrow patch updates only reasoning_effort and does not alter disabled state or missing profiles
+    await aiStore.updateState({ enabled: false }, runtimeOpts);
+    const patched = await aiStore.updateProfileReasoningEffort('openai', 'high', runtimeOpts);
+    expect(patched.profile.reasoningEffort).toBe('high');
+    expect(patched.profile.model).toBe('gpt-4o-mini');
+    expect(patched.state.enabled).toBe(false);
+    await expect(aiStore.updateProfileReasoningEffort('missing', 'low', runtimeOpts)).rejects.toMatchObject({ code: 'not_found' });
+
+    await aiStore.updateProfileReasoningEffort('openai', 'auto', runtimeOpts);
+    expect((db.prepare('SELECT reasoning_effort FROM ai_profiles WHERE id = ?').get('openai') as { reasoning_effort: string | null }).reasoning_effort).toBeNull();
+
+    db.prepare('UPDATE ai_profiles SET reasoning_effort = ? WHERE id = ?').run('corrupt', 'openai');
+    expect((await aiStore.getProfile('openai'))?.reasoningEffort).toBe('auto');
     db.close();
   });
 
   it('routes /api/ai/* through mobileBackend, clears chat on clearLocalData/logout, and supports mealId estimation', async () => {
     const store = new InMemoryHealthStore();
     const credentials = new InMemoryCredentialStore();
+    const seenMaxOutputTokens: number[] = [];
+    const seenTimeouts: number[] = [];
+    const seenThinking: unknown[] = [];
+    let nextMealMode: 'ok' | 'truncated' | 'bad_json' = 'ok';
     const aiTransport: AiHttpTransport = {
       async request(req) {
         if (req.url.includes(':generateContent')) {
+          seenTimeouts.push(req.timeoutMs);
+          const parsed = JSON.parse(req.body ?? '{}') as {
+            generationConfig?: { maxOutputTokens?: number; thinkingConfig?: unknown };
+          };
+          if (parsed.generationConfig?.maxOutputTokens != null) {
+            seenMaxOutputTokens.push(parsed.generationConfig.maxOutputTokens);
+          }
+          seenThinking.push(parsed.generationConfig?.thinkingConfig ?? null);
+          const isMeal = Boolean(req.body?.includes('inlineData'));
+          if (isMeal && nextMealMode === 'truncated') {
+            nextMealMode = 'ok';
+            return {
+              status: 200,
+              text: JSON.stringify({
+                candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"title":"Ra' }] } }],
+              }),
+            };
+          }
+          if (isMeal && nextMealMode === 'bad_json') {
+            nextMealMode = 'ok';
+            return {
+              status: 200,
+              text: JSON.stringify({
+                candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'not json' }] } }],
+              }),
+            };
+          }
           return {
             status: 200,
             text: JSON.stringify({
@@ -126,7 +198,7 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
                   content: {
                     parts: [
                       {
-                        text: req.body?.includes('inlineData')
+                        text: isMeal
                           ? JSON.stringify({
                               title: 'Ramen',
                               mealType: 'dinner',
@@ -200,6 +272,80 @@ describe('mobile BYOK AI store, secret store, backend routing, and native contra
       },
     );
     expect(est.estimate).toMatchObject({ title: 'Ramen', calories: 720 });
+    expect(seenMaxOutputTokens).toEqual([AI_CHAT_MAX_TOKENS, AI_MEAL_ESTIMATE_MAX_TOKENS]);
+    expect(seenTimeouts[1]).toBeLessThanOrEqual(AI_MEAL_ESTIMATE_TIMEOUT_MS);
+    expect(seenTimeouts[1]).toBeGreaterThan(60_000);
+    expect(seenThinking).toEqual([null, null]);
+
+    // Updating reasoningEffort persists and is preserved when omitted on a subsequent save
+    const withLow = await adapter.request<{ profile: { reasoningEffort: string } }>(
+      '/api/ai/profiles/gemini',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          presetId: 'gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          model: 'gemini-2.5-flash',
+          reasoningEffort: 'low',
+        }),
+      },
+    );
+    expect(withLow.profile.reasoningEffort).toBe('low');
+    const kept = await adapter.request<{ profile: { reasoningEffort: string } }>(
+      '/api/ai/profiles/gemini',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          presetId: 'gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          model: 'gemini-2.5-flash',
+        }),
+      },
+    );
+    expect(kept.profile.reasoningEffort).toBe('low');
+    await adapter.request('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question: 'Quick check', lang: 'en', snapshot: { reportDate: '2027-01-02' } }),
+    });
+    expect(seenThinking[seenThinking.length - 1]).toEqual({ thinkingBudget: 1024 });
+
+    // PATCH updates reasoningEffort narrowly without flipping enabled; forwards to estimate-meal and omits on /api/ai/test
+    const patched = await adapter.request<{ profile: { reasoningEffort: string }; state: { enabled: boolean } }>(
+      '/api/ai/profiles/gemini',
+      { method: 'PATCH', body: JSON.stringify({ reasoningEffort: 'high' }) },
+    );
+    expect(patched.profile.reasoningEffort).toBe('high');
+    expect(patched.state.enabled).toBe(true);
+    await expect(
+      adapter.request('/api/ai/profiles/gemini', { method: 'PATCH', body: JSON.stringify({ reasoningEffort: 'bad' }) }),
+    ).rejects.toMatchObject({ code: 'invalid_config' });
+    await adapter.request('/api/ai/estimate-meal', {
+      method: 'POST',
+      body: JSON.stringify({ mealId: mealRes.meal.id, lang: 'en' }),
+    });
+    expect(seenThinking[seenThinking.length - 1]).toEqual({ thinkingBudget: 3072 });
+    await adapter.request('/api/ai/test', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: 'gemini' }),
+    });
+    expect(seenThinking[seenThinking.length - 1]).toBeNull();
+
+    // Partial JSON cut off at MAX_TOKENS maps to `truncated`; unparseable STOP stays `bad_response`
+    nextMealMode = 'truncated';
+    await expect(
+      adapter.request('/api/ai/estimate-meal', {
+        method: 'POST',
+        body: JSON.stringify({ mealId: mealRes.meal.id, lang: 'en' }),
+      }),
+    ).rejects.toMatchObject({ code: 'truncated' });
+
+    nextMealMode = 'bad_json';
+    await expect(
+      adapter.request('/api/ai/estimate-meal', {
+        method: 'POST',
+        body: JSON.stringify({ mealId: mealRes.meal.id, lang: 'en' }),
+      }),
+    ).rejects.toMatchObject({ code: 'bad_response' });
 
     // clearLocalData wipes AI chat messages but keeps profile
     await adapter.clearLocalData?.();
