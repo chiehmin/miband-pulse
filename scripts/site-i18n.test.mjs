@@ -49,7 +49,7 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
 
   it('provides localized WebP screenshots for every language and wires dynamic screenshot switching', () => {
     const langs = ['zh-TW', 'zh-CN', 'en'];
-    const shots = ['desktop-today', 'today', 'trends', 'activity', 'settings'];
+    const shots = ['desktop-today', 'today', 'trends', 'activity', 'settings', 'ai-chat', 'ai-settings'];
 
     for (const lang of langs) {
       for (const shot of shots) {
@@ -59,20 +59,33 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
       }
     }
 
+    const buildSiteJs = readFileSync(join(root, 'scripts/build-site.mjs'), 'utf8');
     for (const shot of shots) {
       const pngPath = join(root, 'docs/screenshots', `${shot}.png`);
       expect(existsSync(pngPath), `missing PNG fallback ${pngPath}`).toBe(true);
+      expect(buildSiteJs, `build-site.mjs must copy ${shot}.png`).toContain(`'${shot}.png'`);
+    }
+
+    const shotAltsBlock = /var SHOT_ALTS = \{[\s\S]*?\n        \};/.exec(siteHtml)?.[0] ?? '';
+    for (const shot of shots) {
+      expect(
+        shotAltsBlock.match(new RegExp(`(?:'${shot}'|\\b${shot}):`, 'g')) ?? [],
+        `SHOT_ALTS must define ${shot} for all 3 locales`,
+      ).toHaveLength(3);
     }
 
     for (const readmeShot of [
       'docs/screenshots/readme-hero.png',
       'docs/screenshots/readme-mobile.png',
+      'docs/screenshots/readme-ai.png',
       'docs/screenshots/readme-trends.png',
       'docs/screenshots/zh-TW/readme-hero.png',
       'docs/screenshots/zh-TW/readme-mobile.png',
+      'docs/screenshots/zh-TW/readme-ai.png',
       'docs/screenshots/zh-TW/readme-trends.png',
       'docs/screenshots/zh-CN/readme-hero.png',
       'docs/screenshots/zh-CN/readme-mobile.png',
+      'docs/screenshots/zh-CN/readme-ai.png',
       'docs/screenshots/zh-CN/readme-trends.png',
     ]) {
       const absPath = join(root, readmeShot);
@@ -86,5 +99,7 @@ describe('Landing page (site/index.html) multi-language i18n parity', () => {
     expect(siteHtml.match(/<picture data-shot="trends">/g) ?? []).toHaveLength(1);
     expect(siteHtml.match(/<picture data-shot="activity">/g) ?? []).toHaveLength(1);
     expect(siteHtml.match(/<picture data-shot="settings">/g) ?? []).toHaveLength(1);
+    expect(siteHtml.match(/<picture data-shot="ai-chat">/g) ?? []).toHaveLength(1);
+    expect(siteHtml.match(/<picture data-shot="ai-settings">/g) ?? []).toHaveLength(1);
   });
 });

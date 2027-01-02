@@ -6,13 +6,13 @@
     <title>MiBand Pulse — 小米手環免費開源 App：WHOOP 風格恢復度、HRV、異常雷達與負荷</title>
     <meta
       name="description"
-      content="免費開源的小米手環（Mi Band 9 / 10 / 11）進階健康分析手機 App（Android / iOS）。免訂閱體驗 WHOOP 風格恢復度、60 天 HRV 基準線、身體異常雷達、運動負荷、睡眠深度與體能年齡。"
+      content="免費開源的小米手環（Mi Band 9 / 10 / 11）進階健康分析手機 App（Android / iOS）。免訂閱體驗 WHOOP 風格恢復度、60 天 HRV 基準線、身體異常雷達、運動負荷、睡眠深度、體能年齡，以及選用自備金鑰（Bring Your Own AI）健康助手與飲食拍照記錄。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV &amp; Strain App for Mi Band" />
     <meta
       property="og:description"
-      content="Turn your Xiaomi Smart Band (Mi Band 8 / 9 / 10 / 11) into a free, open-source WHOOP-style recovery, HRV, anomaly radar, strain, sleep depth &amp; VO₂ max app on Android &amp; iOS."
+      content="Turn your Xiaomi Smart Band (Mi Band 8 / 9 / 10 / 11) into a free, open-source WHOOP-style recovery, HRV, anomaly radar, strain, sleep depth &amp; VO₂ max app on Android &amp; iOS — plus optional Bring-Your-Own-AI insights and meal photo logging."
     />
     <meta property="og:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -25,7 +25,7 @@
     <meta name="twitter:title" content="MiBand Pulse — Free Open-Source WHOOP-Style Recovery, HRV &amp; Strain App for Mi Band" />
     <meta
       name="twitter:description"
-      content="Free, open-source Android &amp; iOS mobile app for Xiaomi Mi Band Recovery, HRV, Health Monitor Radar, Strain, Sleep Depth &amp; VO₂ max — zero subscriptions."
+      content="Free, open-source Android &amp; iOS mobile app for Xiaomi Mi Band Recovery, HRV, Health Monitor Radar, Strain, VO₂ max &amp; optional Bring-Your-Own-AI assistant — zero subscriptions."
     />
     <meta name="twitter:image" content="https://cmwang.dev/miband-pulse/og-image.png" />
     <link rel="canonical" href="https://cmwang.dev/miband-pulse/" />
@@ -124,6 +124,8 @@
             trends: 'MiBand Pulse 手機版長期趨勢',
             activity: 'MiBand Pulse 手機版活動與訓練',
             settings: 'MiBand Pulse 手機版同步與設定',
+            'ai-chat': 'MiBand Pulse 手機版自備 AI 助手對話視窗',
+            'ai-settings': 'MiBand Pulse 手機版 AI 供應商與模型設定',
           },
           'zh-CN': {
             'desktop-today': 'MiBand Pulse 桌面版今日仪表盘',
@@ -131,6 +133,8 @@
             trends: 'MiBand Pulse 手机版长期趋势',
             activity: 'MiBand Pulse 手机版活动与训练',
             settings: 'MiBand Pulse 手机版同步与设置',
+            'ai-chat': 'MiBand Pulse 手机版自带 AI 助手对话弹窗',
+            'ai-settings': 'MiBand Pulse 手机版 AI 提供商与模型设置',
           },
           en: {
             'desktop-today': 'MiBand Pulse desktop dashboard',
@@ -138,6 +142,8 @@
             trends: 'MiBand Pulse mobile long-term trends',
             activity: 'MiBand Pulse mobile activity and training',
             settings: 'MiBand Pulse mobile sync and settings',
+            'ai-chat': 'MiBand Pulse mobile Bring Your Own AI chat sheet',
+            'ai-settings': 'MiBand Pulse mobile AI provider and model settings',
           },
         };
         window.__mpApplyShots = function (code, scope) {
@@ -268,6 +274,8 @@
         font-weight: 700;
         letter-spacing: -0.01em;
         font-size: 17px;
+        white-space: nowrap;
+        flex-shrink: 0;
       }
       .brand img {
         width: 30px;
@@ -280,6 +288,9 @@
         gap: 22px;
         font-size: 14px;
         color: var(--muted);
+      }
+      .nav-links a {
+        white-space: nowrap;
       }
       .nav-links a:hover {
         color: var(--text);
@@ -426,7 +437,13 @@
       .lang-option.active .lang-check {
         opacity: 1;
       }
-      @media (max-width: 760px) {
+      @media (max-width: 960px) {
+        .nav-links {
+          gap: 14px;
+          font-size: 13.5px;
+        }
+      }
+      @media (max-width: 860px) {
         .nav-links {
           display: none;
         }
@@ -1198,6 +1215,153 @@
         }
       }
 
+      /* Bring Your Own AI Spotlight */
+      .ai-box {
+        position: relative;
+        overflow: hidden;
+        border-radius: 26px;
+        border: 1px solid color-mix(in srgb, var(--emerald) 28%, var(--border));
+        background:
+          radial-gradient(620px 320px at 14% 12%, color-mix(in srgb, var(--emerald) 12%, transparent), transparent 65%),
+          radial-gradient(560px 300px at 88% 84%, color-mix(in srgb, var(--indigo) 13%, transparent), transparent 65%),
+          var(--card);
+        padding: clamp(24px, 4vw, 42px);
+        display: grid;
+        grid-template-columns: 1.02fr 0.98fr;
+        gap: clamp(24px, 4vw, 40px);
+        align-items: center;
+      }
+      .ai-copy {
+        min-width: 0;
+      }
+      .ai-copy .eyebrow {
+        color: var(--emerald);
+      }
+      .ai-copy h2 {
+        margin-top: 8px;
+        font-size: clamp(22px, 3.2vw, 34px);
+      }
+      .ai-copy .list {
+        margin-top: 18px;
+        font-size: 14.5px;
+      }
+      .ai-note {
+        margin: 12px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      html:not(.js-ready) picture[data-shot] {
+        display: none;
+      }
+      .ai-preview {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+      }
+      .ai-phones {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        align-items: start;
+      }
+      .ai-phone {
+        margin: 0;
+        min-width: 0;
+      }
+      .ai-phone-frame {
+        border-radius: 26px;
+        padding: 6px;
+        background: #1c1c1f;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: var(--shadow);
+      }
+      .ai-phone-screen {
+        border-radius: 21px;
+        overflow: hidden;
+        aspect-ratio: 414 / 860;
+        background: #09090b;
+      }
+      .ai-phone-screen img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: top;
+      }
+      .ai-phone figcaption {
+        margin-top: 9px;
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .ai-providers {
+        list-style: none;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 6px 7px;
+        padding: 10px 12px;
+        border-radius: 13px;
+        border: 1px solid var(--border);
+        background: color-mix(in srgb, var(--bg-soft) 72%, transparent);
+      }
+      .ai-provider {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: color-mix(in srgb, var(--text) 6%, transparent);
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+        line-height: 1.3;
+      }
+      @media (min-width: 601px) {
+        .ai-phone:nth-child(2) {
+          margin-top: 20px;
+        }
+      }
+      @media (max-width: 960px) {
+        .ai-box {
+          grid-template-columns: 1fr;
+        }
+        .ai-phones {
+          max-width: 480px;
+          margin: 0 auto;
+        }
+      }
+      @media (max-width: 600px) {
+        .ai-phones {
+          display: flex;
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          gap: 12px;
+          padding-bottom: 6px;
+          max-width: none;
+          margin: 0;
+          -webkit-overflow-scrolling: touch;
+        }
+        .ai-phone {
+          flex: 0 0 78%;
+          scroll-snap-align: center;
+        }
+      }
+
       /* Gallery */
       .gallery {
         margin-top: 44px;
@@ -1600,6 +1764,7 @@
         <a class="brand" href="#top"><img src="./icon.svg" alt="" />MiBand Pulse</a>
         <div class="nav-links">
           <a href="#features"><span lang="zh-TW">功能</span><span lang="zh-CN">功能</span><span lang="en">Features</span></a>
+          <a href="#ai"><span lang="zh-TW">AI 助手</span><span lang="zh-CN">AI 助手</span><span lang="en">AI</span></a>
           <a href="#science"><span lang="zh-TW">計算原理</span><span lang="zh-CN">计算原理</span><span lang="en">The Science</span></a>
           <a href="#start"><span lang="zh-TW">下載</span><span lang="zh-CN">下载</span><span lang="en">Download</span></a>
           <a href="#support" class="nav-support">☕ <span lang="zh-TW">贊助</span><span lang="zh-CN">赞助</span><span lang="en">Support</span></a>
@@ -1671,14 +1836,14 @@
         </h1>
         <p class="lead">
           <span lang="zh-TW"
-            >直接讀取手環原始心率、HRV、睡眠與運動數據，用公開公式算出<strong>恢復度、身體異常雷達、負荷與體能年齡</strong>——裝在手機上直接用，免訂閱。</span
+            >直接讀取手環原始心率、HRV、睡眠與運動數據，用公開公式算出<strong>恢復度、身體異常雷達、負荷與體能年齡</strong>——裝在手機上直接用，免訂閱，並支援選用 <strong>Bring Your Own AI</strong> 助手與飲食拍照記錄。</span
           >
           <span lang="zh-CN"
-            >直接读取手环原始心率、HRV、睡眠与运动数据，用公开公式算出<strong>恢复度、身体异常雷达、负荷与体能年龄</strong>——装在手机上直接用，免订阅。</span
+            >直接读取手环原始心率、HRV、睡眠与运动数据，用公开公式算出<strong>恢复度、身体异常雷达、负荷与体能年龄</strong>——装在手机上直接用，免订阅，并支持可选 <strong>Bring Your Own AI</strong> 助手与饮食拍照记录。</span
           >
           <span lang="en"
             >Turns your band's raw HR, HRV, sleep &amp; workouts into
-            <strong>Recovery, Anomaly Radar, Strain &amp; Fitness Age</strong> — right on your phone, free with no subscription.</span
+            <strong>Recovery, Anomaly Radar, Strain &amp; Fitness Age</strong> — right on your phone, free with no subscription, plus optional <strong>Bring Your Own AI</strong> and meal photo logging.</span
           >
         </p>
         <div class="cta">
@@ -1879,6 +2044,120 @@
             <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg></div>
             <h3><span lang="zh-TW">手機本機運算與隱私</span><span lang="zh-CN">手机本地计算与隐私</span><span lang="en">Private &amp; On-Device</span></h3>
             <p><span lang="zh-TW">Android / iOS 裝了就能用，健康紀錄與帳號資料皆加密留存在手機，不經開發者伺服器。</span><span lang="zh-CN">Android / iOS 装了就能用，健康记录与账号资料皆加密留在手机本地，不经开发者服务器。</span><span lang="en">Runs directly on Android &amp; iOS — your health history and login stay encrypted on your phone with no developer server.</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ai">
+      <div class="wrap">
+        <div class="ai-box reveal">
+          <div class="ai-copy">
+            <div class="eyebrow">
+              Bring Your Own AI · <span lang="zh-TW">選用</span><span lang="zh-CN">可选</span><span lang="en">Optional</span>
+            </div>
+            <h2>
+              <span lang="zh-TW">接上你自己的 AI，<br />直接問你的健康數據</span>
+              <span lang="zh-CN">接上你自己的 AI，<br />直接问你的健康数据</span>
+              <span lang="en">Bring your own AI.<br />Ask your data anything.</span>
+            </h2>
+            <p class="radar-lead">
+              <span lang="zh-TW">預設完全關閉、畫面零存在感。需要時填入你自己的 API 金鑰，就能依據近 30 天生理摘要解答訓練與睡眠問題，並幫餐點照片估算熱量——零加價、不經開發者伺服器。</span>
+              <span lang="zh-CN">默认完全关闭、界面零存在感。需要时填入你自己的 API 密钥，就能依据近 30 天生理摘要解答训练与睡眠问题，并帮餐食照片估算热量——零加价、不经开发者服务器。</span>
+              <span lang="en">Off and hidden by default. Plug in your own API key whenever you want to chat over your 30-day wellness summary and estimate meal photo calories — zero markup, no developer proxy.</span>
+            </p>
+            <ul class="list">
+              <li>
+                <span lang="zh-TW"><strong>主流模型任選</strong>：支援 Gemini、Claude、OpenAI、DeepSeek、OpenRouter、Moonshot、Ollama（免金鑰，行動版需 HTTPS 反向代理）與自訂端點；單一模型兼顧對話與飲食辨識（照片估算需支援視覺的模型），內建搜尋（OpenRouter 支援依熱門度排序）</span>
+                <span lang="zh-CN"><strong>主流模型任选</strong>：支持 Gemini、Claude、OpenAI、DeepSeek、OpenRouter、Moonshot、Ollama（免密钥，移动端需 HTTPS 反向代理）与自定义端点；单一模型兼顾对话与饮食识别（照片估算需支持视觉的模型），内置搜索（OpenRouter 支持按热度排序）</span>
+                <span lang="en"><strong>Any major provider</strong>: Gemini, Claude, OpenAI, DeepSeek, OpenRouter, Moonshot, Ollama (no API key; requires an HTTPS reverse proxy on mobile) &amp; custom endpoints; one model handles both chat &amp; meals (vision-capable model required for photos), with searchable lists (popularity-sorted on OpenRouter)</span>
+              </li>
+              <li>
+                <span lang="zh-TW"><strong>可調思考程度</strong>：在可下拉收合的底部對話視窗或設定頁隨時切換 <code>自動 / 關閉 / 低 / 中 / 高</code>，平衡推理深度、速度與 Token 用量</span>
+                <span lang="zh-CN"><strong>可调思考程度</strong>：在可下滑收起的底部对话弹窗或设置页随时切换 <code>自动 / 关闭 / 低 / 中 / 高</code>，平衡推理深度、速度与 Token 消耗</span>
+                <span lang="en"><strong>Adjustable Thinking level</strong>: Switch between <code>Auto / Off / Low / Medium / High</code> right inside the swipe-to-dismiss chat sheet or Settings</span>
+              </li>
+              <li>
+                <span lang="zh-TW"><strong>飲食拍照 &amp; AI 估算</strong>：離線記錄餐點照片與歷史（自動移除 EXIF／GPS），需要時一鍵交由你的 AI 估算熱量與營養素</span>
+                <span lang="zh-CN"><strong>饮食拍照 &amp; AI 估算</strong>：离线记录餐食照片与历史（自动移除 EXIF／GPS），需要时一键交由你的 AI 估算热量与营养素</span>
+                <span lang="en"><strong>Meal photos &amp; AI estimates</strong>: Log meal photos offline with automatic EXIF/GPS stripping; optionally tap once to estimate calories &amp; macros</span>
+              </li>
+              <li>
+                <span lang="zh-TW"><strong>直連、加密、預設隱藏</strong>：API 金鑰加密存於 Keychain／Keystore（手機）或 AES-256-GCM（自架伺服器）並嚴格綁定來源網域；僅傳送去識別化摘要，絕不含小米帳號、Email 或序號</span>
+                <span lang="zh-CN"><strong>直连、加密、默认隐藏</strong>：API 密钥加密存于 Keychain／Keystore（手机）或 AES-256-GCM（自建服务器）并严格绑定来源域名；仅发送去标识化摘要，绝不含小米账号、邮箱或序列号</span>
+                <span lang="en"><strong>Private &amp; direct</strong>: API keys stay encrypted in Keychain/Keystore (mobile) or AES-256-GCM (self-hosted server) and strictly origin-bound; sends only de-identified summaries — never your Mi ID, email, or serial</span>
+              </li>
+            </ul>
+            <div class="radar-actions">
+              <a
+                class="wiki-link"
+                href="https://github.com/chiehmin/miband-pulse/blob/main/docs/ai-health-analysis.md"
+                target="_blank"
+                rel="noopener"
+                data-umami-event="open-ai-docs"
+              >
+                <span lang="zh-TW">安全與架構說明 →</span>
+                <span lang="zh-CN">安全与架构说明 →</span>
+                <span lang="en">Security &amp; architecture →</span>
+              </a>
+            </div>
+            <p class="ai-note">
+              <span lang="zh-TW">AI 回覆與熱量估算僅供一般健康參考，非醫療建議或診斷；示範模式停用。</span>
+              <span lang="zh-CN">AI 回复与热量估算仅供一般健康参考，非医疗建议或诊断；演示模式禁用。</span>
+              <span lang="en">AI replies and nutrition estimates are for general wellness reflection only, not medical advice. Disabled in Demo mode.</span>
+            </p>
+          </div>
+
+          <div class="ai-preview">
+            <div class="ai-phones">
+              <figure class="ai-phone">
+                <div class="ai-phone-frame">
+                  <div class="ai-phone-screen">
+                    <picture data-shot="ai-chat">
+                      <source type="image/webp" />
+                      <img alt="MiBand Pulse mobile Bring Your Own AI chat sheet" width="828" height="1720" loading="lazy" decoding="async" />
+                    </picture>
+                    <noscript><img src="./screenshots/ai-chat.png" alt="MiBand Pulse mobile Bring Your Own AI chat sheet" width="828" height="1720" /></noscript>
+                  </div>
+                </div>
+                <figcaption>
+                  <span lang="zh-TW">AI 對話與思考程度</span>
+                  <span lang="zh-CN">AI 对话与思考程度</span>
+                  <span lang="en">AI chat &amp; Thinking level</span>
+                </figcaption>
+              </figure>
+              <figure class="ai-phone">
+                <div class="ai-phone-frame">
+                  <div class="ai-phone-screen">
+                    <picture data-shot="ai-settings">
+                      <source type="image/webp" />
+                      <img alt="MiBand Pulse mobile AI provider and model settings" width="828" height="1720" loading="lazy" decoding="async" />
+                    </picture>
+                    <noscript><img src="./screenshots/ai-settings.png" alt="MiBand Pulse mobile AI provider and model settings" width="828" height="1720" /></noscript>
+                  </div>
+                </div>
+                <figcaption>
+                  <span lang="zh-TW">供應商與模型設定</span>
+                  <span lang="zh-CN">提供商与模型设置</span>
+                  <span lang="en">Provider &amp; model setup</span>
+                </figcaption>
+              </figure>
+            </div>
+            <span id="ai-providers-label" class="sr-only">
+              <span lang="zh-TW">支援的 AI 供應商預設</span>
+              <span lang="zh-CN">支持的 AI 提供商预设</span>
+              <span lang="en">Supported AI provider presets</span>
+            </span>
+            <ul class="ai-providers" role="list" aria-labelledby="ai-providers-label">
+              <li class="ai-provider">Gemini</li>
+              <li class="ai-provider">Claude</li>
+              <li class="ai-provider">OpenAI</li>
+              <li class="ai-provider">DeepSeek</li>
+              <li class="ai-provider">OpenRouter</li>
+              <li class="ai-provider">Moonshot</li>
+              <li class="ai-provider">Ollama</li>
+              <li class="ai-provider"><span lang="zh-TW">自訂端點</span><span lang="zh-CN">自定义端点</span><span lang="en">Custom</span></li>
+            </ul>
           </div>
         </div>
       </div>
@@ -2415,6 +2694,19 @@
                 <span lang="zh-TW">所有分析都在你的手機本機完成，不需要額外伺服器。從 Google Play 或 App Store 安裝後即可直接使用；登入憑證會透過手機系統安全加密保存（Android Keystore / iOS 本機 Keychain），健康資料預設只與小米官方伺服器同步，絕不經過開發者伺服器（僅在你主動開啟並同意選用功能，例如戶外跑步 Open-Meteo 天氣補償或自備 API 金鑰的 AI 助手時，才會直接連線至你指定的端點）。</span>
                 <span lang="zh-CN">所有分析都在你的手机本地完成，不需要额外服务器。从 Google Play 或 App Store 安装后即可直接使用；登录凭证会通过手机系统安全加密保存（Android Keystore / iOS 本地 Keychain），健康数据默认只与小米官方服务器同步，绝不经过开发者服务器（仅在你主动开启并同意可选功能，例如户外跑步 Open-Meteo 天气补偿或自带 API 密钥的 AI 助手时，才会直接连接至你指定的端点）。</span>
                 <span lang="en">All analytics run directly on your phone with no external server required. Just install from Google Play or the App Store — your login is encrypted in Android Keystore or local-only iOS Keychain, and your health data syncs strictly with official Xiaomi servers by default, never a developer server (external requests are sent only if you explicitly opt in to optional features such as Open-Meteo weather adjustment or the Bring-Your-Own-Key AI assistant, directly to your chosen endpoint).</span>
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span lang="zh-TW">自備 AI（Bring Your Own AI）怎麼運作？需要另外付費嗎？</span>
+                <span lang="zh-CN">自带 AI（Bring Your Own AI）如何运作？需要额外付费吗？</span>
+                <span lang="en">How does Bring Your Own AI work? Does it cost extra?</span>
+              </summary>
+              <p>
+                <span lang="zh-TW">MiBand Pulse 不收任何訂閱費或 AI 加價。此功能預設完全關閉且隱藏；若想使用，可在「設定 → AI 助手（選用）」填入你自己的 API 金鑰（支援 Gemini、Claude、OpenAI、DeepSeek、OpenRouter、Moonshot、Ollama（免金鑰；行動版需 HTTPS 反向代理，自架伺服器需啟用 <code>ALLOW_AI_LOCAL_NETWORK=true</code>）或自訂相容端點），API 用量直接由你選擇的供應商計費。對話支援即時調整思考程度（自動／關閉／低／中／高），也能使用支援視覺的模型估算餐點照片熱量；金鑰以 Keychain／Keystore（手機）或 AES-256-GCM（自架伺服器）加密並嚴格綁定端點來源，僅傳送去識別化的健康摘要與你主動送出的去 EXIF 餐點照片，絕不經過開發者伺服器（僅供一般健康參考，非醫療建議）。</span>
+                <span lang="zh-CN">MiBand Pulse 不收任何订阅费或 AI 加价。此功能默认完全关闭且隐藏；若想使用，可在「设置 → AI 助手（可选）」填入你自己的 API 密钥（支持 Gemini、Claude、OpenAI、DeepSeek、OpenRouter、Moonshot、Ollama（免密钥；移动端需 HTTPS 反向代理，自建服务器需启用 <code>ALLOW_AI_LOCAL_NETWORK=true</code>）或自定义兼容端点），API 用量直接由你选择的提供商计费。对话支持实时调节思考程度（自动／关闭／低／中／高），也可使用支持视觉的模型估算餐食照片热量；密钥以 Keychain／Keystore（手机）或 AES-256-GCM（自建服务器）加密并严格绑定端点来源，仅发送去标识化的健康摘要与你主动发出的去 EXIF 餐食照片，绝不经过开发者服务器（仅供一般健康参考，非医疗建议）。</span>
+                <span lang="en">MiBand Pulse charges zero subscription or AI markup. The feature is completely off and hidden by default. Whenever you want it, open Settings → AI Assistant (Optional) and enter your own API key (Gemini, Claude, OpenAI, DeepSeek, OpenRouter, Moonshot, Ollama — no API key; requires an HTTPS reverse proxy on mobile or <code>ALLOW_AI_LOCAL_NETWORK=true</code> on self-hosted servers — or a custom compatible endpoint); any API usage is billed directly by your chosen provider. It supports adjustable Thinking levels (Auto / Off / Low / Medium / High) and optional meal photo calorie estimates (vision-capable model required). Keys stay encrypted in Keychain/Keystore (mobile) or AES-256-GCM (self-hosted server) and strictly origin-bound, and only de-identified wellness summaries (plus EXIF-stripped meal photos you explicitly submit) go directly to your chosen host — never a developer server. (General wellness reflection only, not medical advice.)</span>
               </p>
             </details>
 

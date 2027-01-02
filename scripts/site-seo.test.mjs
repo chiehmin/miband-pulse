@@ -63,7 +63,7 @@ describe('Build-time multi-language SEO generation (scripts/site-seo.mjs)', () =
     expect(app.name).toBe('MiBand Pulse');
     expect(app.softwareVersion).toBe('0.2.7');
     expect(app.offers.price).toBe('0');
-    expect(faq.mainEntity).toHaveLength(5);
+    expect(faq.mainEntity).toHaveLength(6);
   });
 
   for (const lang of SUPPORTED_SITE_LOCALES) {
@@ -85,16 +85,19 @@ describe('Build-time multi-language SEO generation (scripts/site-seo.mjs)', () =
         expect(leaked, `leaked lang="${other}" in ${lang} page`).toHaveLength(0);
       }
 
-      // Target language spans remain intact & FAQ extracts 5 clean items
+      // Target language spans remain intact & FAQ extracts 6 clean items
       const kept = visibleBody.match(new RegExp(`(?<![-\\w])lang="${lang}"`, 'g')) ?? [];
       expect(kept.length).toBeGreaterThan(100);
       const faqItems = extractFaqItems(rendered);
-      expect(faqItems).toHaveLength(5);
+      expect(faqItems).toHaveLength(6);
 
       // Relative links adjusted for subdirectory while non-attribute relative paths stay intact
       expect(rendered).toContain('href="../icon.svg"');
       expect(rendered).toContain('data-demo-base="../demo/"');
+      expect(rendered).toContain('src="../screenshots/ai-chat.png"');
+      expect(rendered).toContain('src="../screenshots/ai-settings.png"');
       expect(rendered).not.toContain('href="./demo/"');
+      expect(rendered).not.toContain('src="./screenshots/');
       expect(
         renderLocaleSeoHtml('<html lang="zh-Hant"><head></head><body><pre>./data:/app/data</pre></body></html>', {
           lang,
@@ -114,8 +117,12 @@ describe('Build-time multi-language SEO generation (scripts/site-seo.mjs)', () =
       expect(app.url).toBe(`${SITE_BASE_URL}/${meta.slug}/`);
       expect(app.inLanguage).toBe(meta.htmlLang);
       expect(faq.inLanguage).toBe(meta.htmlLang);
-      expect(faq.mainEntity).toHaveLength(5);
-      expect(faq.mainEntity[0].name).toBe(faqItems[0].question);
+      expect(faq.mainEntity).toHaveLength(6);
+      for (let i = 0; i < faqItems.length; i += 1) {
+        expect(faq.mainEntity[i].name).toBe(faqItems[i].question);
+        expect(faq.mainEntity[i].acceptedAnswer.text).toBe(faqItems[i].answer);
+        expect(faq.mainEntity[i].acceptedAnswer.text).not.toMatch(/<[a-z]|&(?:amp|lt|gt|quot);/i);
+      }
     });
   }
 

@@ -4,7 +4,7 @@
 
 # MiBand Pulse
 
-**补足小米手环官方 App 的进阶分析缺口——免费开源的 Android / iOS 手机 App，以公开透明的运动科学公式计算恢复度、身体异常雷达、全天压力、运动负荷、睡眠深度与体能年龄，免订阅、数据完全自主。**
+**补足小米手环官方 App 的进阶分析缺口——免费开源的 Android / iOS 手机 App，以公开透明的运动科学公式计算恢复度、身体异常雷达、全天压力、运动负荷、睡眠深度与体能年龄，并支持可选自带 AI（Bring Your Own AI）分析与饮食拍照记录，免订阅、数据完全自主。**
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
@@ -36,6 +36,12 @@
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/zh-CN/readme-ai.png" alt="MiBand Pulse 可选自带 AI 助手（Bring Your Own AI）对话与模型设置界面（深色主题）" width="100%" />
+  <br />
+  <sub><b>自带 AI 助手（Bring Your Own AI · 默认关闭）</b> · 支持下滑收起的底部 AI 对话弹窗、实时调节思考程度、近 30 天摘要解读、可搜索模型列表与多提供商配置</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/zh-CN/readme-trends.png" alt="MiBand Pulse 桌面版 30 天个人基线趋势与多期对比（浅色主题）" width="100%" />
   <br />
   <sub><b>长期个人基线趋势（浅色主题）</b> · 今日 vs. 7 天 vs. 30 天多期对照表、30 天恢复度／负荷、夜间 HRV、静息心率与压力×HRV 关联</sub>
@@ -64,6 +70,17 @@
 | **今日 vs. 7 天 vs. 30 天多期对比** | 排除当日（无自我稀释）的 `[D-7..D-1]` 与 `[D-30..D-1]` 9 项生理／活动指标分组对照表 |
 | **海拔校正 VO₂ max 与体能年龄** | 严格依据近 60 天平地户外跑（ACSM）或健走（Rockport）推估，自动排除起伏地形与忘记停表，并对照 FRIEND 同龄分级常模 |
 | **训练负荷（ACWR）、运动记录与热量** | 7/28 天负荷平衡与每周 Z2+ 有氧目标、可按运动类型筛选并展开心率区间／配速／海拔／血氧的运动列表，以及全天 Flex-HR 热量估算 |
+| **饮食拍照记录（可选）** | 支持离线拍摄／选取餐食照片、历史回顾与存储空间管理，端侧自动压缩并移除 EXIF／GPS，仅私密保存在本地或自建服务器 |
+
+### 亮点功能：自带 AI 助手（Bring Your Own AI，可选）
+
+想直接用自然语言询问近期的恢复度、睡眠与训练趋势，或拍张餐食照快速估算热量，又不想被绑定高价 AI 月费订阅？随时在 **「设置 → AI 助手（可选）」** 填入你自己的 API 密钥即可启用：
+
+- **默认关闭、界面零干扰**：未启用前不会显示任何 AI 按钮、横幅或饮食估算提示，保持清爽的 4 大标签页布局。
+- **8 种提供商预设 × 单一模型配置**：内置 **Google Gemini、Anthropic Claude、OpenAI、DeepSeek、OpenRouter、Moonshot、Ollama** *（免 API 密钥；移动端需经 HTTPS 反向代理，自建服务器需设 `ALLOW_AI_LOCAL_NETWORK=true` 且仅本机 loopback 允许 `http://`）* 与自定义端点（支持 `openai-chat`、`anthropic`、`gemini` 三种协议）。每组配置只需选择**一个模型**即可同时处理健康对话与饮食照片估算 *（照片估算需使用支持视觉的模型）*，并内置可搜索模型列表（OpenRouter 支持按每周热度排序）。
+- **可调思考程度（Thinking Level）**：可直接在支持下滑收起的底部 AI 对话弹窗或设置页实时切换 `自动 / 关闭 / 低 / 中 / 高`，按需平衡推理深度、响应速度与 Token 消耗。
+- **直连提供商、隐私优先**：API 密钥通过 Android Keystore／iOS Keychain（自建版 AES-256-GCM）加密保存并严格绑定端点来源（绝不存于 `localStorage`），启用前需针对确切域名勾选同意。对话仅发送去标识化健康摘要（含近 30 天数据与预先汇总统计）；餐食照片仅在你主动点击 **「AI 估算」** 时发出。
+- 📖 **[完整 AI 架构、安全与发送数据说明](docs/ai-health-analysis.md)**
 
 ### 亮点功能：身体异常雷达（Health Monitor）
 
@@ -156,7 +173,7 @@ services:
 - **健康数据零中继服务器：** 你的小米凭证与所有健康／运动数据默认仅直接连接至小米官方服务器（`account.xiaomi.com`、`sts-hlth.io.mi.com`、`hlth.io.mi.com`、`*.hlth.io.mi.com`）。手机版 `MiHttpPlugin` 同样强制 HTTPS 与小米域名白名单，跨主机重定向会自动剥离认证请求头。
 - **静态加密存储：** 小米登录后的 Session 凭证在手机端存放在 **Android Keystore（AES-256-GCM）／ iOS 仅限本地 Keychain**（排除云端备份），自建版则使用 **AES-256-GCM** 加密存入 SQLite；小米登录密码绝不写入硬盘。
 - **私密饮食照片（可选）：** 仅在你主动拍摄或选取餐食照片时才会使用相机／相册（Android 采用系统相机与 Photo Picker，不请求完整相册权限）。照片会在端侧压缩并移除 EXIF 元数据（含 GPS 位置），仅存储在你的手机私有目录或自建服务器，绝不上传至小米或分析服务，且不会随清除健康缓存或切换小米账号而被删除。
-- **可选 BYOK AI 助手与饮食照片估算（默认关闭）：** 未启用前界面零存在感（保持原有 4 个标签页），仅在 **设置 → AI 助手（可选）** 展开配置后启用。支持 `openai-chat`、`anthropic`、`gemini` 三种协议与多组配置（Gemini、DeepSeek、Claude、OpenAI、OpenRouter、Moonshot、Ollama、自定义端点）、严格绑定来源（Origin）的 API 密钥存储（Server 采 AES-256-GCM、移动端采 Keychain／Keystore，绝不存于 `localStorage`）、每端点明确同意、SSRF 防护直连，以及可选的饮食照片热量／营养素估算（直接使用当前启用的模型）。演示／示例预览模式完全禁用。详见 [docs/ai-health-analysis.md](docs/ai-health-analysis.md)。
+- **可选 BYOK AI 助手与饮食照片估算（默认关闭）：** 未启用前界面零存在感（保持原有 4 个标签页），仅在 **设置 → AI 助手（可选）** 展开配置后启用。支持 `openai-chat`、`anthropic`、`gemini` 三种协议与多组配置（Gemini、DeepSeek、Claude、OpenAI、OpenRouter、Moonshot、Ollama、自定义端点）、单一模型可搜索列表（OpenRouter 支持热度排序）、可调 **思考程度**（`auto`/`none`/`low`/`medium`/`high`）、严格绑定来源（Origin）的 API 密钥存储（Server 采 AES-256-GCM、移动端采 Keychain／Keystore，绝不存于 `localStorage`）、每端点明确同意、SSRF 防护直连，以及可选的饮食照片热量／营养素估算（直接使用当前启用的模型）。对话采用支持下滑收起的弹窗，仅发送去标识化摘要（含近 30 天与预先汇总统计）。演示／示例预览模式完全禁用。详见 [docs/ai-health-analysis.md](docs/ai-health-analysis.md)。
 - **可关闭的匿名使用统计：** 为了统计实际活跃的安装与升级数，App 会向 [Umami](https://umami.is/) 发送匿名心跳：首次安装发送一次 `install`、跨版本升级时发送一次 `app_updated`（含 `from_version` → `version`），待小米账号配置与同步完成后，每天最多一次 `daily_active`、每月最多一次 `monthly_active`，并附带**在本地随机生成的安装 ID**（自建服务器则由所有浏览器共用同一组随机 instance ID）。`daily_active` 内容包含平台、规范化版本号（如 `0.2.3` 或 `0.2.3-nightly`）、界面语言／主题、屏幕分辨率、小米区域、经白名单解析的手环市售型号名称（如 `Xiaomi Smart Band 11 NFC`，未收录时回退为公开型号代码 `miwear.watch.*`，绝不含序列号／MAC／自定义名称）、近 7 天运动次数、是否有夜间 HRV，以及安装天数区间；单次事件包含小米登录步骤结果（成功／验证／错误分类）、去重后的同步错误分类与手动切换区域。请求默认直连 Umami Cloud，仅在网络受阻时自动改经作者维护的 Cloudflare Workers 中继（`mp-edge.chiehmin18.workers.dev`）转发完全相同的匿名内容。不使用 Cookie，绝不含任何小米账号、邮箱、设备序列号或个人健康数值；App 也会自动检查 GitHub Releases 新版本。你可随时在 **「设置」** 中一键关闭匿名统计。
 
 ---
@@ -164,6 +181,6 @@ services:
 ## 支持项目、致谢与许可证
 
 - ☕ **[通过 PayPal 请我喝杯咖啡](https://www.paypal.com/ncp/payment/9DTDTDPS7HE38)** *（可选赞助 — MiBand Pulse 完全免费开源、无广告）*
-- **致谢：** 小米 Passport 加密协议（`SkippedRC4`、`MiCloudSigner`、STS `clientSign` 与字段规范）参考自开源项目 [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync)。
+- **致谢：** 小米 Passport 加密协议（`SkippedRC4`、`MiCloudSigner`、STS `clientSign` 与字段规范）参考自开源项目 [better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync)；可选自带 AI（BYOK）助手功能受社区提案 [#63](https://github.com/chiehmin/miband-pulse/pull/63)（[@1TRhez](https://github.com/1TRhez)）启发，并于 [#66](https://github.com/chiehmin/miband-pulse/issues/66) 跟踪实现。
 - **开发与本地编译：** 可运行 `npm test`、`npm run typecheck`、`npm run build`、`npm run build:mobile` — 完整本地与移动端编译步骤请参阅 [Wiki](https://github.com/chiehmin/miband-pulse/wiki/Architecture-and-Self-Hosting-zh-CN#本地开发与移动端编译指令)。
 - **开源协议：** Copyright © 2026–2027 **Chieh-Min Wang (chiehmin)** — 采用 **[CC BY-NC-SA 4.0](LICENSE)**（署名－非商业性使用－相同方式共享 4.0 国际）协议授权。

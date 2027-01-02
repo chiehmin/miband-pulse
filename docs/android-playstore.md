@@ -72,6 +72,8 @@
   • 今日 vs. 7 天 vs. 30 天多期對比：一次並列 9 項恢復與活動指標的長期基準差異，快速掌握身體趨勢。
   • 訓練負荷（ACWR）、最大攝氧量（VO₂ max）與體能年齡：追蹤 7/28 天負荷平衡、每週有氧目標、可篩選的運動紀錄、平地跑步／快走推估 VO₂ max 與體能年齡，並支援選用戶外跑步溫濕度補償。
   • 跨時區旅行保護：自動偵測跨時區飛行，在時差適應期保護恢復度與預警基準。
+  • 飲食拍照記錄（選用）：支援離線拍攝／選取餐點照片與歷史回顧，端上自動移除 EXIF／GPS，僅私密保存於本機。
+  • 自備 AI 助手（Bring Your Own AI，選用、預設關閉）：未啟用前完全隱藏；可於設定頁填入自己的 API 金鑰（支援 Gemini、Claude、OpenAI、DeepSeek、OpenRouter、Moonshot 等相容 HTTPS 端點），依據去識別化健康摘要提問、即時調整思考程度，或使用支援視覺的模型為餐點照片估算熱量（僅供一般健康參考，非醫療建議）。
   • 本機隱私優先、零中繼伺服器：直接以 HTTPS 連線官方端點，登入憑證透過 AndroidKeyStore AES-256-GCM 加密保存於本機（停用雲端備份），所有健康數據僅存於手機本機 SQLite 資料庫；匿名統計可隨時於設定頁關閉。
 
   【支援與隱私】
@@ -115,6 +117,8 @@
   • 今日 vs. 7 天 vs. 30 天多期对比：一次并列 9 项恢复与活动指标的长期基线差异，快速掌握身体趋势。
   • 训练负荷（ACWR）、最大摄氧量（VO₂ max）与体能年龄：追踪 7/28 天负荷平衡、每周有氧目标、可筛选的运动记录、平地跑步／健走推估 VO₂ max 与体能年龄，并支持可选户外跑步温湿度补偿。
   • 跨时区旅行保护：自动检测跨时区飞行，在倒时差适应期保护恢复度与预警基线。
+  • 饮食拍照记录（可选）：支持离线拍摄／选取餐食照片与历史回顾，端侧自动移除 EXIF／GPS，仅私密保存在本地。
+  • 自带 AI 助手（Bring Your Own AI，可选、默认关闭）：未启用前完全隐藏；可在设置页填入自己的 API 密钥（支持 Gemini、Claude、OpenAI、DeepSeek、OpenRouter、Moonshot 等兼容 HTTPS 端点），依据去标识化健康摘要提问、实时调节思考程度，或使用支持视觉的模型为餐食照片估算热量（仅供一般健康参考，非医疗建议）。
   • 本地隐私优先、零中继服务器：直接以 HTTPS 连接官方端点，登录凭证通过 AndroidKeyStore AES-256-GCM 加密保存在本地（禁用云备份），所有健康数据仅存于手机本地 SQLite 数据库；匿名统计可随时在设置页关闭。
 
   【支持与隐私】
@@ -132,36 +136,38 @@
   `Third-party Mi Band & Xiaomi Smart Band app: HRV recovery, sleep & strain.`（74/80）
 - **Full description**：
   ```text
-  MiBand Pulse is an independent, open-source third-party companion app built specifically for Xiaomi Smart Band (Mi Band) and Mi Fitness wearables. It turns the heart rate, overnight HRV (heart rate variability), sleep stages, blood oxygen (SpO₂), and workout records your fitness band already captures into clear daily readiness, recovery, and training-load analytics — with no ads and no subscription.
+  MiBand Pulse is an independent, open-source third-party companion app for Xiaomi Smart Band (Mi Band) and Mi Fitness wearables. It turns your band's heart rate, overnight HRV, sleep stages, SpO₂, and workouts into clear daily readiness, recovery, and training-load analytics — with no ads or subscription.
 
-  Official website & overview: https://cmwang.dev/miband-pulse/en/
-  Interactive live demo (no login): https://cmwang.dev/miband-pulse/demo/?lang=en
+  Website: https://cmwang.dev/miband-pulse/en/
+  Live demo (no login): https://cmwang.dev/miband-pulse/demo/?lang=en
 
-  (Unofficial third-party companion app. Not affiliated with, endorsed by, or sponsored by Xiaomi Inc.)
+  (Unofficial third-party app. Not affiliated with, endorsed by, or sponsored by Xiaomi Inc.)
 
   Compatible Wearables
-  • Supports Xiaomi Smart Band 11 / 11 NFC, 10 / 10 Pro, 9 / 9 Pro, and 8 (Mi Band 8, 9, 10, 11 series).
-  • Also works with most Redmi Watch and Xiaomi Watch models synced through the official Mi Fitness app across all cloud regions (Global/SG, CN, EU, US, RU, IN).
-  • Note: Overnight HRV insights require a band model and firmware that record sleep HRV. Devices paired only with legacy apps outside Mi Fitness are not supported.
+  • Xiaomi Smart Band 11 / 11 NFC, 10 / 10 Pro, 9 / 9 Pro, and 8 (Mi Band 8–11).
+  • Most Redmi Watch and Xiaomi Watch models synced via Mi Fitness across all regions (Global/SG, CN, EU, US, RU, IN).
+  • Note: Overnight HRV insights require a model and firmware that record sleep HRV. Legacy non-Mi Fitness devices are not supported.
 
   How It Works
-  1. Wear your Mi Band and keep syncing with the official Mi Fitness app as usual.
-  2. Open MiBand Pulse and sign in with your Mi Fitness account (or tap "Try Sample Data" first to preview all charts offline without signing in).
-  3. Check today's metrics in seconds while a 60-day personal baseline backfills in the background.
+  1. Wear your Mi Band and keep syncing with the official Mi Fitness app.
+  2. Sign in with your Mi Fitness account (or tap "Try Sample Data" to explore 60-day offline charts with no login).
+  3. View today's metrics in seconds while a 60-day baseline backfills in the background.
 
   Key Features
-  • Daily Recovery & 7-Day HRV Status: Combines overnight ln(HRV), resting heart rate (RHR), sleep score, and low-SpO₂ adjustments against your personal 60-day baseline, plus a 7-day HRV adaptation band.
-  • Health Monitor (Anomaly Radar): Tracks four overnight vitals — resting HR, overnight HRV, median SpO₂, and respiratory rate — against a robust 60-day baseline, escalating from Normal to Watch or Alert and adjusting your daily target strain accordingly.
-  • Cardiovascular Strain & Heart-Rate Zones: Calculates daily strain (0–100% / 0–21 scale) with 5 heart-rate zones, off-wrist protection, and hourly steps overlay.
-  • Sleep Tracker, Depth & Naps: Tracks bedtime and wake-up times, deep sleep, light, REM, and awake stages, sleep latency, awakenings, sleep regularity, breathing rate, and daytime naps.
-  • Autonomic Daytime Stress & HRV Link: Estimates non-exercise daytime stress with step and post-workout filtering (switchable to native band stress in Settings) alongside stress vs. next-day HRV correlation.
-  • Today vs. 7-Day vs. 30-Day Comparison: Side-by-side baseline table across 9 recovery and activity metrics so trends are easy to spot.
-  • Training Load (ACWR), VO₂ max & Fitness Age: Monitors 7-day vs. 28-day load balance, weekly cardio goals, filterable workout logs, estimated VO₂ max, and Fitness Age with optional outdoor running heat and humidity adjustment.
-  • Travel & Timezone Protection: Detects cross-timezone trips and suppresses marginal jet-lag noise during recovery adaptation.
-  • Privacy-First & On-Device: Connects directly to official HTTPS endpoints with zero developer health servers. Session credentials are encrypted locally in AndroidKeyStore (cloud backup disabled), and all health history stays strictly inside your on-device SQLite database. Optional cookieless analytics can be turned off anytime in Settings.
+  • Daily Recovery & HRV Status: Blends overnight ln(HRV), resting HR (RHR), sleep score, and low-SpO₂ penalties against your 60-day baseline, plus a 7-day HRV band.
+  • Health Monitor (Anomaly Radar): Tracks RHR, overnight HRV, median SpO₂, and respiratory rate vs. a robust 60-day baseline, escalating Normal / Watch / Alert and adjusting daily target strain.
+  • Cardiovascular Strain & HR Zones: Daily strain (0–100% / 0–21) with 5 HR zones, off-wrist protection, and hourly steps overlay.
+  • Sleep Depth & Naps: Bedtime/wake times, deep/light/REM/awake stages, latency, awakenings, regularity, breathing rate, and daytime naps.
+  • Daytime Stress & HRV Link: Non-exercise floor-HR stress with step and post-workout filtering (switchable to native stress) plus stress vs. next-day HRV correlation.
+  • 7D / 30D Baseline Compare: Side-by-side comparison table across 9 recovery and activity metrics.
+  • Training Load, VO₂ max & Fitness Age: 7/28-day ACWR balance, weekly cardio goals, filterable workouts, flat run/walk VO₂ max, Fitness Age, and optional outdoor running heat/humidity adjustment.
+  • Travel & Timezone Guard: Detects cross-timezone trips and suppresses marginal jet-lag noise.
+  • Meal Photo Logging (Optional): Log and browse meal photos offline with automatic EXIF/GPS stripping, stored privately on your device.
+  • Bring Your Own AI (Optional, Off by Default): Hidden until enabled in Settings. Connect your own API key (Gemini, Claude, OpenAI, DeepSeek, OpenRouter, Moonshot, or compatible HTTPS endpoint) directly to chat over de-identified summaries, adjust Thinking level, or estimate meal calories with a vision-capable model (general wellness reflection only, not medical advice).
+  • Privacy-First & On-Device: Direct HTTPS to official endpoints with zero developer health servers. Credentials are encrypted in AndroidKeyStore (cloud backup disabled) and history stays in local SQLite. Optional cookieless analytics can be turned off anytime.
 
   Support & Privacy
-  • Support & FAQ: https://cmwang.dev/miband-pulse/support.html
+  • Support: https://cmwang.dev/miband-pulse/support.html
   • Privacy Policy: https://cmwang.dev/miband-pulse/privacy.html
 
   Disclaimer
