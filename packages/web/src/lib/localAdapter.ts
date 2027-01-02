@@ -35,7 +35,12 @@ export function isSamplePreviewActive(): boolean {
  */
 export async function enterSamplePreview(): Promise<boolean> {
   if (!activeAdapter || realAdapterBeforeSample) return false;
-  const { demoApiRequest, demoPingServer } = await import('./demoData');
+  const [{ demoApiRequest, demoPingServer }, { resetDemoMeals }] = await Promise.all([
+    import('./demoData'),
+    import('./demoMeals'),
+  ]);
+  if (!activeAdapter || realAdapterBeforeSample) return false;
+  resetDemoMeals();
   const prev = activeAdapter;
   realAdapterBeforeSample = prev;
   activeAdapter = {

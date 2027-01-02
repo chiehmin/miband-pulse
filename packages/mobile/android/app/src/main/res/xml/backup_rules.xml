@@ -3,4 +3,6 @@
     <exclude domain="sharedpref" path="miband_pulse_secure_v1.xml" />
     <exclude domain="sharedpref" path="cap_sec.xml" />
     <exclude domain="database" path="." />
+    <exclude domain="file" path="meals" />
+    <exclude domain="external" path="Pictures" />
 </full-backup-content>

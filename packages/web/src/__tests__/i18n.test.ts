@@ -136,6 +136,11 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'stressBalanceRestorative',
       'stressBalanceBalanced',
       'stressBalanceStrained',
+      'mealTypeAll',
+      'mealTypeBreakfast',
+      'mealTypeLunch',
+      'mealTypeDinner',
+      'mealTypeSnack',
     ];
 
     const cardHeaderTitles: CopyKey[] = [
@@ -161,6 +166,9 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'activityTitle',
       'comparisonTitle',
       'rateAppTitle',
+      'mealsTitle',
+      'mealStorageTitle',
+      'mealsHistoryTitle',
     ];
 
     const compactLabelsAndBtns: CopyKey[] = [
@@ -205,6 +213,13 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       'workoutFilterRide',
       'workoutFilterWalk',
       'workoutFilterOther',
+      'mealsHistoryBtn',
+      'addMealBtn',
+      'mealsIntakeLabel',
+      'mealsBurnLabel',
+      'mealsNetLabel',
+      'mealsViewTimeline',
+      'mealsViewGrid',
     ];
 
     // Paired header + badge/button rows that share a single horizontal line on 390px phones
@@ -229,6 +244,7 @@ describe('i18n multi-language support (zh-TW, zh-CN, en)', () => {
       ['daytimeStressTitle', 'stressBalanceBalanced', 34],
       ['daytimeStressTitle', 'stressBalanceStrained', 34],
       ['stressTrendTitle', 'avgStressLabel', 34],
+      ['mealsTitle', 'mealsHistoryBtn', 34],
     ];
 
     const violations: string[] = [];

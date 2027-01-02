@@ -31,6 +31,7 @@ import {
   exitSamplePreview,
   getLocalApiAdapter,
   IS_MOBILE_BUILD,
+  isSamplePreviewActive,
   isStandaloneMobile,
   type MobileSyncState,
 } from './lib/localAdapter';
@@ -51,6 +52,7 @@ import { TodayView } from './components/TodayView';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import { useDashboardData } from './hooks/useDashboardData';
 import { useKeyboardOpen } from './hooks/useKeyboardOpen';
+import { useMealsData } from './hooks/useMealsData';
 import { useSyncPolling } from './hooks/useSyncPolling';
 
 const TrendsView = lazy(() =>
@@ -124,6 +126,12 @@ export function App() {
   const apiRef = useRef<PulseApiClient | null>(null);
   apiRef.current = api;
 
+  useEffect(() => {
+    return () => {
+      api?.revokeCachedMealPhotos();
+    };
+  }, [api]);
+
   const keyboardOpen = useKeyboardOpen();
   const {
     updateCheck,
@@ -175,8 +183,15 @@ export function App() {
     });
   }, []);
 
+  const prevLangRef = useRef<Lang>(lang);
   useEffect(() => {
     document.documentElement.lang = getLanguageMeta(lang).htmlLang;
+    if (prevLangRef.current !== lang) {
+      prevLangRef.current = lang;
+      if (IS_DEMO_MODE || isSamplePreviewActive()) {
+        notifyMealsMutatedRef.current();
+      }
+    }
   }, [lang]);
 
   useEffect(() => {
@@ -248,10 +263,14 @@ export function App() {
   }, []);
 
   const resetDashboardRef = useRef<() => void>(() => {});
+  const resetMealsRef = useRef<() => void>(() => {});
+  const notifyMealsMutatedRef = useRef<() => void>(() => {});
 
   const resetSession = useCallback((opts: { expired: boolean; resetTab?: boolean }) => {
     metaReqIdRef.current++;
+    apiRef.current?.revokeCachedMealPhotos();
     resetDashboardRef.current();
+    resetMealsRef.current();
     clearSession();
     setUnlockError(opts.expired ? copy[langRef.current].sessionExpiredError : null);
     setActionError(null);
@@ -278,7 +297,9 @@ export function App() {
   const handleEnterSamplePreview = useCallback(() => {
     void enterSamplePreview().then((entered) => {
       if (!entered) return;
+      apiRef.current?.revokeCachedMealPhotos();
       resetDashboardRef.current();
+      resetMealsRef.current();
       setActionError(null);
       setSyncing(false);
       setSamplePreview(true);
@@ -288,7 +309,9 @@ export function App() {
 
   const handleExitSamplePreview = useCallback(() => {
     if (!exitSamplePreview()) return;
+    apiRef.current?.revokeCachedMealPhotos();
     resetDashboardRef.current();
+    resetMealsRef.current();
     setActionError(null);
     setSyncing(false);
     setSamplePreview(false);
@@ -312,6 +335,7 @@ export function App() {
     trendDays,
     setTrendDays,
     loading,
+    initialPending: dashboardInitialPending,
     trendsLoading,
     dayDataRef,
     trendsRef,
@@ -327,6 +351,25 @@ export function App() {
     handleShiftDate,
     handleGoToday,
   } = dashboard;
+
+  const activeMealDate = selectedDate || dayData?.date || todayDate;
+  const {
+    meals,
+    summary: mealsSummary,
+    loading: mealsLoading,
+    error: mealsError,
+    mealDates,
+    mealsRevision,
+    ensureMealMonth,
+    notifyMealsMutated,
+    resetMealsState,
+  } = useMealsData({
+    api,
+    activeDate: activeMealDate,
+    onSessionExpired: handleSessionExpired,
+  });
+  resetMealsRef.current = resetMealsState;
+  notifyMealsMutatedRef.current = () => notifyMealsMutated();
 
   // Quietly send cookieless Umami heartbeats (install / daily / monthly, opt-out in Settings).
   const sendHeartbeat = useCallback(() => {
@@ -622,6 +665,9 @@ export function App() {
 
   async function handlePullRefresh() {
     if (!apiRef.current) return;
+    if (!isStandaloneMobile()) {
+      notifyMealsMutated();
+    }
     if (dayDataRef.current?.miConnected) {
       await handleSyncNow();
       return;
@@ -674,7 +720,9 @@ export function App() {
       const switched = await activeApi.switchUser(userId);
       if (apiRef.current !== activeApi) return;
       metaReqIdRef.current++;
+      apiRef.current?.revokeCachedMealPhotos();
       dashboard.resetDashboardState();
+      resetMealsRef.current();
       const nextSession: SavedSession = {
         token: switched.token,
         authRequired: false,
@@ -814,13 +862,25 @@ export function App() {
             <main className="safe-main-bottom">
               {tab === 'today' && (
                 <TodayView
+                  key={`${currentUser?.id ?? 'default'}:${samplePreview ? 'sample' : 'live'}`}
                   lang={lang}
+                  api={api}
                   data={dayData}
                   loading={loading}
+                  initialPending={dashboardInitialPending}
                   syncing={effectiveSyncing}
                   selectedDate={selectedDate || dayData?.date || todayDate}
                   todayDate={todayDate}
                   dayZones={dayZones}
+                  mealDates={mealDates}
+                  meals={meals}
+                  mealsSummary={mealsSummary}
+                  mealsLoading={mealsLoading}
+                  mealsError={mealsError}
+                  mealsRevision={mealsRevision}
+                  onMealMonthChange={ensureMealMonth}
+                  onMealsMutated={notifyMealsMutated}
+                  onUnauthorized={handleSessionExpired}
                   isToday={!selectedDate || selectedDate === todayDate}
                   onShiftDate={handleShiftDate}
                   onSelectDate={handleSelectDate}
@@ -885,11 +945,13 @@ export function App() {
                     }
                   >
                     <SettingsView
-                      key={currentUser?.id ?? 'default'}
+                      key={`${currentUser?.id ?? 'default'}:${samplePreview ? 'sample' : 'live'}`}
                       lang={lang}
                       authRequired={session.authRequired}
                       api={api}
                       currentUser={currentUser}
+                      mealsRevision={mealsRevision}
+                      onMealsCleared={() => notifyMealsMutated(undefined, true)}
                       updateCheck={updateCheck}
                       onUpdateChecked={handleUpdateChecked}
                       onLock={handleLock}

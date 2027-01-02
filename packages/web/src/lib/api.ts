@@ -4,10 +4,18 @@ import { getLocalApiAdapter } from './localAdapter';
 import {
   AccountInfoResponse,
   AuthUser,
+  CreateMealInput,
   DailyOverview,
   FamilyMemberSummary,
+  MealDatesResponse,
+  MealLogRecord,
+  MealsDayResponse,
+  MealsHistoryResponse,
+  MealStorageInfo,
+  MealType,
   MiStatusResponse,
   TrendsResponse,
+  UpdateMealInput,
   UserProfileSettings,
   UserRole,
 } from './types';
@@ -100,11 +108,126 @@ export async function loginToServer(credentials: {
   };
 }
 
+const MAX_MEAL_PHOTO_BLOB_CACHE = 60;
+
+function safeRevokeObjectUrl(url: string): void {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') return;
+  try {
+    URL.revokeObjectURL(url);
+  } catch {
+    // ignore revocation errors
+  }
+}
+
 export class PulseApiClient {
   private readonly token: string;
+  private readonly mealPhotoBlobCache = new Map<string, string>();
+  private readonly mealPhotoInFlight = new Map<string, Promise<string | null>>();
+  private readonly mealPhotoControllers = new Map<string, AbortController>();
+  private readonly mealPhotoRetainedWaiters = new Map<string, number>();
+  private readonly mealPhotoLiveUrls = new Set<string>();
+  private readonly mealPhotoRefCounts = new Map<string, number>();
+  private readonly mealPhotoPendingRevoke = new Set<string>();
+  private mealPhotoCacheEpoch = 0;
 
   constructor(token = '') {
     this.token = token;
+  }
+
+  private revokeTrackedBlob(url: string): void {
+    this.mealPhotoLiveUrls.delete(url);
+    this.mealPhotoPendingRevoke.delete(url);
+    this.mealPhotoRefCounts.delete(url);
+    safeRevokeObjectUrl(url);
+  }
+
+  /** Returns true when `url` is non-`blob:` or a `blob:` URL that has not been revoked. */
+  isMealPhotoUrlAlive(url: string): boolean {
+    if (!url.startsWith('blob:')) return true;
+    return this.mealPhotoLiveUrls.has(url);
+  }
+
+  /**
+   * Marks an authenticated `blob:` URL as actively rendered by a mounted component.
+   * Returns `false` if the URL was already revoked. Never clears `mealPhotoPendingRevoke`
+   * so already-evicted URLs are still revoked once the last active retainer releases them.
+   */
+  retainMealPhotoUrl(url: string): boolean {
+    if (!url.startsWith('blob:')) return true;
+    if (!this.mealPhotoLiveUrls.has(url)) return false;
+    this.mealPhotoRefCounts.set(url, (this.mealPhotoRefCounts.get(url) ?? 0) + 1);
+    return true;
+  }
+
+  /** Releases a previously retained `blob:` URL, revoking it if already evicted from LRU. */
+  releaseMealPhotoUrl(url: string): void {
+    if (!url.startsWith('blob:')) return;
+    const next = (this.mealPhotoRefCounts.get(url) ?? 0) - 1;
+    if (next <= 0) {
+      this.mealPhotoRefCounts.delete(url);
+      if (this.mealPhotoPendingRevoke.has(url)) {
+        this.revokeTrackedBlob(url);
+      }
+    } else {
+      this.mealPhotoRefCounts.set(url, next);
+    }
+  }
+
+  private scheduleBlobRevoke(url: string): void {
+    if (!this.mealPhotoLiveUrls.has(url)) return;
+    if ((this.mealPhotoRefCounts.get(url) ?? 0) > 0) {
+      this.mealPhotoPendingRevoke.add(url);
+    } else {
+      this.revokeTrackedBlob(url);
+    }
+  }
+
+  private evictMealPhotoEntries(mealId: string): void {
+    const prefix = `${mealId}:`;
+    for (const [key, url] of [...this.mealPhotoBlobCache.entries()]) {
+      if (key.startsWith(prefix)) {
+        this.mealPhotoBlobCache.delete(key);
+        this.scheduleBlobRevoke(url);
+      }
+    }
+    const toAbort: AbortController[] = [];
+    for (const key of [...this.mealPhotoInFlight.keys()]) {
+      if (key.startsWith(prefix)) {
+        const ctrl = this.mealPhotoControllers.get(key);
+        if (ctrl) {
+          this.mealPhotoControllers.delete(key);
+          toAbort.push(ctrl);
+        }
+        this.mealPhotoInFlight.delete(key);
+        this.mealPhotoRetainedWaiters.delete(key);
+      }
+    }
+    for (const ctrl of toAbort) {
+      ctrl.abort();
+    }
+  }
+
+  /**
+   * Aborts all in-flight photo fetches, bumps the cache epoch so late completions are
+   * discarded, and revokes all tracked `blob:` URLs (call on logout, user switch, or unmount).
+   */
+  revokeCachedMealPhotos(): void {
+    this.mealPhotoCacheEpoch += 1;
+    const toAbort = [...this.mealPhotoControllers.values()];
+    const liveUrls = [...this.mealPhotoLiveUrls];
+    this.mealPhotoControllers.clear();
+    this.mealPhotoInFlight.clear();
+    this.mealPhotoRetainedWaiters.clear();
+    this.mealPhotoBlobCache.clear();
+    this.mealPhotoLiveUrls.clear();
+    this.mealPhotoPendingRevoke.clear();
+    this.mealPhotoRefCounts.clear();
+    for (const ctrl of toAbort) {
+      ctrl.abort();
+    }
+    for (const url of liveUrls) {
+      safeRevokeObjectUrl(url);
+    }
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -315,5 +438,226 @@ export class PulseApiClient {
       method: 'POST',
       body: JSON.stringify({ userId }),
     });
+  }
+
+  getMealsByDate(date: string, signal?: AbortSignal): Promise<MealsDayResponse> {
+    return this.request(
+      `/api/meals?date=${encodeURIComponent(date)}`,
+      signal ? { signal } : {},
+    );
+  }
+
+  getMealsHistory(
+    params: {
+      beforeTs?: number;
+      beforeId?: string;
+      limit?: number;
+      mealType?: MealType | 'all';
+      q?: string;
+    } = {},
+    signal?: AbortSignal,
+  ): Promise<MealsHistoryResponse> {
+    const qs = new URLSearchParams();
+    if (params.beforeTs !== undefined && params.beforeId) {
+      qs.set('beforeTs', String(params.beforeTs));
+      qs.set('beforeId', params.beforeId);
+    }
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params.mealType && params.mealType !== 'all') qs.set('mealType', params.mealType);
+    if (params.q && params.q.trim()) qs.set('q', params.q.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.request(`/api/meals${suffix}`, signal ? { signal } : {});
+  }
+
+  getMealDates(from: string, to: string, signal?: AbortSignal): Promise<MealDatesResponse> {
+    return this.request(
+      `/api/meals/dates?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      signal ? { signal } : {},
+    );
+  }
+
+  getMealStorage(signal?: AbortSignal): Promise<MealStorageInfo> {
+    return this.request('/api/meals/storage', signal ? { signal } : {});
+  }
+
+  createMeal(input: CreateMealInput): Promise<{ ok: boolean; meal: MealLogRecord }> {
+    return this.request('/api/meals', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateMeal(
+    id: string,
+    patch: UpdateMealInput,
+  ): Promise<{ ok: boolean; meal: MealLogRecord }> {
+    const res = await this.request<{ ok: boolean; meal: MealLogRecord }>(
+      `/api/meals/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      },
+    );
+    if (patch.photoDataUrl !== undefined || patch.thumbDataUrl !== undefined || patch.removePhoto) {
+      this.evictMealPhotoEntries(id);
+    }
+    return res;
+  }
+
+  async deleteMeal(id: string): Promise<{ ok: boolean }> {
+    const res = await this.request<{ ok: boolean }>(`/api/meals/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    this.evictMealPhotoEntries(id);
+    return res;
+  }
+
+  async deleteAllMeals(): Promise<{ ok: boolean; deleted: number }> {
+    const res = await this.request<{ ok: boolean; deleted: number }>('/api/meals', {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm: true }),
+    });
+    this.revokeCachedMealPhotos();
+    return res;
+  }
+
+  /**
+   * Resolves a renderable image URL for a meal photo.
+   * On Mobile/Demo, returns the local `Capacitor.convertFileSrc` or data URL directly.
+   * On Server HTTP mode, fetches with the `Authorization: Bearer` header (never leaking
+   * tokens in URL query strings) and stores a bounded LRU cache of `blob:` URLs.
+   * Pass `{ retain: true }` to atomically increment the `blob:` ref-count synchronously
+   * before resolving (eliminating microtask eviction races); caller must invoke
+   * `releaseMealPhotoUrl(url)` whenever a non-null `blob:` URL is returned.
+   */
+  async resolveMealPhotoUrl(
+    meal: MealLogRecord,
+    variant: 'full' | 'thumb' = 'full',
+    options: { retain?: boolean } = {},
+  ): Promise<string | null> {
+    if (!meal.hasPhoto) return null;
+    if (variant === 'thumb') {
+      if (meal.thumbUrl) return meal.thumbUrl;
+      if (meal.thumbDataUrl) return meal.thumbDataUrl;
+    } else if (meal.photoUrl) {
+      return meal.photoUrl;
+    }
+    if (getLocalApiAdapter() || IS_DEMO_MODE) {
+      return meal.photoUrl || meal.thumbUrl || meal.thumbDataUrl || null;
+    }
+
+    const retain = options.retain === true;
+    const cacheKey = `${meal.id}:${variant}:${meal.photoSha256 ?? ''}`;
+    const hit = this.mealPhotoBlobCache.get(cacheKey);
+    if (hit && this.mealPhotoLiveUrls.has(hit)) {
+      this.mealPhotoBlobCache.delete(cacheKey);
+      this.mealPhotoBlobCache.set(cacheKey, hit);
+      if (retain) {
+        this.mealPhotoRefCounts.set(hit, (this.mealPhotoRefCounts.get(hit) ?? 0) + 1);
+      }
+      return hit;
+    }
+    const existing = this.mealPhotoInFlight.get(cacheKey);
+    if (existing) {
+      if (retain) {
+        this.mealPhotoRetainedWaiters.set(
+          cacheKey,
+          (this.mealPhotoRetainedWaiters.get(cacheKey) ?? 0) + 1,
+        );
+      }
+      return existing;
+    }
+
+    const epoch = this.mealPhotoCacheEpoch;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) this.mealPhotoControllers.set(cacheKey, controller);
+    if (retain) {
+      this.mealPhotoRetainedWaiters.set(cacheKey, 1);
+    }
+
+    let promise!: Promise<string | null>;
+    promise = (async (): Promise<string | null> => {
+      const qs = new URLSearchParams({ variant });
+      // Only send `?v=` for full photos where `photoSha256` matches the full-image bytes;
+      // thumbnails rely on server `ETag` (`private, no-cache`) so updated thumbs never stall.
+      if (variant === 'full' && meal.photoSha256) qs.set('v', meal.photoSha256);
+      const headers: Record<string, string> = {};
+      if (this.token) headers.Authorization = `Bearer ${this.token}`;
+      let blob: Blob;
+      try {
+        const res = await fetch(`/api/meals/${encodeURIComponent(meal.id)}/photo?${qs.toString()}`, {
+          headers,
+          signal: controller?.signal,
+        });
+        if (
+          epoch !== this.mealPhotoCacheEpoch ||
+          controller?.signal.aborted ||
+          this.mealPhotoInFlight.get(cacheKey) !== promise
+        ) {
+          return null;
+        }
+        if (res.status === 401) {
+          throw new ApiAuthError('Session expired or unauthorized.');
+        }
+        if (!res.ok) return null;
+        blob = await res.blob();
+      } catch (err) {
+        if (
+          (err instanceof Error && err.name === 'AbortError') ||
+          epoch !== this.mealPhotoCacheEpoch ||
+          controller?.signal.aborted ||
+          this.mealPhotoInFlight.get(cacheKey) !== promise
+        ) {
+          return null;
+        }
+        throw err;
+      }
+      if (
+        epoch !== this.mealPhotoCacheEpoch ||
+        controller?.signal.aborted ||
+        this.mealPhotoInFlight.get(cacheKey) !== promise
+      ) {
+        return null;
+      }
+      if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+        return null;
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      this.mealPhotoLiveUrls.add(objectUrl);
+      const waiters = this.mealPhotoRetainedWaiters.get(cacheKey) ?? 0;
+      this.mealPhotoRetainedWaiters.delete(cacheKey);
+      if (waiters > 0) {
+        this.mealPhotoRefCounts.set(objectUrl, waiters);
+      }
+      if (this.mealPhotoBlobCache.size >= MAX_MEAL_PHOTO_BLOB_CACHE) {
+        const oldestKey = this.mealPhotoBlobCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          const oldestUrl = this.mealPhotoBlobCache.get(oldestKey);
+          this.mealPhotoBlobCache.delete(oldestKey);
+          if (oldestUrl) {
+            this.scheduleBlobRevoke(oldestUrl);
+          }
+        }
+      }
+      this.mealPhotoBlobCache.set(cacheKey, objectUrl);
+      if (this.mealPhotoInFlight.get(cacheKey) === promise) {
+        this.mealPhotoInFlight.delete(cacheKey);
+      }
+      if (controller && this.mealPhotoControllers.get(cacheKey) === controller) {
+        this.mealPhotoControllers.delete(cacheKey);
+      }
+      return objectUrl;
+    })().finally(() => {
+      if (this.mealPhotoInFlight.get(cacheKey) === promise) {
+        this.mealPhotoInFlight.delete(cacheKey);
+        this.mealPhotoRetainedWaiters.delete(cacheKey);
+      }
+      if (controller && this.mealPhotoControllers.get(cacheKey) === controller) {
+        this.mealPhotoControllers.delete(cacheKey);
+      }
+    });
+
+    this.mealPhotoInFlight.set(cacheKey, promise);
+    return promise;
   }
 }

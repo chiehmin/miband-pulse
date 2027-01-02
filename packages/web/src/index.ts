@@ -37,3 +37,8 @@ export {
   type StoreReviewAdapter,
   type StoreReviewResult,
 } from './lib/storeReview';
+export {
+  registerMealMediaAdapter,
+  type CapturedMealPhoto,
+  type MealMediaAdapter,
+} from './lib/mealMedia';

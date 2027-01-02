@@ -4,6 +4,8 @@ import type {
   SyncStatusInfo,
 } from '@miband-pulse/core';
 
+export { MEAL_TYPES } from '@miband-pulse/core';
+
 export type {
   AuthUser,
   BaselineStats,
@@ -17,6 +19,8 @@ export type {
   ComparisonMetricRow,
   ComparisonSentiment,
   ComparisonWindowStat,
+  CreateMealInput,
+  DailyNutritionSummary,
   HealthMonitorReasonCode,
   HealthMonitorResult,
   HealthMonitorSignal,
@@ -27,6 +31,13 @@ export type {
   HrvStatusResult,
   HrvTrendStatus,
   HrZonesMinutes,
+  MealDatesResponse,
+  MealHistoryCursor,
+  MealLogRecord,
+  MealsDayResponse,
+  MealsHistoryResponse,
+  MealStorageInfo,
+  MealType,
   OvernightHrDipResult,
   OvernightHrDipStatus,
   PeriodComparisonResult,
@@ -55,6 +66,7 @@ export type {
   TravelStatusResult,
   TrendPoint,
   TrendsResponse,
+  UpdateMealInput,
   UserProfileSettings,
   UserRole,
   Vo2NormRange,

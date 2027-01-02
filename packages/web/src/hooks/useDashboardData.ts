@@ -48,6 +48,7 @@ export function useDashboardData({
   const [trends, setTrends] = useState<TrendsResponse | null>(null);
   const [trendDays, setTrendDays] = useState(30);
   const [loading, setLoading] = useState(false);
+  const [settledApi, setSettledApi] = useState<PulseApiClient | null>(null);
   const [trendsLoading, setTrendsLoading] = useState(false);
 
   const apiRef = useRef<PulseApiClient | null>(api);
@@ -86,6 +87,7 @@ export function useDashboardData({
     setSelectedDate('');
     setTodayDate('');
     setDayData(null);
+    setSettledApi(null);
     trendsRef.current = null;
     setTrends(null);
   }, [invalidateCaches]);
@@ -182,6 +184,7 @@ export function useDashboardData({
       } finally {
         if (reqId === dashReqIdRef.current && apiRef.current === activeApi) {
           setLoading(false);
+          setSettledApi(activeApi);
         }
       }
     },
@@ -350,6 +353,7 @@ export function useDashboardData({
     trendDays,
     setTrendDays,
     loading,
+    initialPending: Boolean(api && settledApi !== api),
     trendsLoading,
     dayDataRef,
     trendsRef,

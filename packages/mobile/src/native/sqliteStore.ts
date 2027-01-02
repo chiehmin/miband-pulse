@@ -60,8 +60,14 @@ const STATEMENTS_PER_TX = 8;
 const STANDALONE_UPSERTS = buildMetricUpsertSpecs(false);
 const LEGACY_DROP_INDEXES = buildLegacyDropIndexStatements({ multiUser: false });
 
+export interface SqliteExecutor {
+  query<T = Record<string, unknown>>(statement: string, values?: unknown[]): Promise<T[]>;
+  run(statement: string, values?: unknown[]): Promise<{ changes: number }>;
+}
+
 export interface MobileHealthStore extends AsyncPulseDataReader {
   init(): Promise<void>;
+  getSqlExecutor?(): SqliteExecutor;
   saveUserProfile(partial: Partial<UserProfileSettings>): Promise<UserProfileSettings>;
   getSyncStatus(): Promise<SyncStatusInfo>;
   saveSyncStatus(status: SyncStatusInfo): Promise<void>;
@@ -258,6 +264,21 @@ export class CapacitorSqliteHealthStore implements MobileHealthStore {
       throw new Error('SQLite database failed to initialize.');
     }
     return this.db;
+  }
+
+  getSqlExecutor(): SqliteExecutor {
+    return {
+      query: async <T = Record<string, unknown>>(statement: string, values: unknown[] = []) => {
+        const db = await this.ensureDb();
+        const res = await db.query(statement, values);
+        return (res.values ?? []) as T[];
+      },
+      run: async (statement: string, values: unknown[] = []) => {
+        const db = await this.ensureDb();
+        const res = await db.run(statement, values);
+        return { changes: res.changes?.changes ?? 0 };
+      },
+    };
   }
 
   private async getKv(key: string): Promise<string | null> {

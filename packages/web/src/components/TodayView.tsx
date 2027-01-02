@@ -1,28 +1,59 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import type { PulseApiClient } from '../lib/api';
 import { shiftIsoDate } from '../lib/format';
 import { copy, type Lang } from '../lib/i18n';
-import type { DailyOverview, RecoveryResult } from '../lib/types';
+import type {
+  DailyNutritionSummary,
+  DailyOverview,
+  MealLogRecord,
+  RecoveryResult,
+} from '../lib/types';
 import { DatePickerPopover } from './DatePickerPopover';
 import { DateSwipeContainer } from './DateSwipeContainer';
+import { MealComposerModal } from './meals/MealComposerModal';
+import { MealDetailModal } from './meals/MealDetailModal';
+import { MealsHistoryModal } from './meals/MealsHistoryModal';
 import { DailyBurnCard } from './today/DailyBurnCard';
 import { DaytimeStressCard } from './today/DaytimeStressCard';
 import { HeartRateCard } from './today/HeartRateCard';
 import { HeroVitalsSection } from './today/HeroVitalsSection';
+import { MealsCard } from './today/MealsCard';
 import { RecoveryBreakdownCard } from './today/RecoveryBreakdownCard';
 import { SleepStagesCard } from './today/SleepStagesCard';
 import { TargetStrainCard } from './today/TargetStrainCard';
 import { TravelAndHealthBanners } from './today/TravelAndHealthBanners';
 import { WorkoutsCard } from './WorkoutsCard';
 
+const EMPTY_MEALS_SUMMARY: DailyNutritionSummary = {
+  mealCount: 0,
+  calories: 0,
+  proteinG: 0,
+  carbsG: 0,
+  fatG: 0,
+  hasCalories: false,
+  hasMacros: false,
+};
+
 interface TodayViewProps {
   lang: Lang;
+  api?: PulseApiClient | null;
   data: DailyOverview | null;
   loading: boolean;
+  initialPending?: boolean;
   syncing: boolean;
   selectedDate: string;
   todayDate: string;
   dayZones?: Record<string, RecoveryResult['zone']>;
+  mealDates?: Record<string, number>;
+  meals?: MealLogRecord[];
+  mealsSummary?: DailyNutritionSummary;
+  mealsLoading?: boolean;
+  mealsError?: string | null;
+  mealsRevision?: number;
+  onMealMonthChange?: (year: number, monthIndex0: number) => void;
+  onMealsMutated?: (affectedDates?: readonly string[], clearAll?: boolean) => void;
+  onUnauthorized?: () => void;
   isToday: boolean;
   onShiftDate: (delta: number) => void;
   onSelectDate: (isoDate: string) => void;
@@ -34,12 +65,23 @@ interface TodayViewProps {
 
 export function TodayView({
   lang,
+  api = null,
   data,
   loading,
+  initialPending = false,
   syncing,
   selectedDate,
   todayDate,
   dayZones,
+  mealDates,
+  meals = [],
+  mealsSummary = EMPTY_MEALS_SUMMARY,
+  mealsLoading = false,
+  mealsError = null,
+  mealsRevision = 0,
+  onMealMonthChange,
+  onMealsMutated,
+  onUnauthorized,
   isToday,
   onShiftDate,
   onSelectDate,
@@ -96,6 +138,83 @@ export function TodayView({
   );
   const activeStress = data?.stress && data.stress.sampleCount > 0 ? data.stress : null;
 
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [editingMeal, setEditingMeal] = useState<MealLogRecord | null>(null);
+  const [detailMeal, setDetailMeal] = useState<MealLogRecord | null>(null);
+
+  // Close all meal modals whenever switching user/session/sample preview.
+  useEffect(() => {
+    setHistoryOpen(false);
+    setComposerOpen(false);
+    setEditingMeal(null);
+    setDetailMeal(null);
+  }, [api]);
+
+  // Single combined body scroll lock while any meal modal is open (avoids LIFO restore drift).
+  const anyMealModalOpen = historyOpen || composerOpen || Boolean(detailMeal);
+  useEffect(() => {
+    if (!anyMealModalOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [anyMealModalOpen]);
+
+  const handleOpenHistory = useCallback(() => setHistoryOpen(true), []);
+  const handleCloseHistory = useCallback(() => setHistoryOpen(false), []);
+  const handleCloseDetail = useCallback(() => setDetailMeal(null), []);
+  const handleCloseComposer = useCallback(() => {
+    setComposerOpen(false);
+    setEditingMeal(null);
+  }, []);
+
+  const handleOpenAddMeal = useCallback(() => {
+    setEditingMeal(null);
+    setComposerOpen(true);
+  }, []);
+
+  const handleEditMeal = useCallback((meal: MealLogRecord) => {
+    setDetailMeal(null);
+    setEditingMeal(meal);
+    setComposerOpen(true);
+  }, []);
+
+  const handleMealSaved = useCallback(
+    (saved: MealLogRecord, previousDate?: string) => {
+      const affected = previousDate && previousDate !== saved.date
+        ? [previousDate, saved.date]
+        : [saved.date];
+      onMealsMutated?.(affected);
+    },
+    [onMealsMutated],
+  );
+
+  const handleMealDeleted = useCallback(
+    (deleted: MealLogRecord) => {
+      onMealsMutated?.([deleted.date]);
+    },
+    [onMealsMutated],
+  );
+
+  const mealsCardEl = (
+    <MealsCard
+      lang={lang}
+      api={api}
+      meals={meals}
+      summary={mealsSummary}
+      loading={mealsLoading || (!activeDate && Boolean(api) && (loading || initialPending))}
+      error={mealsError}
+      totalBurnCalories={data?.totalCalories ?? null}
+      hasBmr={data?.bmrCalories != null}
+      onAddMeal={handleOpenAddMeal}
+      onSelectMeal={setDetailMeal}
+      onOpenHistory={handleOpenHistory}
+      onGoSettings={onGoSettings}
+    />
+  );
+
   return (
     <div className="space-y-4">
       {/* Date header & sync button */}
@@ -120,6 +239,8 @@ export function TodayView({
               return selectedDate || data?.date || '—';
             })()}
             dayZones={dayZones}
+            mealDates={mealDates}
+            onVisibleMonthChange={onMealMonthChange}
             onSelectDate={onSelectDate}
             onGoToday={onGoToday}
           />
@@ -249,12 +370,54 @@ export function TodayView({
 
             {data && <DailyBurnCard lang={lang} data={data} onGoSettings={onGoSettings} />}
 
+            {mealsCardEl}
+
             {(data?.workouts?.length ?? 0) > 0 && (
               <WorkoutsCard lang={lang} workouts={data?.workouts ?? []} compact />
             )}
           </div>
         </DateSwipeContainer>
       )}
+
+      {hideEmptyDisconnected && mealsCardEl}
+
+      <MealsHistoryModal
+        open={historyOpen}
+        dismissEnabled={!detailMeal && !composerOpen}
+        lang={lang}
+        api={api}
+        todayDate={todayDate}
+        mealsRevision={mealsRevision}
+        onClose={handleCloseHistory}
+        onAddMeal={handleOpenAddMeal}
+        onSelectMeal={setDetailMeal}
+        onJumpToDate={onSelectDate}
+        onUnauthorized={onUnauthorized}
+      />
+
+      <MealDetailModal
+        meal={detailMeal}
+        dismissEnabled={!composerOpen}
+        lang={lang}
+        api={api}
+        todayDate={todayDate}
+        onClose={handleCloseDetail}
+        onEdit={handleEditMeal}
+        onDeleted={handleMealDeleted}
+        onUnauthorized={onUnauthorized}
+      />
+
+      <MealComposerModal
+        open={composerOpen}
+        lang={lang}
+        api={api}
+        defaultDate={activeDate}
+        todayDate={todayDate}
+        editingMeal={editingMeal}
+        onClose={handleCloseComposer}
+        onSaved={handleMealSaved}
+        onUnauthorized={onUnauthorized}
+      />
     </div>
   );
 }

@@ -12,6 +12,8 @@ interface DatePickerPopoverProps {
   isToday: boolean;
   label: string;
   dayZones?: Record<string, RecoveryResult['zone']>;
+  mealDates?: Record<string, number>;
+  onVisibleMonthChange?: (year: number, monthIndex0: number) => void;
   onSelectDate: (isoDate: string) => void;
   onGoToday: () => void;
 }
@@ -60,6 +62,8 @@ export function DatePickerPopover({
   isToday,
   label,
   dayZones,
+  mealDates,
+  onVisibleMonthChange,
   onSelectDate,
   onGoToday,
 }: DatePickerPopoverProps) {
@@ -78,6 +82,7 @@ export function DatePickerPopover({
       const ym = parseIsoYearMonth(selectedDate || todayDate);
       setViewYear(ym.year);
       setViewMonth(ym.month);
+      onVisibleMonthChange?.(ym.year, ym.month);
     }
     setOpen((prev) => !prev);
   };
@@ -147,6 +152,7 @@ export function DatePickerPopover({
     }
     setViewYear(ny);
     setViewMonth(nm);
+    onVisibleMonthChange?.(ny, nm);
   };
 
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
@@ -186,7 +192,7 @@ export function DatePickerPopover({
                 ? { top: `${pos.top}px`, left: `${pos.left}px`, visibility: 'visible' }
                 : { top: '0px', left: '0px', visibility: 'hidden' }
             }
-            className="fixed z-50 w-[min(280px,calc(100vw-24px))] rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xl dark:border-white/10 dark:bg-zinc-900 dark:shadow-2xl"
+            className="fixed z-40 w-[min(280px,calc(100vw-24px))] rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xl dark:border-white/10 dark:bg-zinc-900 dark:shadow-2xl"
           >
             {/* Month navigation */}
             <div className="mb-2.5 flex items-center justify-between">
@@ -235,6 +241,7 @@ export function DatePickerPopover({
                 const isSelected = iso === selectedDate;
                 const isCurrentToday = iso === effectiveTodayDate;
                 const dotClass = zoneDotClass(dayZones?.[iso], isSelected);
+                const hasMeals = (mealDates?.[iso] ?? 0) > 0;
 
                 return (
                   <button
@@ -254,18 +261,34 @@ export function DatePickerPopover({
                     } disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent dark:disabled:hover:bg-transparent`}
                   >
                     <span className="leading-none">{day}</span>
-                    {dotClass ? (
-                      <span className={`mt-1 h-1 w-1 rounded-full ${dotClass}`} />
-                    ) : (
-                      <span className="mt-1 h-1 w-1" />
-                    )}
+                    <span className="mt-1 flex h-1 items-center justify-center gap-0.5">
+                      {dotClass && <span className={`h-1 w-1 rounded-full ${dotClass}`} />}
+                      {hasMeals && (
+                        <span
+                          className={`h-1 w-1 rounded-full ${
+                            isSelected
+                              ? 'bg-amber-200 ring-1 ring-white/50'
+                              : 'bg-orange-500 dark:bg-orange-400'
+                          }`}
+                        />
+                      )}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Footer: Back to Today */}
-            <div className="mt-2.5 border-t border-zinc-200/80 pt-2.5 dark:border-white/10">
+            {/* Footer: meal dot legend (only when visible month has meals) + Back to Today */}
+            {mealDates &&
+              Object.entries(mealDates).some(
+                ([d, cnt]) => cnt > 0 && d.startsWith(`${viewYear}-${pad2(viewMonth + 1)}-`),
+              ) && (
+                <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-zinc-500 dark:text-zinc-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-orange-500 dark:bg-orange-400" />
+                  <span>{t.mealCalendarDotLegend}</span>
+                </div>
+              )}
+            <div className="mt-2 border-t border-zinc-200/80 pt-2.5 dark:border-white/10">
               <button
                 type="button"
                 disabled={isToday}

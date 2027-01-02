@@ -26,6 +26,7 @@ import type {
 } from './types';
 
 import { DEMO_HEALTH_ALERT_DAYS_AGO, DEMO_TRAVEL_DAYS_AGO, IS_DEMO_MODE } from './demoMode';
+import { handleDemoMealsRequest } from './demoMeals';
 export { IS_DEMO_MODE };
 
 interface DemoMemberState {
@@ -733,6 +734,19 @@ export async function demoApiRequest<T>(path: string, init: RequestInit = {}): P
     const reader = getDemoReader(active, todayIso);
     const trends: TrendsResponse = buildTrends(reader, days, todayIso, 'default', timeZone);
     return trends as T;
+  }
+
+  if (pathname === '/api/meals' || pathname.startsWith('/api/meals/')) {
+    const body = parseJsonBody<Record<string, unknown>>(init);
+    return handleDemoMealsRequest(
+      active.user.id,
+      method,
+      pathname,
+      params,
+      body,
+      todayIso,
+      timeZone,
+    ) as T;
   }
 
   if (pathname === '/api/mi/status' && method === 'GET') {

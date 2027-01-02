@@ -8,7 +8,7 @@
  *  - Row-returning PRAGMAs (`PRAGMA table_info`, `journal_mode`, `busy_timeout`) are NEVER
  *    included here because Android requires `conn.query()` instead of `conn.execute()`.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const SLEEP_COLUMN_ADDITIONS: ReadonlyArray<readonly [column: string, sqlType: string]> = [
   ['in_bed_start_ts', 'INTEGER'],
@@ -159,6 +159,30 @@ ${uidCol}    start_ts INTEGER NOT NULL,
     ${pk('start_ts, sport_key')}${fk}
   );`,
     idx('idx_workouts_date_ts', 'idx_workouts_user_date_ts', 'workouts', 'date, start_ts'),
+    `CREATE TABLE IF NOT EXISTS meal_logs (
+${uidCol}    id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    eaten_ts INTEGER NOT NULL,
+    tz_offset_min INTEGER,
+    meal_type TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    calories REAL,
+    protein_g REAL,
+    carbs_g REAL,
+    fat_g REAL,
+    photo_rel_path TEXT,
+    thumb_rel_path TEXT,
+    photo_sha256 TEXT,
+    photo_width INTEGER,
+    photo_height INTEGER,
+    ai_meta_json TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    ${pk('id')}${fk}
+  );`,
+    idx('idx_meals_date_ts', 'idx_meals_user_date_ts', 'meal_logs', 'date, eaten_ts'),
+    idx('idx_meals_eaten_ts', 'idx_meals_user_eaten_ts', 'meal_logs', 'eaten_ts DESC, id DESC'),
   );
 
   return stmts;

@@ -8,12 +8,17 @@ import {
   discoverRegion,
   formatDateInTz,
   getLocalHourInTz,
+  isMealDateRangeValid,
+  isValidMealIsoDate,
   LocalApiAdapter,
   loginWithPassword,
   type MiCredentials,
   miHealthHost,
   MiHttpTransport,
   MobilePlatform,
+  normalizeCreateMealInput,
+  normalizeMealId,
+  parseMealHistoryQuery,
   resolveWearableModelName,
   sendEmailOtp,
   ThemeMode,
@@ -23,12 +28,14 @@ import {
 } from '@miband-pulse/core';
 import type { MobileCredentialStore } from './secureCredentials';
 import type { MobileHealthStore } from './sqliteStore';
+import { createDefaultMealStore, type MobileMealStore } from './mealStore';
 import { MobileSyncManager } from './mobileSync';
 
 export interface CreateMobileBackendOptions {
   store: MobileHealthStore;
   credentials: MobileCredentialStore;
   transport: MiHttpTransport;
+  meals?: MobileMealStore;
   syncManager?: MobileSyncManager;
   getTimeZone?: () => string;
   platform?: MobilePlatform;
@@ -71,6 +78,7 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
   const { store, credentials, transport, onThemeChange, getAppVersion } = options;
   const getTimeZone = options.getTimeZone ?? detectDeviceTimeZone;
   const platform = options.platform ?? detectPlatform();
+  const mealStore = options.meals ?? createDefaultMealStore(store);
   const syncManager =
     options.syncManager ?? new MobileSyncManager(store, credentials, transport, getTimeZone);
 
@@ -412,6 +420,81 @@ export function createMobileBackendAdapter(options: CreateMobileBackendOptions):
         invalidateAnalyticsCache();
         syncManager.notifySettingsChanged();
         return { ok: true, profile: updated } as T;
+      }
+
+      // --- Meal Photo Logs (stored locally; never wiped by Xiaomi cache clears) ---
+      if (method === 'GET' && path === '/api/meals/dates') {
+        const from = (url.searchParams.get('from') ?? '').trim();
+        const to = (url.searchParams.get('to') ?? '').trim();
+        if (!isMealDateRangeValid(from, to)) {
+          throw new Error('Invalid date range. Provide valid YYYY-MM-DD from and to parameters.');
+        }
+        return (await mealStore.getDatesInRange(from, to)) as T;
+      }
+
+      if (method === 'GET' && path === '/api/meals/storage') {
+        return (await mealStore.getStorageInfo()) as T;
+      }
+
+      if (method === 'GET' && path === '/api/meals') {
+        const dateParam = url.searchParams.get('date');
+        if (dateParam !== null) {
+          const date = dateParam.trim();
+          if (!isValidMealIsoDate(date)) {
+            throw new Error('Invalid date format. Expected YYYY-MM-DD.');
+          }
+          return (await mealStore.listByDate(date)) as T;
+        }
+        const query = parseMealHistoryQuery({
+          beforeTs: url.searchParams.get('beforeTs'),
+          beforeId: url.searchParams.get('beforeId'),
+          limit: url.searchParams.get('limit'),
+          mealType: url.searchParams.get('mealType'),
+          q: url.searchParams.get('q'),
+        });
+        return (await mealStore.listHistory(query)) as T;
+      }
+
+      if (method === 'POST' && path === '/api/meals') {
+        const normalized = normalizeCreateMealInput(body, { nowSec, timeZone });
+        if (!normalized.ok) {
+          throw new Error(normalized.error);
+        }
+        const meal = await mealStore.create(normalized.value, nowSec);
+        return { ok: true, meal } as T;
+      }
+
+      if (method === 'DELETE' && path === '/api/meals') {
+        if (body.confirm !== true) {
+          throw new Error('Confirmation required: pass {"confirm": true}.');
+        }
+        const deleted = await mealStore.deleteAll();
+        return { ok: true, deleted } as T;
+      }
+
+      if (path.startsWith('/api/meals/')) {
+        const rawId = decodeURIComponent(path.slice('/api/meals/'.length));
+        if (!rawId.includes('/')) {
+          const id = normalizeMealId(rawId);
+          if (!id) {
+            throw new Error('Invalid meal ID.');
+          }
+          if (method === 'GET') {
+            const meal = await mealStore.getById(id);
+            if (!meal) throw new Error('Meal log not found.');
+            return { meal } as T;
+          }
+          if (method === 'PUT') {
+            const result = await mealStore.update(id, body, { nowSec, timeZone });
+            if (!result.ok) throw new Error(result.error);
+            return { ok: true, meal: result.meal } as T;
+          }
+          if (method === 'DELETE') {
+            const deleted = await mealStore.delete(id);
+            if (!deleted) throw new Error('Meal log not found.');
+            return { ok: true } as T;
+          }
+        }
       }
 
       throw new Error(`Unsupported standalone mobile route: ${method} ${path}`);

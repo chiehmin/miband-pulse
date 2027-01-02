@@ -108,6 +108,10 @@
           此功能預設<strong>關閉</strong>。僅當您於「設定」中主動開啟並授權約略定位（或手動選擇城市）時，App 會將座標四捨五入至 <strong>0.1°（約 11 公里城市級網格）</strong>，並向 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> 查詢戶外跑步當下的環境氣溫與濕度。我們不會存取精確 GPS 座標、不會附帶任何帳號或裝置識別碼，也不會將位置資訊傳送至開發者伺服器。
         </p>
 
+        <p>
+          <strong>飲食拍照記錄（選用）：</strong>僅當您主動拍攝或選取餐點照片時才會使用相機或相簿（Android 透過系統相機與 Photo Picker，不要求完整相簿權限）。照片會在端上自動壓縮並移除 EXIF 中繼資料（含 GPS 位置）後清除相機暫存檔，僅私密儲存在您的裝置或自架伺服器，不會上傳至小米、Open-Meteo 或匿名統計服務；您可隨時在單筆餐點詳情中刪除個別記錄，或於「設定」中一次清除全部飲食記錄。
+        </p>
+
         <h2>4. 匿名、無 Cookie 使用統計（可一鍵關閉）</h2>
         <p>
           為了解裝置相容性與版本分布，App 預設會傳送不含個人身分資訊的匿名統計（透過 Umami Cloud；僅在連線受阻時自動改經作者維護的 Cloudflare Workers 中繼轉發相同匿名內容）。您隨時可在 App 的<strong>設定 → 匿名使用統計</strong>一鍵關閉。
@@ -160,6 +164,10 @@
         <h2>3. Optional Feature: Outdoor Running Heat &amp; Humidity Adjustment</h2>
         <p>
           This feature is <strong>off by default</strong>. Only if you explicitly enable it in Settings and grant approximate location (or pick a city manually) does the app round coordinates to <strong>0.1° (~11 km city-level grid)</strong> and query <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> to retrieve ambient temperature and humidity for outdoor runs. Precise GPS is never requested, no account or device ID is attached, and coordinates are never sent to developer servers.
+        </p>
+
+        <p>
+          <strong>Meal Photo Logging (optional):</strong> Camera and photo-library access are used only when you choose to capture or pick a meal photo (Android uses the system camera intent and Photo Picker with no broad media permission). Photos are compressed client-side with EXIF metadata (including GPS) stripped, temporary camera files are removed immediately, and compressed images are stored privately on your device or self-hosted server. They are never uploaded to Xiaomi, Open-Meteo, or analytics. You can delete individual meals from the meal detail view or delete all meal logs in Settings.
         </p>
 
         <h2>4. Anonymous, Cookieless Analytics (Opt-Out Anytime)</h2>

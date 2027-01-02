@@ -7,7 +7,7 @@ export interface UseDismissableOverlayOptions {
   onDismiss: () => void;
   /** Refs considered "inside" the overlay (outside pointer events trigger dismiss). */
   refs: ReadonlyArray<RefObject<HTMLElement | null>>;
-  /** Stop Escape key propagation to outer listeners. */
+  /** Stop Escape key propagation to outer/sibling listeners. */
   stopEscapePropagation?: boolean;
   /** Stop immediate propagation on Android/Capacitor `miband-pulse:back` events. */
   stopBackImmediatePropagation?: boolean;
@@ -17,8 +17,12 @@ export interface UseDismissableOverlayOptions {
   scrollableRef?: RefObject<HTMLElement | null>;
 }
 
+// Shared LIFO stack so stacked popovers/modals always dismiss strictly top-most first
+// on Escape, outside pointerdown, or Android hardware back (`miband-pulse:back`).
+const activeOverlayStack: symbol[] = [];
+
 /**
- * Shared dismiss hook for popovers, dropdowns, and tooltips:
+ * Shared dismiss hook for popovers, dropdowns, tooltips, and dialogs:
  * handles outside pointerdown, Escape key, and Capacitor hardware back (`miband-pulse:back`).
  */
 export function useDismissableOverlay({
@@ -38,7 +42,12 @@ export function useDismissableOverlay({
   useEffect(() => {
     if (!open) return;
 
+    const overlayId = Symbol('overlay');
+    activeOverlayStack.push(overlayId);
+    const isTopmost = () => activeOverlayStack[activeOverlayStack.length - 1] === overlayId;
+
     const handlePointerDown = (e: PointerEvent) => {
+      if (!isTopmost()) return;
       const target = e.target as Node | null;
       if (!target) return;
       for (const ref of refsRef.current) {
@@ -48,13 +57,18 @@ export function useDismissableOverlay({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (stopEscapePropagation) e.stopPropagation();
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape' && isTopmost()) {
+        if (stopEscapePropagation) {
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+        }
         onDismissRef.current();
       }
     };
 
     const handleNativeBack = (e: Event) => {
+      if (!isTopmost()) return;
       e.preventDefault();
       if (stopBackImmediatePropagation) {
         e.stopImmediatePropagation();
@@ -63,6 +77,7 @@ export function useDismissableOverlay({
     };
 
     const handleScroll = (e: Event) => {
+      if (!isTopmost()) return;
       if (
         scrollableRef?.current &&
         e.target instanceof Node &&
@@ -81,6 +96,8 @@ export function useDismissableOverlay({
     }
 
     return () => {
+      const idx = activeOverlayStack.lastIndexOf(overlayId);
+      if (idx >= 0) activeOverlayStack.splice(idx, 1);
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('miband-pulse:back', handleNativeBack, true);

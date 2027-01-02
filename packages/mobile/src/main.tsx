@@ -5,12 +5,14 @@ import {
   ensureLocaleLoaded,
   ErrorBoundary,
   registerLocalApiAdapter,
+  registerMealMediaAdapter,
   registerStoreReviewAdapter,
   registerTipJarAdapter,
   resolveInitialLang,
 } from '@miband-pulse/web';
 import './mobile.css';
 import { createNativeTipJarAdapter } from './native/billing';
+import { createNativeMealMediaAdapter } from './native/mealMedia';
 import { createNativeStoreReviewAdapter } from './native/review';
 import { createCapacitorHttpTransport } from './native/capacitorHttpTransport';
 import { createMobileBackendAdapter } from './native/mobileBackend';
@@ -71,6 +73,7 @@ async function bootstrapMobileApp(): Promise<void> {
     registerLocalApiAdapter(adapter);
     registerTipJarAdapter(createNativeTipJarAdapter());
     registerStoreReviewAdapter(createNativeStoreReviewAdapter());
+    registerMealMediaAdapter(createNativeMealMediaAdapter());
     attachNativeBackButtonHandler();
 
     // Sync initial status bar style right away

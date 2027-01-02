@@ -23,6 +23,7 @@ import {
 } from '@miband-pulse/core';
 import { CredentialsRepository } from './credentialsRepo.js';
 import { KvRepository } from './kvRepo.js';
+import { MealsRepository } from './mealsRepo.js';
 import { MetricsRepository } from './metricsRepo.js';
 import { runServerMigrations } from './migrations.js';
 import {
@@ -56,6 +57,7 @@ export class PulseDatabase implements PulseDataReader {
   readonly users: UserRepository;
   readonly credentials: CredentialsRepository;
   readonly metrics: MetricsRepository;
+  readonly meals: MealsRepository;
   private readonly userDataVersion = new Map<string, number>();
 
   constructor(dbPath: string, masterKey: Buffer) {
@@ -75,15 +77,18 @@ export class PulseDatabase implements PulseDataReader {
     this.db.exec('PRAGMA synchronous = NORMAL;');
     this.db.exec('PRAGMA foreign_keys = ON;');
 
+    const mediaRootDir = dbPath === ':memory:' ? null : path.join(path.dirname(dbPath), 'meals');
     const bump = (userId: string) => this.bumpDataVersion(userId);
     const onDeleteUser = (userId: string) => {
       this.userDataVersion.delete(userId);
+      this.meals.cleanupUserMedia(userId);
     };
 
     this.kv = new KvRepository(this.db);
     this.users = new UserRepository(this.db, this.kv, masterKey, bump, onDeleteUser);
     this.credentials = new CredentialsRepository(this.db, this.kv, masterKey, bump);
     this.metrics = new MetricsRepository(this.db, this.kv, this.credentials, bump);
+    this.meals = new MealsRepository(this.db, mediaRootDir);
 
     runServerMigrations(
       this.db,

@@ -18,6 +18,7 @@ import { AnalyticsPreferencesCard } from './settings/AnalyticsPreferencesCard';
 import { AppUpdateAndPrivacyCard } from './settings/AppUpdateAndPrivacyCard';
 import { FamilyMembersCard } from './settings/FamilyMembersCard';
 import { LocalStorageCard } from './settings/LocalStorageCard';
+import { MealStorageCard } from './settings/MealStorageCard';
 import { MiAccountCard } from './settings/MiAccountCard';
 import { ProfileSettingsCard } from './settings/ProfileSettingsCard';
 import { RateAppCard } from './settings/RateAppCard';
@@ -29,6 +30,8 @@ interface SettingsViewProps {
   authRequired: boolean;
   api: PulseApiClient;
   currentUser: AuthUser | null;
+  mealsRevision?: number;
+  onMealsCleared?: () => void;
   updateCheck?: UpdateCheckResult | null;
   onUpdateChecked?: (result: UpdateCheckResult) => void;
   onLock: () => void;
@@ -50,6 +53,8 @@ export function SettingsView({
   authRequired,
   api,
   currentUser,
+  mealsRevision = 0,
+  onMealsCleared,
   updateCheck: externalUpdateCheck,
   onUpdateChecked,
   onLock,
@@ -296,6 +301,14 @@ export function SettingsView({
           onUnauthorized={onUnauthorized}
         />
       ) : null}
+
+      <MealStorageCard
+        lang={lang}
+        api={api}
+        mealsRevision={mealsRevision}
+        onMealsCleared={onMealsCleared}
+        onUnauthorized={onUnauthorized}
+      />
 
       <AppUpdateAndPrivacyCard
         lang={lang}

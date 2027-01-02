@@ -19,6 +19,10 @@
       "types": "./dist/storage/index.d.ts",
       "import": "./dist/storage/index.js"
     },
+    "./meals": {
+      "types": "./dist/meals/index.d.ts",
+      "import": "./dist/meals/index.js"
+    },
     "./analytics": {
       "types": "./dist/analytics/index.d.ts",
       "import": "./dist/analytics/index.js"
