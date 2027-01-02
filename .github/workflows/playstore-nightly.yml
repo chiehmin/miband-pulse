@@ -97,12 +97,12 @@ jobs:
               exit 1
             fi
           fi
-          BASE_VERSION="$(node -p "require('./package.json').version")"
+          NIGHTLY_BASE_VERSION="$(node scripts/resolve-nightly-version.mjs)"
           SHORT_SHA="${TARGET_SHA:0:7}"
           echo "run_id=${RUN_ID}" >> "$GITHUB_OUTPUT"
           echo "run_number=${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "release_name=${BASE_VERSION}-nightly+${RUN_NUMBER} (${SHORT_SHA})" >> "$GITHUB_OUTPUT"
+          echo "release_name=${NIGHTLY_BASE_VERSION}-nightly+${RUN_NUMBER} (${SHORT_SHA})" >> "$GITHUB_OUTPUT"
           echo "Resolved upstream run #${RUN_NUMBER} (id=${RUN_ID}, sha=${SHORT_SHA})"
 
       - name: Download signed Play Store AAB artifact from upstream run

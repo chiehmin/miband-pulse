@@ -142,9 +142,9 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            BASE_VER="$(node -p "require('./package.json').version")"
+            NIGHTLY_VER="$(node scripts/resolve-nightly-version.mjs)"
             SHORT_SHA="${GITHUB_SHA:0:7}"
-            echo "version=${BASE_VER}-nightly+${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+            echo "version=${NIGHTLY_VER}-nightly+${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           fi
       - name: Build and push multi-arch Docker image
         uses: docker/build-push-action@v7

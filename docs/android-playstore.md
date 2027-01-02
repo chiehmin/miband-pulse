@@ -8,7 +8,7 @@
 
 - **Play Store 簽章 AAB（自動關閉檢查更新與外部贊助，保留目前版本號顯示）**：
   - `.github/workflows/mobile.yml` 在每次推送 `main`（偵測到 `ANDROID_KEYSTORE_*` Secrets 時）、每次 `v*` Release Tag 以及手動 `workflow_dispatch`（`playstore_release=true`）時，都會以 `npm run build:mobile:playstore`（`VITE_DISTRIBUTION_CHANNEL=playstore`）建置並簽署產出 `miband-pulse-<version>-playstore.aab`，並驗證產物不含 `paypal.com`、`api.github.com` 或 GitHub Releases 網址。
-  - **Nightly 自動推送至 Google Play Internal testing**：`.github/workflows/playstore-nightly.yml` 會在 `mobile.yml` 於 `main` 分支 `push` 成功後自動下載 `miband-pulse-android-aab`，並透過 `scripts/upload-play-internal.mjs` 上傳至 `internal` 測試軌道（不碰 Production）。需設定 Secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 與 Variable `AUTO_PLAYSTORE_NIGHTLY = true`。
+  - **Nightly 自動推送至 Google Play Internal testing**：`.github/workflows/playstore-nightly.yml` 會在 `mobile.yml` 於 `main` 分支 `push` 成功後自動下載 `miband-pulse-android-aab`，並透過 `scripts/upload-play-internal.mjs` 上傳至 `internal` 測試軌道（不碰 Production）。Nightly 基礎版號透過 `scripts/resolve-nightly-version.mjs` 與 iOS TestFlight 對齊（預設為 `package.json` 的下一個 patch 版號，例如 `0.2.8` → `0.2.9-nightly+<run>`，可由 `nightlyVersion` 覆寫）。需設定 Secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 與 Variable `AUTO_PLAYSTORE_NIGHTLY = true`。
 - **最小權限與安全強化**：
   - `AndroidManifest.xml` 僅宣告 `INTERNET`、`ACCESS_NETWORK_STATE` 與選用之 `ACCESS_COARSE_LOCATION`（僅在手動開啟戶外跑步溫濕度補償時請求，四捨五入至 0.1°），並設定 `android:allowBackup="false"` 與 `android:usesCleartextTraffic="false"`。
   - 小米帳密與 Token 以 `AndroidKeyStore` AES-256-GCM 加密存於本機；健康數據僅存於本機 SQLite。

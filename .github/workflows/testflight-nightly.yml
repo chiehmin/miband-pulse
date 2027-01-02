@@ -80,17 +80,10 @@ jobs:
           TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           UPSTREAM_RUN_NUMBER: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.run_number || '' }}
         run: |
-          BASE_VERSION="$(node -p "require('./package.json').version")"
-          if [[ ! "${BASE_VERSION}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            echo "::error::package.json version '${BASE_VERSION}' must match MAJOR.MINOR.PATCH."
-            exit 1
-          fi
-          V_MAJ="${BASH_REMATCH[1]}"
-          V_MIN="${BASH_REMATCH[2]}"
-          V_PAT="${BASH_REMATCH[3]}"
-          # Use the next patch version so nightly uploads never collide with an already-shipped
-          # App Store release train; the eventual vMAJOR.MINOR.(PATCH+1) tag gets a higher build number.
-          IOS_MARKETING_VERSION="${V_MAJ}.${V_MIN}.$((10#${V_PAT} + 1))"
+          # Share the next patch version (or package.json nightlyVersion override) across
+          # all Nightly channels so uploads never collide with an already-shipped App Store
+          # release train; the eventual stable tag gets a higher build number.
+          IOS_MARKETING_VERSION="$(node scripts/resolve-nightly-version.mjs)"
           SHORT_SHA="${TARGET_SHA:0:7}"
           if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then
             if [[ ! "${UPSTREAM_RUN_NUMBER}" =~ ^[0-9]+$ ]]; then

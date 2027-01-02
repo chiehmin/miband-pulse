@@ -132,4 +132,26 @@ describe('App Store & Google Play CI/CD workflow contracts', () => {
     expect(playWorkflow).toContain('--track "internal"');
     expect(playWorkflow).toContain('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON');
   });
+
+  it('resolves nightly base versions from scripts/resolve-nightly-version.mjs across all channels', () => {
+    expect(existsSync(join(root, 'scripts/resolve-nightly-version.mjs'))).toBe(true);
+    const mobileWorkflow = readFileSync(join(root, '.github/workflows/mobile.yml'), 'utf8');
+    const mobileMatches = mobileWorkflow.match(/scripts\/resolve-nightly-version\.mjs/g) ?? [];
+    // Both android and unsigned ios jobs must share the resolver (publish-nightly inherits ios).
+    expect(mobileMatches.length).toBeGreaterThanOrEqual(2);
+    expect(mobileWorkflow).toContain('CODE_BASE_VERSION="${NIGHTLY_BASE_VERSION}"');
+    expect(mobileWorkflow).toContain('CODE_BASE_VERSION="${BASE_VERSION}"');
+
+    for (const rel of [
+      '.github/workflows/testflight-nightly.yml',
+      '.github/workflows/playstore-nightly.yml',
+      '.github/workflows/ci.yml',
+      '.github/workflows/pages.yml',
+    ]) {
+      const content = readFileSync(join(root, rel), 'utf8');
+      expect(content, `${rel} should use scripts/resolve-nightly-version.mjs`).toContain(
+        'scripts/resolve-nightly-version.mjs',
+      );
+    }
+  });
 });

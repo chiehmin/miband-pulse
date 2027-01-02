@@ -24,7 +24,7 @@
 ## 2. 建置與上傳至 TestFlight / App Store Connect
 
 - **GitHub Secrets**：`APPLE_TEAM_ID`、`ASC_API_KEY_ID`、`ASC_ISSUER_ID`、`ASC_API_KEY_BASE64`。
-- **Nightly 自動上傳 TestFlight**：`.github/workflows/testflight-nightly.yml` 會在 `mobile.yml` 於 `main` `push` 成功後自動觸發（需 Variable `AUTO_TESTFLIGHT_NIGHTLY = true`），以 `package.json` 的下一個 patch 版號（如 `0.2.7` → `0.2.8`）打包上傳至 TestFlight，並由開啟「Enable automatic distribution」的內部測試群組自動分發。
+- **Nightly 自動上傳 TestFlight**：`.github/workflows/testflight-nightly.yml` 會在 `mobile.yml` 於 `main` `push` 成功後自動觸發（需 Variable `AUTO_TESTFLIGHT_NIGHTLY = true`），透過 `scripts/resolve-nightly-version.mjs` 與 Android Nightly 共用 `package.json` 的下一個 patch 版號（如 `0.2.8` → `0.2.9`，可由 `nightlyVersion` 覆寫）打包上傳至 TestFlight，並由開啟「Enable automatic distribution」的內部測試群組自動分發。
 - **手動正式送審 IPA**：在 GitHub Actions 執行 **Mobile App (Android APK & iOS Build)**，勾選 `appstore_release = true`（與 `appstore_upload = true`）。
 
 ---

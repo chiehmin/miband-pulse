@@ -1082,7 +1082,7 @@ describe('Umami cookieless anonymous app analytics', () => {
     });
     expect(s1).toEqual(['install', 'daily_active', 'monthly_active']);
 
-    // 2. Same-day upgrade to 0.2.2-nightly+91.ce72315 emits app_updated immediately with normalized version
+    // 2. Same-day upgrade to 0.2.3-nightly+91.ce72315 emits app_updated immediately with normalized version
     calls.length = 0;
     const s2 = await trackHeartbeat({
       lang: 'zh-TW',
@@ -1090,7 +1090,7 @@ describe('Umami cookieless anonymous app analytics', () => {
       getSnapshot: async () => snapshot,
       force: true,
       nowMs: NOW + 60_000,
-      versionOverride: '0.2.2-nightly+91.ce72315',
+      versionOverride: '0.2.3-nightly+91.ce72315',
       fetchImpl,
     });
     expect(s2).toEqual(['app_updated']);
@@ -1101,11 +1101,11 @@ describe('Umami cookieless anonymous app analytics', () => {
         mode: 'mobile',
         platform: 'android',
         from_version: '0.2.2',
-        version: '0.2.2-nightly',
+        version: '0.2.3-nightly',
       },
     });
 
-    // 3. Consecutive Nightly build on the same base (0.2.2-nightly+92.def5678) does NOT re-fire app_updated
+    // 3. Consecutive Nightly build on the same base (0.2.3-nightly+92.def5678) does NOT re-fire app_updated
     calls.length = 0;
     const s3 = await trackHeartbeat({
       lang: 'zh-TW',
@@ -1113,12 +1113,12 @@ describe('Umami cookieless anonymous app analytics', () => {
       getSnapshot: async () => snapshot,
       force: true,
       nowMs: NOW + 120_000,
-      versionOverride: '0.2.2-nightly+92.def5678',
+      versionOverride: '0.2.3-nightly+92.def5678',
       fetchImpl,
     });
     expect(s3).toEqual([]);
 
-    // 4. Upgrading from 0.2.2-nightly to stable 0.2.3 emits app_updated with from_version='0.2.2-nightly'
+    // 4. Upgrading from 0.2.3-nightly to stable 0.2.3 emits app_updated with from_version='0.2.3-nightly'
     calls.length = 0;
     const s4 = await trackHeartbeat({
       lang: 'zh-TW',
@@ -1136,7 +1136,7 @@ describe('Umami cookieless anonymous app analytics', () => {
       data: {
         mode: 'mobile',
         platform: 'android',
-        from_version: '0.2.2-nightly',
+        from_version: '0.2.3-nightly',
         version: '0.2.3',
       },
     });
@@ -1172,10 +1172,11 @@ describe('Umami cookieless anonymous app analytics', () => {
 
   it('only emits app_updated on forward version upgrades (never downgrades) and falls back to primary if sticky relay fails', async () => {
     expect(isAnalyticsVersionUpgrade(null, '0.2.3')).toBe(true);
-    expect(isAnalyticsVersionUpgrade('0.2.2', '0.2.2-nightly')).toBe(true);
-    expect(isAnalyticsVersionUpgrade('0.2.2-nightly', '0.2.3')).toBe(true);
+    expect(isAnalyticsVersionUpgrade('0.2.2', '0.2.3-nightly')).toBe(true);
+    expect(isAnalyticsVersionUpgrade('0.2.2-nightly', '0.2.3-nightly')).toBe(true);
+    expect(isAnalyticsVersionUpgrade('0.2.3-nightly', '0.2.3')).toBe(true);
     expect(isAnalyticsVersionUpgrade('0.2.3', '0.2.2')).toBe(false);
-    expect(isAnalyticsVersionUpgrade('0.2.3-nightly', '0.2.3')).toBe(false);
+    expect(isAnalyticsVersionUpgrade('0.2.3', '0.2.3-nightly')).toBe(false);
 
     // Sticky fallback recovers to primary when fallback relay fails
     let failPrimary = true;

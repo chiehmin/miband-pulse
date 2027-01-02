@@ -250,15 +250,12 @@ export function isNightlyVersion(version: string): boolean {
 }
 
 /**
- * Returns true when `latestStable` is newer than `currentVersion`.
- * Nightly builds (`X.Y.Z-nightly+<sha>`) are ahead of stable `X.Y.Z`, so they
- * only report an update when a strictly newer stable release (`> X.Y.Z`) ships.
+ * Returns true when `latestStable` is newer than `currentVersion` under standard SemVer
+ * ordering. Nightly builds (`X.Y.Z-nightly+<sha>`) target the upcoming `X.Y.Z` release
+ * (`0.2.8 < 0.2.9-nightly < 0.2.9`), so they do not prompt while `0.2.8` is latest and
+ * do report an update once stable `0.2.9` ships.
  */
 export function hasStableUpdate(latestStable: string, currentVersion: string): boolean {
-  if (isNightlyVersion(currentVersion)) {
-    const baseCurrent = currentVersion.trim().replace(/^[vV]/, '').split(/[-+]/)[0];
-    return compareSemver(latestStable, baseCurrent) > 0;
-  }
   return compareSemver(latestStable, currentVersion) > 0;
 }
 

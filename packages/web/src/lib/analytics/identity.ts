@@ -1,4 +1,4 @@
-import { compareSemver, isNightlyVersion } from '../appUpdate';
+import { compareSemver } from '../appUpdate';
 import { IS_DEMO_MODE } from '../demoMode';
 import { getLocalApiAdapter, isSamplePreviewActive } from '../localAdapter';
 
@@ -57,9 +57,9 @@ export function normalizeAnalyticsVersion(raw: string): string {
 
 /**
  * Returns true only when transitioning from an untracked legacy version (`null`) or to a
- * strictly newer version (treating `X.Y.Z-nightly` as ahead of stable `X.Y.Z`, and newer
- * stable `X.Y.Z+1` as ahead of `X.Y.Z-nightly`). Prevents downgrades or stale multi-tab
- * clients from firing bogus `app_updated` events or rewinding server `telemetry_version`.
+ * strictly newer version under standard SemVer ordering (`X.Y.Z < X.Y.(Z+1)-nightly < X.Y.(Z+1)`).
+ * Prevents downgrades or stale multi-tab clients from firing bogus `app_updated` events or
+ * rewinding server `telemetry_version`.
  */
 export function isAnalyticsVersionUpgrade(
   prevVersion: string | null,
@@ -69,16 +69,6 @@ export function isAnalyticsVersionUpgrade(
   const prev = normalizeAnalyticsVersion(prevVersion);
   const cur = normalizeAnalyticsVersion(currentVersion);
   if (prev === cur) return false;
-  const prevBase = prev.split('-')[0];
-  const curBase = cur.split('-')[0];
-  const baseCmp = compareSemver(curBase, prevBase);
-  if (baseCmp > 0) return true;
-  if (baseCmp < 0) return false;
-  // Same base X.Y.Z: stable -> nightly is forward, nightly -> stable is a downgrade
-  const prevNightly = isNightlyVersion(prev);
-  const curNightly = isNightlyVersion(cur);
-  if (curNightly && !prevNightly) return true;
-  if (!curNightly && prevNightly) return false;
   return compareSemver(cur, prev) > 0;
 }
 

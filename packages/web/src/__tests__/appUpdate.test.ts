@@ -138,21 +138,22 @@ describe('appUpdate semver & GitHub Release parsing', () => {
     expect(upToDate.hasUpdate).toBe(false);
   });
 
-  it('recognizes nightly builds and only prompts for strictly newer stable releases', async () => {
-    expect(isNightlyVersion('0.2.1-nightly+abc1234')).toBe(true);
-    expect(isNightlyVersion('0.2.1-nightly+85')).toBe(true);
-    expect(isNightlyVersion('0.2.1-nightly+85.abc1234')).toBe(true);
-    expect(isNightlyVersion('v0.2.1-nightly')).toBe(true);
+  it('recognizes nightly builds and compares them as SemVer pre-releases of their target version', async () => {
+    expect(isNightlyVersion('0.2.2-nightly+abc1234')).toBe(true);
+    expect(isNightlyVersion('0.2.2-nightly+85')).toBe(true);
+    expect(isNightlyVersion('0.2.2-nightly+85.abc1234')).toBe(true);
+    expect(isNightlyVersion('v0.2.2-nightly')).toBe(true);
     expect(isNightlyVersion('0.2.1')).toBe(false);
     expect(isNightlyVersion('0.2.1-dev.42')).toBe(false);
 
-    // Nightly built on top of 0.2.1 should NOT prompt to downgrade to 0.2.1
-    expect(hasStableUpdate('0.2.1', '0.2.1-nightly+85.abc1234')).toBe(false);
-    expect(hasStableUpdate('0.2.0', '0.2.1-nightly+85')).toBe(false);
-    // Once a strictly newer stable release (0.2.2) ships, nightly SHOULD report an update
-    expect(hasStableUpdate('0.2.2', '0.2.1-nightly+85.abc1234')).toBe(true);
+    // Nightly targeting 0.2.2 should NOT prompt to downgrade to 0.2.1 or 0.2.0
+    expect(hasStableUpdate('0.2.1', '0.2.2-nightly+85.abc1234')).toBe(false);
+    expect(hasStableUpdate('0.2.0', '0.2.2-nightly+85')).toBe(false);
+    // Once stable 0.2.2 (or newer) ships, 0.2.2-nightly SHOULD report an update
+    expect(hasStableUpdate('0.2.2', '0.2.2-nightly+85.abc1234')).toBe(true);
+    expect(hasStableUpdate('0.2.3', '0.2.2-nightly+85.abc1234')).toBe(true);
 
-    const mockFetchSameStable: typeof fetch = async () =>
+    const mockFetchPrevStable: typeof fetch = async () =>
       new Response(
         JSON.stringify({
           tag_name: 'v0.2.1',
@@ -164,11 +165,11 @@ describe('appUpdate semver & GitHub Release parsing', () => {
 
     const res = await checkForAppUpdate({
       force: true,
-      currentVersionOverride: '0.2.1-nightly+974d716',
-      fetchImpl: mockFetchSameStable,
+      currentVersionOverride: '0.2.2-nightly+974d716',
+      fetchImpl: mockFetchPrevStable,
     });
     expect(res.hasUpdate).toBe(false);
-    expect(res.currentVersion).toBe('0.2.1-nightly+974d716');
+    expect(res.currentVersion).toBe('0.2.2-nightly+974d716');
   });
 
   it('uses If-None-Match ETag (304) and backs off after HTTP 403 rate limit', async () => {

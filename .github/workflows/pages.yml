@@ -47,9 +47,9 @@ jobs:
         run: npm run build -w @miband-pulse/core
       - name: Build Nightly Web Demo (from main)
         run: |
-          BASE_VER="$(node -p "require('./package.json').version")"
+          NIGHTLY_VER="$(node scripts/resolve-nightly-version.mjs)"
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
-          VITE_APP_VERSION="${BASE_VER}-nightly+${SHORT_SHA}" npm run build:demo:nightly -w @miband-pulse/web
+          VITE_APP_VERSION="${NIGHTLY_VER}-nightly+${SHORT_SHA}" npm run build:demo:nightly -w @miband-pulse/web
       - name: Build Stable Web Demo (from latest v* release tag, fallback to main)
         run: |
           LATEST_TAG="$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
